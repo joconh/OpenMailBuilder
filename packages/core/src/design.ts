@@ -1,0 +1,520 @@
+import {
+  ZERO_PADDING,
+  type Align,
+  type Block,
+  type BlockTarget,
+  type BodySettings,
+  type BuiltInBlockType,
+  type Column,
+  type Design,
+  type Padding,
+  type Row,
+} from './types.js';
+
+export class DesignValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DesignValidationError';
+  }
+}
+
+export function defaultId(prefix: string): string {
+  const random =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return `${prefix}-${random}`;
+}
+
+export function deepClone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+export function createEmptyDesign(): Design {
+  return {
+    schemaVersion: 1,
+    name: 'Untitled email',
+    body: {
+      backgroundColor: '#f1f5f9',
+      contentWidth: 640,
+      fontFamily: 'Arial, Helvetica, sans-serif',
+      textColor: '#1e293b',
+    },
+    rows: [],
+    mergeTags: [],
+  };
+}
+
+export function createColumn(id: string, width: number): Column {
+  return {
+    id,
+    width,
+    backgroundColor: 'transparent',
+    padding: { ...ZERO_PADDING },
+    blocks: [],
+  };
+}
+
+export function normalizeWidths(rawWidths: number[]): number[] {
+  if (rawWidths.length === 0) return [];
+  const min = 10;
+  if (rawWidths.length * min > 100) {
+    return equalWidths(rawWidths.length);
+  }
+  let widths = rawWidths.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
+  let fixed = widths.map(() => false);
+
+  // Water-filling: keep every column at least `min` while summing to 100.
+  for (let iteration = 0; iteration < widths.length + 1; iteration++) {
+    const freeSum = widths.reduce((sum, w, i) => (fixed[i] ? sum : sum + w), 0);
+    const fixedSum = widths.reduce((sum, w, i) => (fixed[i] ? sum + w : sum), 0);
+    const remaining = 100 - fixedSum;
+    let changed = false;
+    widths = widths.map((w, i) => {
+      if (fixed[i]) return w;
+      const share = freeSum > 0 ? (w / freeSum) * remaining : remaining / widths.filter((_, j) => !fixed[j]).length;
+      if (share < min) {
+        fixed[i] = true;
+        changed = true;
+        return min;
+      }
+      return share;
+    });
+    if (!changed) break;
+  }
+
+  const floored = widths.map((w) => Math.floor(w));
+  let remainder = 100 - floored.reduce((a, b) => a + b, 0);
+  const order = widths
+    .map((w, i) => ({ i, frac: w - Math.floor(w) }))
+    .sort((a, b) => b.frac - a.frac);
+  for (let k = 0; k < order.length && remainder > 0; k++) {
+    floored[order[k]!.i]! += 1;
+    remainder--;
+  }
+  // Rounding can only undershoot 100, but guard against overshoot.
+  let idx = 0;
+  while (floored.reduce((a, b) => a + b, 0) < 100) {
+    floored[idx % floored.length]! += 1;
+    idx++;
+  }
+  return floored;
+}
+
+function equalWidths(count: number): number[] {
+  const base = Math.floor(100 / count);
+  const widths = Array.from({ length: count }, () => base);
+  let remainder = 100 - base * count;
+  let i = 0;
+  while (remainder > 0) {
+    widths[i % count]! += 1;
+    remainder--;
+    i++;
+  }
+  return widths;
+}
+
+export function createRow(id: string, columnCount = 1, columnIds?: string[]): Row {
+  const count = Math.max(1, Math.min(4, Math.floor(columnCount)));
+  const widths = equalWidths(count);
+  return {
+    id,
+    backgroundColor: 'transparent',
+    padding: { top: 12, right: 12, bottom: 12, left: 12 },
+    columns: widths.map((width, i) => createColumn(columnIds?.[i] ?? `${id}-col-${i + 1}`, width)),
+  };
+}
+
+export function createBlock<T extends BuiltInBlockType>(type: T, id: string): Extract<Block, { type: T }> {
+  return createBlockInternal(type, id) as Extract<Block, { type: T }>;
+}
+
+function createBlockInternal(type: BuiltInBlockType, id: string): Block {
+  switch (type) {
+    case 'text':
+      return {
+        id,
+        type: 'text',
+        content: 'Write something…',
+        color: '#1e293b',
+        fontSize: 16,
+        lineHeight: 24,
+        align: 'left',
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+      };
+    case 'image':
+      return {
+        id,
+        type: 'image',
+        src: 'https://placehold.co/600x300/e2e8f0/475569?text=Image',
+        alt: 'Image',
+        href: '',
+        width: 100,
+        align: 'center',
+        borderRadius: 0,
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+      };
+    case 'button':
+      return {
+        id,
+        type: 'button',
+        text: 'Click me',
+        href: 'https://',
+        backgroundColor: '#0f766e',
+        color: '#ffffff',
+        fontSize: 16,
+        borderRadius: 6,
+        align: 'left',
+        padding: { top: 12, right: 8, bottom: 12, left: 8 },
+      };
+    case 'divider':
+      return {
+        id,
+        type: 'divider',
+        color: '#cbd5e1',
+        thickness: 1,
+        width: 100,
+        padding: { top: 12, right: 8, bottom: 12, left: 8 },
+      };
+    case 'spacer':
+      return { id, type: 'spacer', height: 24 };
+    case 'html':
+      return {
+        id,
+        type: 'html',
+        content: '<p>Custom HTML</p>',
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+      };
+    default: {
+      const never: never = type;
+      throw new Error(`Unknown block type: ${String(never)}`);
+    }
+  }
+}
+
+export function addRow(design: Design, row: Row, index?: number): Design {
+  const next = deepClone(design);
+  const at = clampIndex(index ?? next.rows.length, next.rows.length);
+  next.rows.splice(at, 0, deepClone(row));
+  return next;
+}
+
+export function removeRow(design: Design, rowId: string): Design {
+  const next = deepClone(design);
+  next.rows = next.rows.filter((row) => row.id !== rowId);
+  return next;
+}
+
+export function moveRow(design: Design, rowId: string, toIndex: number): Design {
+  const next = deepClone(design);
+  const from = next.rows.findIndex((row) => row.id === rowId);
+  if (from === -1) return next;
+  const [row] = next.rows.splice(from, 1);
+  if (!row) return next;
+  next.rows.splice(clampIndex(toIndex, next.rows.length), 0, row);
+  return next;
+}
+
+export function updateRow(design: Design, rowId: string, patch: Partial<Omit<Row, 'id' | 'columns'>>): Design {
+  const next = deepClone(design);
+  const row = next.rows.find((r) => r.id === rowId);
+  if (row) Object.assign(row, deepClone(patch));
+  return next;
+}
+
+export function updateColumn(
+  design: Design,
+  rowId: string,
+  columnId: string,
+  patch: Partial<Omit<Column, 'id' | 'blocks'>>,
+): Design {
+  const next = deepClone(design);
+  const column = next.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
+  if (column) Object.assign(column, deepClone(patch));
+  return next;
+}
+
+export function setColumnWidths(design: Design, rowId: string, widths: number[]): Design {
+  const next = deepClone(design);
+  const row = next.rows.find((r) => r.id === rowId);
+  if (!row) throw new Error(`Row not found: ${rowId}`);
+  if (widths.length !== row.columns.length) {
+    throw new Error(`Expected ${row.columns.length} column widths, got ${widths.length}`);
+  }
+  const normalized = normalizeWidths(widths);
+  row.columns.forEach((column, i) => {
+    column.width = normalized[i]!;
+  });
+  return next;
+}
+
+export function findBlock(
+  design: Design,
+  blockId: string,
+): { row: Row; column: Column; index: number; block: Block } | null {
+  for (const row of design.rows) {
+    for (const column of row.columns) {
+      const index = column.blocks.findIndex((b) => b.id === blockId);
+      if (index !== -1) {
+        return { row, column, index, block: column.blocks[index]! };
+      }
+    }
+  }
+  return null;
+}
+
+function locateColumn(design: Design, rowId: string, columnId: string): { row: Row; column: Column } | null {
+  const row = design.rows.find((r) => r.id === rowId);
+  const column = row?.columns.find((c) => c.id === columnId);
+  return row && column ? { row, column } : null;
+}
+
+export function addBlock(design: Design, target: BlockTarget, block: Block, index?: number): Design {
+  const next = deepClone(design);
+  const location = locateColumn(next, target.rowId, target.columnId);
+  if (!location) throw new Error(`Target column not found: ${target.rowId}/${target.columnId}`);
+  const at = clampIndex(index ?? target.index ?? location.column.blocks.length, location.column.blocks.length);
+  location.column.blocks.splice(at, 0, deepClone(block));
+  return next;
+}
+
+export function updateBlock(design: Design, blockId: string, patch: Partial<Block> | Record<string, unknown>): Design {
+  const next = deepClone(design);
+  const found = findBlock(next, blockId);
+  if (found) {
+    Object.assign(found.block, deepClone(patch));
+  }
+  return next;
+}
+
+export function removeBlock(design: Design, blockId: string): Design {
+  const next = deepClone(design);
+  for (const row of next.rows) {
+    for (const column of row.columns) {
+      column.blocks = column.blocks.filter((b) => b.id !== blockId);
+    }
+  }
+  return next;
+}
+
+export function moveBlock(design: Design, blockId: string, target: BlockTarget): Design {
+  const next = deepClone(design);
+  const source = findBlock(next, blockId);
+  if (!source) return next;
+  const destination = locateColumn(next, target.rowId, target.columnId);
+  if (!destination) return next;
+  const sameColumn = source.column.id === destination.column.id;
+  const insertion = clampIndex(target.index ?? destination.column.blocks.length, destination.column.blocks.length);
+  const [block] = source.column.blocks.splice(source.index, 1);
+  if (!block) return next;
+  const adjusted = sameColumn && source.index < insertion ? insertion - 1 : insertion;
+  destination.column.blocks.splice(clampIndex(adjusted, destination.column.blocks.length), 0, block);
+  return next;
+}
+
+export function duplicateBlock(design: Design, blockId: string, newId: string): Design {
+  const next = deepClone(design);
+  const source = findBlock(next, blockId);
+  if (!source) return next;
+  const copy = deepClone(source.block);
+  copy.id = newId;
+  source.column.blocks.splice(source.index + 1, 0, copy);
+  return next;
+}
+
+export function updateBody(design: Design, patch: Partial<BodySettings>): Design {
+  const next = deepClone(design);
+  Object.assign(next.body, deepClone(patch));
+  return next;
+}
+
+export function setMergeTags(design: Design, tags: string[]): Design {
+  const next = deepClone(design);
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const tag of tags) {
+    const trimmed = tag.trim().replace(/^\{\{\s*|\s*\}\}$/g, '');
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      cleaned.push(trimmed);
+    }
+  }
+  next.mergeTags = cleaned;
+  return next;
+}
+
+export function setDesignName(design: Design, name: string): Design {
+  const next = deepClone(design);
+  next.name = name;
+  return next;
+}
+
+export function cloneRowWithNewIds(row: Row, idGenerator: (prefix: string) => string): Row {
+  const copy = deepClone(row);
+  copy.id = idGenerator('row');
+  for (const column of copy.columns) {
+    column.id = idGenerator('col');
+    for (const block of column.blocks) {
+      block.id = idGenerator('block');
+    }
+  }
+  return copy;
+}
+
+function clampIndex(index: number, max: number): number {
+  if (!Number.isFinite(index)) return max;
+  return Math.max(0, Math.min(max, Math.floor(index)));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertNumber(value: unknown, path: string): asserts value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new DesignValidationError(`${path} must be a finite number`);
+  }
+}
+
+function assertString(value: unknown, path: string): asserts value is string {
+  if (typeof value !== 'string') throw new DesignValidationError(`${path} must be a string`);
+}
+
+function assertPadding(value: unknown, path: string): void {
+  if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    assertNumber(value[side], `${path}.${side}`);
+  }
+}
+
+function assertAlign(value: unknown, path: string): void {
+  if (value !== 'left' && value !== 'center' && value !== 'right') {
+    throw new DesignValidationError(`${path} must be left, center or right`);
+  }
+}
+
+function assertBlock(value: unknown, path: string): void {
+  if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
+  assertString(value.id, `${path}.id`);
+  assertString(value.type, `${path}.type`);
+  switch (value.type) {
+    case 'text':
+      assertString(value.content, `${path}.content`);
+      assertString(value.color, `${path}.color`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      assertNumber(value.lineHeight, `${path}.lineHeight`);
+      assertAlign(value.align, `${path}.align`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'image':
+      assertString(value.src, `${path}.src`);
+      assertString(value.alt, `${path}.alt`);
+      assertString(value.href, `${path}.href`);
+      assertNumber(value.width, `${path}.width`);
+      assertNumber(value.borderRadius, `${path}.borderRadius`);
+      assertAlign(value.align, `${path}.align`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'button':
+      assertString(value.text, `${path}.text`);
+      assertString(value.href, `${path}.href`);
+      assertString(value.backgroundColor, `${path}.backgroundColor`);
+      assertString(value.color, `${path}.color`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      assertNumber(value.borderRadius, `${path}.borderRadius`);
+      assertAlign(value.align, `${path}.align`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'divider':
+      assertString(value.color, `${path}.color`);
+      assertNumber(value.thickness, `${path}.thickness`);
+      assertNumber(value.width, `${path}.width`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'spacer':
+      assertNumber(value.height, `${path}.height`);
+      break;
+    case 'html':
+      assertString(value.content, `${path}.content`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'custom':
+      assertString(value.name, `${path}.name`);
+      assertString(value.label, `${path}.label`);
+      assertString(value.html, `${path}.html`);
+      if (!isRecord(value.data)) throw new DesignValidationError(`${path}.data must be an object`);
+      if (value.padding !== undefined) assertPadding(value.padding, `${path}.padding`);
+      break;
+    default:
+      throw new DesignValidationError(`${path}.type is not supported: ${value.type}`);
+  }
+}
+
+export function parseDesign(input: unknown): Design {
+  if (!isRecord(input)) throw new DesignValidationError('Design must be an object');
+  if (input.schemaVersion !== 1) {
+    throw new DesignValidationError(`Unsupported schemaVersion: ${String(input.schemaVersion)}`);
+  }
+  if (input.name !== undefined) assertString(input.name, 'name');
+  if (!isRecord(input.body)) throw new DesignValidationError('body must be an object');
+  const body = input.body;
+  assertString(body.backgroundColor, 'body.backgroundColor');
+  assertNumber(body.contentWidth, 'body.contentWidth');
+  if (body.contentWidth < 320 || body.contentWidth > 1200) {
+    throw new DesignValidationError('body.contentWidth must be between 320 and 1200');
+  }
+  assertString(body.fontFamily, 'body.fontFamily');
+  assertString(body.textColor, 'body.textColor');
+  if (!Array.isArray(input.rows)) throw new DesignValidationError('rows must be an array');
+  const seenIds = new Set<string>();
+  const registerId = (id: string, path: string) => {
+    if (seenIds.has(id)) throw new DesignValidationError(`Duplicate id at ${path}: ${id}`);
+    seenIds.add(id);
+  };
+  input.rows.forEach((row, rowIndex) => {
+    const path = `rows[${rowIndex}]`;
+    if (!isRecord(row)) throw new DesignValidationError(`${path} must be an object`);
+    assertString(row.id, `${path}.id`);
+    registerId(row.id, `${path}.id`);
+    assertString(row.backgroundColor, `${path}.backgroundColor`);
+    assertPadding(row.padding, `${path}.padding`);
+    if (!Array.isArray(row.columns) || row.columns.length === 0) {
+      throw new DesignValidationError(`${path}.columns must be a non-empty array`);
+    }
+    row.columns.forEach((column, columnIndex) => {
+      const cpath = `${path}.columns[${columnIndex}]`;
+      if (!isRecord(column)) throw new DesignValidationError(`${cpath} must be an object`);
+      assertString(column.id, `${cpath}.id`);
+      registerId(column.id, `${cpath}.id`);
+      assertNumber(column.width, `${cpath}.width`);
+      if (column.width <= 0 || column.width > 100) {
+        throw new DesignValidationError(`${cpath}.width must be between 0 and 100`);
+      }
+      assertString(column.backgroundColor, `${cpath}.backgroundColor`);
+      assertPadding(column.padding, `${cpath}.padding`);
+      if (!Array.isArray(column.blocks)) throw new DesignValidationError(`${cpath}.blocks must be an array`);
+      column.blocks.forEach((block, blockIndex) => {
+        const bpath = `${cpath}.blocks[${blockIndex}]`;
+        assertBlock(block, bpath);
+        const blockRecord = block as Record<string, unknown>;
+        registerId(blockRecord.id as string, `${bpath}.id`);
+      });
+    });
+  });
+  if (!Array.isArray(input.mergeTags)) throw new DesignValidationError('mergeTags must be an array');
+  input.mergeTags.forEach((tag, i) => assertString(tag, `mergeTags[${i}]`));
+
+  const design = deepClone(input) as unknown as Design;
+  design.name = design.name ?? 'Untitled email';
+  return design;
+}
+
+export function parseDesignJson(json: string): Design {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch (error) {
+    throw new DesignValidationError(`Invalid JSON: ${(error as Error).message}`);
+  }
+  return parseDesign(data);
+}

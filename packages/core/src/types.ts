@@ -1,0 +1,199 @@
+export type Align = 'left' | 'center' | 'right';
+
+export interface Padding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const ZERO_PADDING: Padding = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export interface TextBlock {
+  id: string;
+  type: 'text';
+  content: string;
+  color: string;
+  fontSize: number;
+  lineHeight: number;
+  align: Align;
+  fontFamily?: string;
+  padding: Padding;
+}
+
+export interface ImageBlock {
+  id: string;
+  type: 'image';
+  src: string;
+  alt: string;
+  href: string;
+  width: number;
+  align: Align;
+  borderRadius: number;
+  padding: Padding;
+}
+
+export interface ButtonBlock {
+  id: string;
+  type: 'button';
+  text: string;
+  href: string;
+  backgroundColor: string;
+  color: string;
+  fontSize: number;
+  borderRadius: number;
+  align: Align;
+  padding: Padding;
+}
+
+export interface DividerBlock {
+  id: string;
+  type: 'divider';
+  color: string;
+  thickness: number;
+  width: number;
+  padding: Padding;
+}
+
+export interface SpacerBlock {
+  id: string;
+  type: 'spacer';
+  height: number;
+}
+
+export interface HtmlBlock {
+  id: string;
+  type: 'html';
+  content: string;
+  padding: Padding;
+}
+
+export interface CustomBlock {
+  id: string;
+  type: 'custom';
+  name: string;
+  label: string;
+  html: string;
+  data: Record<string, unknown>;
+  padding?: Padding;
+}
+
+export type Block = TextBlock | ImageBlock | ButtonBlock | DividerBlock | SpacerBlock | HtmlBlock | CustomBlock;
+
+export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
+
+export interface Column {
+  id: string;
+  width: number;
+  backgroundColor: string;
+  padding: Padding;
+  blocks: Block[];
+}
+
+export interface Row {
+  id: string;
+  backgroundColor: string;
+  padding: Padding;
+  columns: Column[];
+}
+
+export interface BodySettings {
+  backgroundColor: string;
+  contentWidth: number;
+  fontFamily: string;
+  textColor: string;
+}
+
+export interface Design {
+  schemaVersion: 1;
+  name: string;
+  body: BodySettings;
+  rows: Row[];
+  mergeTags: string[];
+}
+
+export type Selection =
+  | { kind: 'design' }
+  | { kind: 'row'; id: string }
+  | { kind: 'block'; id: string };
+
+export type PreviewMode = 'desktop' | 'mobile';
+
+export interface EditorState {
+  design: Design;
+  selected: Selection | null;
+  previewMode: PreviewMode;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export interface BlockTarget {
+  rowId: string;
+  columnId: string;
+  index?: number;
+}
+
+export interface SavedRow {
+  id: string;
+  name: string;
+  row: Row;
+  createdAt: number;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description?: string;
+  design: Design;
+  builtIn?: boolean;
+}
+
+export interface CustomToolDefinition {
+  name: string;
+  label: string;
+  icon?: string;
+  create: (id: string) => CustomBlock;
+  render?: (block: CustomBlock) => string;
+}
+
+export interface UploadedImage {
+  url: string;
+  alt?: string;
+}
+
+export interface ImageUploadPort {
+  upload(file: Blob): Promise<UploadedImage>;
+}
+
+export interface DesignStorePort {
+  save(design: Design): Promise<void>;
+  load(): Promise<Design | null>;
+  clear(): Promise<void>;
+}
+
+export interface SavedRowStorePort {
+  list(): Promise<SavedRow[]>;
+  save(row: SavedRow): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+export interface TemplateStorePort {
+  list(): Promise<Template[]>;
+  save(template: Template): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+export interface RenderEmailOptions {
+  title?: string;
+  customRenderers?: Record<string, (block: CustomBlock) => string>;
+}
+
+export interface EditorOptions {
+  idGenerator?: (prefix: string) => string;
+  now?: () => number;
+  designStore?: DesignStorePort;
+  savedRowStore?: SavedRowStorePort;
+  templateStore?: TemplateStorePort;
+  imageUploader?: ImageUploadPort;
+  initialDesign?: Design;
+}

@@ -1,0 +1,477 @@
+import {
+  DesignValidationError,
+  addBlock as addBlockToDesign,
+  addRow as addRowToDesign,
+  cloneRowWithNewIds,
+  createBlock,
+  createEmptyDesign,
+  createRow,
+  defaultId,
+  deepClone,
+  duplicateBlock as duplicateBlockInDesign,
+  findBlock,
+  moveBlock as moveBlockInDesign,
+  moveRow as moveRowInDesign,
+  parseDesign,
+  parseDesignJson,
+  removeBlock as removeBlockFromDesign,
+  removeRow as removeRowFromDesign,
+  setColumnWidths,
+  setDesignName,
+  setMergeTags as setMergeTagsInDesign,
+  updateBlock as updateBlockInDesign,
+  updateBody as updateBodyInDesign,
+  updateRow as updateRowInDesign,
+} from './design.js';
+import { renderEmailHtml } from './renderer.js';
+import { cloneStarterTemplates } from './templates.js';
+import {
+  ZERO_PADDING,
+  type Block,
+  type BlockTarget,
+  type BodySettings,
+  type BuiltInBlockType,
+  type Column,
+  type CustomBlock,
+  type CustomToolDefinition,
+  type Design,
+  type EditorOptions,
+  type EditorState,
+  type PreviewMode,
+  type Row,
+  type SavedRow,
+  type Selection,
+  type Template,
+  type UploadedImage,
+} from './types.js';
+
+export interface DetailsPatchOptions {
+  coalesceKey?: string;
+}
+
+export class Editor {
+  private readonly idGenerator: (prefix: string) => string;
+  private readonly now: () => number;
+  private readonly options: EditorOptions;
+  private readonly listeners = new Set<(state: EditorState) => void>();
+  private readonly tools = new Map<string, CustomToolDefinition>();
+  private state: EditorState;
+  private undoStack: Design[] = [];
+  private redoStack: Design[] = [];
+  private lastCoalesce: { key: string; time: number } | null = null;
+
+  constructor(options: EditorOptions = {}) {
+    this.options = options;
+    this.idGenerator = options.idGenerator ?? defaultId;
+    this.now = options.now ?? (() => Date.now());
+    this.state = {
+      design: options.initialDesign ? parseDesign(options.initialDesign) : createEmptyDesign(),
+      selected: null,
+      previewMode: 'desktop',
+      canUndo: false,
+      canRedo: false,
+    };
+  }
+
+  getState(): EditorState {
+    return this.state;
+  }
+
+  subscribe(listener: (state: EditorState) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(): void {
+    this.state = {
+      ...this.state,
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
+    };
+    for (const listener of this.listeners) listener(this.state);
+  }
+
+  private resolveSelection(selection: Selection | null, design: Design): Selection | null {
+    if (!selection) return null;
+    if (selection.kind === 'design') return selection;
+    if (selection.kind === 'row') {
+      return design.rows.some((r) => r.id === selection.id) ? selection : null;
+    }
+    return findBlock(design, selection.id) ? selection : null;
+  }
+
+  private commit(
+    nextDesign: Design,
+    opts: { selected?: Selection | null; coalesceKey?: string } = {},
+  ): void {
+    const previous = this.state.design;
+    const now = this.now();
+    const key = opts.coalesceKey;
+    const canCoalesce =
+      key !== undefined &&
+      this.lastCoalesce !== null &&
+      this.lastCoalesce.key === key &&
+      now - this.lastCoalesce.time <= 1000 &&
+      this.undoStack.length > 0;
+
+    if (!canCoalesce) {
+      this.undoStack.push(previous);
+      if (this.undoStack.length > 100) this.undoStack.shift();
+    }
+    this.redoStack = [];
+    if (key !== undefined) {
+      this.lastCoalesce = { key, time: now };
+    } else {
+      this.lastCoalesce = null;
+    }
+
+    const selection = opts.selected !== undefined ? opts.selected : this.state.selected;
+    this.state = {
+      ...this.state,
+      design: nextDesign,
+      selected: this.resolveSelection(selection, nextDesign),
+    };
+    this.emit();
+  }
+
+  private requireDesignStore() {
+    if (!this.options.designStore) throw new Error('No design store configured');
+    return this.options.designStore;
+  }
+
+  private requireSavedRowStore() {
+    if (!this.options.savedRowStore) throw new Error('No saved row store configured');
+    return this.options.savedRowStore;
+  }
+
+  private requireTemplateStore() {
+    if (!this.options.templateStore) throw new Error('No template store configured');
+    return this.options.templateStore;
+  }
+
+  // --- Selection & preview -------------------------------------------------
+
+  select(selection: Selection | null): void {
+    this.state = {
+      ...this.state,
+      selected: this.resolveSelection(selection, this.state.design),
+    };
+    this.emit();
+  }
+
+  setPreviewMode(mode: PreviewMode): void {
+    this.state = { ...this.state, previewMode: mode };
+    this.emit();
+  }
+
+  // --- Rows & columns ------------------------------------------------------
+
+  addRow(columnCount = 1, index?: number): Row {
+    const row = createRow(this.idGenerator('row'), columnCount);
+    this.commit(addRowToDesign(this.state.design, row, index), { selected: { kind: 'row', id: row.id } });
+    return row;
+  }
+
+  removeRow(rowId: string): void {
+    this.commit(removeRowFromDesign(this.state.design, rowId));
+  }
+
+  moveRow(rowId: string, toIndex: number): void {
+    this.commit(moveRowInDesign(this.state.design, rowId, toIndex));
+  }
+
+  updateRow(rowId: string, patch: Partial<Omit<Row, 'id' | 'columns'>>, opts?: DetailsPatchOptions): void {
+    this.commit(updateRowInDesign(this.state.design, rowId, patch), { coalesceKey: opts?.coalesceKey });
+  }
+
+  updateColumn(rowId: string, columnId: string, patch: Partial<Omit<Column, 'id' | 'blocks'>>): void {
+    const design = deepClone(this.state.design);
+    const column = design.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
+    if (column) Object.assign(column, deepClone(patch));
+    this.commit(design);
+  }
+
+  resizeColumn(rowId: string, columnIndex: number, width: number, opts?: DetailsPatchOptions): void {
+    const row = this.state.design.rows.find((r) => r.id === rowId);
+    if (!row) throw new Error(`Row not found: ${rowId}`);
+    if (row.columns.length < 2) return;
+    const target = row.columns[columnIndex];
+    if (!target) throw new Error(`Column index out of range: ${columnIndex}`);
+    const clamped = Math.max(10, Math.min(90, width));
+    const remaining = 100 - clamped;
+    const others = row.columns.filter((_, i) => i !== columnIndex);
+    const otherSum = others.reduce((sum, c) => sum + c.width, 0) || others.length;
+    const widths = row.columns.map((column, i) => {
+      if (i === columnIndex) return clamped;
+      return (column.width / otherSum) * remaining;
+    });
+    this.commit(setColumnWidths(this.state.design, rowId, widths), { coalesceKey: opts?.coalesceKey });
+  }
+
+  // --- Blocks --------------------------------------------------------------
+
+  addBlock(type: BuiltInBlockType | `custom:${string}` | string, target?: BlockTarget, index?: number): Block {
+    const id = this.idGenerator('block');
+    let block: Block;
+    if (type.startsWith('custom:')) {
+      const name = type.slice('custom:'.length);
+      const tool = this.tools.get(name);
+      if (!tool) throw new Error(`Unknown custom tool: ${name}`);
+      block = tool.create(id);
+      if (!block.padding) block.padding = { ...ZERO_PADDING };
+    } else {
+      block = createBlock(type as BuiltInBlockType, id);
+    }
+
+    const design = this.state.design;
+    let resolved: BlockTarget | undefined = target;
+    if (!resolved) {
+      if (this.state.selected?.kind === 'block') {
+        const found = findBlock(design, this.state.selected.id);
+        if (found) {
+          resolved = { rowId: found.row.id, columnId: found.column.id, index: found.index + 1 };
+        }
+      } else if (this.state.selected?.kind === 'row') {
+        const selectedRowId = this.state.selected.id;
+        const row = design.rows.find((r) => r.id === selectedRowId);
+        const col = row?.columns[0];
+        if (row && col) resolved = { rowId: row.id, columnId: col.id };
+      }
+      if (!resolved) {
+        const lastRow = design.rows[design.rows.length - 1];
+        const col = lastRow?.columns[0];
+        if (lastRow && col) resolved = { rowId: lastRow.id, columnId: col.id };
+      }
+    }
+
+    if (!resolved) {
+      const row = createRow(this.idGenerator('row'), 1);
+      let next = addRowToDesign(design, row);
+      const col = row.columns[0]!;
+      next = addBlockToDesign(next, { rowId: row.id, columnId: col.id }, block, 0);
+      this.commit(next, { selected: { kind: 'block', id: block.id } });
+      return block;
+    }
+
+    const next = addBlockToDesign(design, resolved, block, index);
+    this.commit(next, { selected: { kind: 'block', id: block.id } });
+    return block;
+  }
+
+  updateBlock(blockId: string, patch: Partial<Block> | Record<string, unknown>, opts?: DetailsPatchOptions): void {
+    this.commit(updateBlockInDesign(this.state.design, blockId, patch), { coalesceKey: opts?.coalesceKey });
+  }
+
+  removeBlock(blockId: string): void {
+    this.commit(removeBlockFromDesign(this.state.design, blockId));
+  }
+
+  moveBlock(blockId: string, target: BlockTarget): void {
+    this.commit(moveBlockInDesign(this.state.design, blockId, target));
+  }
+
+  duplicateBlock(blockId: string): Block | null {
+    const source = findBlock(this.state.design, blockId);
+    if (!source) return null;
+    const newId = this.idGenerator('block');
+    const next = duplicateBlockInDesign(this.state.design, blockId, newId);
+    const copy = findBlock(next, newId)?.block ?? null;
+    this.commit(next, { selected: { kind: 'block', id: newId } });
+    return copy;
+  }
+
+  // --- Design-level --------------------------------------------------------
+
+  updateBody(patch: Partial<BodySettings>, opts?: DetailsPatchOptions): void {
+    this.commit(updateBodyInDesign(this.state.design, patch), { coalesceKey: opts?.coalesceKey });
+  }
+
+  setDesignName(name: string, opts?: DetailsPatchOptions): void {
+    this.commit(setDesignName(this.state.design, name), { coalesceKey: opts?.coalesceKey });
+  }
+
+  setMergeTags(tags: string[]): void {
+    this.commit(setMergeTagsInDesign(this.state.design, tags));
+  }
+
+  setDesign(design: Design): void {
+    const parsed = parseDesign(design);
+    this.undoStack = [];
+    this.redoStack = [];
+    this.lastCoalesce = null;
+    this.state = {
+      ...this.state,
+      design: parsed,
+      selected: null,
+    };
+    this.emit();
+  }
+
+  // --- History -------------------------------------------------------------
+
+  undo(): void {
+    const previous = this.undoStack.pop();
+    if (!previous) return;
+    this.redoStack.push(this.state.design);
+    this.lastCoalesce = null;
+    this.state = {
+      ...this.state,
+      design: previous,
+      selected: this.resolveSelection(this.state.selected, previous),
+    };
+    this.emit();
+  }
+
+  redo(): void {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    this.undoStack.push(this.state.design);
+    this.lastCoalesce = null;
+    this.state = {
+      ...this.state,
+      design: next,
+      selected: this.resolveSelection(this.state.selected, next),
+    };
+    this.emit();
+  }
+
+  // --- Serialization -------------------------------------------------------
+
+  exportJson(): string {
+    return JSON.stringify(this.state.design, null, 2);
+  }
+
+  importJson(json: string): void {
+    const design = parseDesignJson(json);
+    this.setDesign(design);
+  }
+
+  exportHtml(): string {
+    const customRenderers: Record<string, (block: CustomBlock) => string> = {};
+    for (const [name, tool] of this.tools) {
+      if (tool.render) customRenderers[name] = tool.render;
+    }
+    return renderEmailHtml(this.state.design, { customRenderers });
+  }
+
+  // --- Persistence ports ---------------------------------------------------
+
+  async saveDesign(): Promise<void> {
+    await this.requireDesignStore().save(deepClone(this.state.design));
+  }
+
+  async loadDesign(): Promise<void> {
+    const stored = await this.requireDesignStore().load();
+    if (!stored) {
+      this.setDesign(createEmptyDesign());
+      return;
+    }
+    let design: Design;
+    try {
+      design = parseDesign(stored);
+    } catch (error) {
+      if (error instanceof DesignValidationError) throw error;
+      throw new DesignValidationError(String(error));
+    }
+    this.commit(design, { selected: null });
+  }
+
+  async clearSavedDesign(): Promise<void> {
+    await this.requireDesignStore().clear();
+  }
+
+  async saveRow(name: string, rowId?: string): Promise<SavedRow> {
+    let id = rowId;
+    if (!id && this.state.selected?.kind === 'row') id = this.state.selected.id;
+    if (!id && this.state.selected?.kind === 'block') {
+      id = findBlock(this.state.design, this.state.selected.id)?.row.id;
+    }
+    if (!id) throw new Error('Select a row to save');
+    const row = this.state.design.rows.find((r) => r.id === id);
+    if (!row) throw new Error(`Row not found: ${id}`);
+    const saved: SavedRow = {
+      id: this.idGenerator('saved-row'),
+      name: name.trim() || 'Untitled row',
+      row: deepClone(row),
+      createdAt: this.now(),
+    };
+    await this.requireSavedRowStore().save(deepClone(saved));
+    return saved;
+  }
+
+  async listSavedRows(): Promise<SavedRow[]> {
+    return this.options.savedRowStore ? this.options.savedRowStore.list() : [];
+  }
+
+  async insertSavedRow(savedRowId: string, index?: number): Promise<Row> {
+    const rows = await this.requireSavedRowStore().list();
+    const saved = rows.find((r) => r.id === savedRowId);
+    if (!saved) throw new Error(`Saved row not found: ${savedRowId}`);
+    const row = cloneRowWithNewIds(saved.row, this.idGenerator);
+    this.commit(addRowToDesign(this.state.design, row, index), { selected: { kind: 'row', id: row.id } });
+    return row;
+  }
+
+  async deleteSavedRow(savedRowId: string): Promise<void> {
+    await this.requireSavedRowStore().remove(savedRowId);
+  }
+
+  async listTemplates(): Promise<Template[]> {
+    const builtIn = cloneStarterTemplates();
+    if (!this.options.templateStore) return builtIn;
+    const custom = await this.options.templateStore.list();
+    return [...builtIn, ...custom];
+  }
+
+  async saveTemplate(name: string, design?: Design): Promise<Template> {
+    const template: Template = {
+      id: this.idGenerator('template'),
+      name: name.trim() || 'Untitled template',
+      design: deepClone(design ?? this.state.design),
+    };
+    await this.requireTemplateStore().save(deepClone(template));
+    return template;
+  }
+
+  loadTemplate(templateId: string): Promise<void>;
+
+  loadTemplate(template: Template): void;
+
+  async loadTemplate(input: string | Template): Promise<void> {
+    if (typeof input === 'string') {
+      const templates = await this.listTemplates();
+      const template = templates.find((t) => t.id === input);
+      if (!template) throw new Error(`Template not found: ${input}`);
+      this.setDesign(template.design);
+      return;
+    }
+    this.setDesign(input.design);
+  }
+
+  async deleteTemplate(templateId: string): Promise<void> {
+    await this.requireTemplateStore().remove(templateId);
+  }
+
+  async uploadImage(file: Blob): Promise<UploadedImage> {
+    if (!this.options.imageUploader) throw new Error('No image uploader configured');
+    return this.options.imageUploader.upload(file);
+  }
+
+  // --- Custom tools --------------------------------------------------------
+
+  registerTool(tool: CustomToolDefinition): void {
+    if (!tool.name || !/^[a-z0-9-]+$/i.test(tool.name)) {
+      throw new Error('Custom tool name must contain only letters, numbers and dashes');
+    }
+    if (this.tools.has(tool.name)) {
+      throw new Error(`Custom tool already registered: ${tool.name}`);
+    }
+    this.tools.set(tool.name, tool);
+  }
+
+  listTools(): CustomToolDefinition[] {
+    return [...this.tools.values()];
+  }
+}
