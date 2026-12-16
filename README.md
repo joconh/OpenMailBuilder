@@ -17,6 +17,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows with a visible row grip, drop indicators and pointer/touch support.
 - **Inline editing & rich text** — double-click a text block to edit in place, or use the properties panel formatting toolbar for bold, italic, underline, H1/H2, paragraphs and safe links.
 - **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.
+- **Content audit** — pure `auditDesign()` checks missing image alt text, empty content, missing CTAs, broken video/social content and unsafe URLs; custom validators can be registered via `auditValidators`, and the editor's Audit tab lists issues and selects the offending block.
 - **Merge tags** — manage design-level tags, insert `{{tag}}` tokens into text/HTML blocks and preview personalization with sample values.
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
 - **Responsive preview** — desktop/mobile canvas widths and a sandboxed iframe preview with desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle.

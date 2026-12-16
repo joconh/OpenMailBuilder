@@ -1,3 +1,4 @@
+import { auditDesign } from './audit.js';
 import {
   DesignValidationError,
   addBlock as addBlockToDesign,
@@ -28,6 +29,7 @@ import { renderEmailHtml } from './renderer.js';
 import { cloneStarterTemplates } from './templates.js';
 import {
   ZERO_PADDING,
+  type AuditIssue,
   type Block,
   type BlockTarget,
   type BodySettings,
@@ -370,6 +372,10 @@ export class Editor {
       customRenderers: this.customRenderers(),
       ...options,
     });
+  }
+
+  audit(): AuditIssue[] {
+    return auditDesign(this.state.design, { validators: this.options.auditValidators });
   }
 
   // --- Persistence ports ---------------------------------------------------

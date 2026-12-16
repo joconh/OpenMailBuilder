@@ -4,6 +4,7 @@ import {
   collectMergeTags,
   createEmptyDesign,
   findBlock,
+  type AuditIssue,
   type CustomToolDefinition,
   type Editor,
   type SavedRow,
@@ -39,7 +40,7 @@ for (const tool of props.customTools ?? []) {
 const state = useEditorState(editor);
 emit('ready', editor);
 
-type Tab = 'blocks' | 'rows' | 'saved' | 'templates';
+type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit';
 type ModalState =
   | { type: 'preview' }
   | { type: 'export-html' }
@@ -95,6 +96,21 @@ const previewTags = computed(() => {
   void state.value;
   return collectMergeTags(design.value);
 });
+const auditIssues = computed<AuditIssue[]>(() => {
+  void state.value;
+  return editor.audit();
+});
+const auditErrorCount = computed(() => auditIssues.value.filter((issue) => issue.severity === 'error').length);
+
+function selectAuditIssue(issue: AuditIssue) {
+  if (issue.blockId) {
+    editor.select({ kind: 'block', id: issue.blockId });
+  } else if (issue.rowId) {
+    editor.select({ kind: 'row', id: issue.rowId });
+  } else {
+    editor.select({ kind: 'design' });
+  }
+}
 const previewHtml = computed(() => {
   const mergeData: Record<string, string> = {};
   for (const tag of previewTags.value) {
@@ -597,6 +613,17 @@ onBeforeUnmount(() => {
           >
             <AppIcon name="templates" :size="16" /> Templates
           </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'audit'"
+            :class="{ active: activeTab === 'audit' }"
+            data-testid="audit-tab"
+            @click="selectTab('audit')"
+          >
+            <AppIcon name="check" :size="16" /> Audit
+            <span v-if="auditErrorCount" class="omb-tab-badge">{{ auditErrorCount }}</span>
+          </button>
         </nav>
 
         <div class="omb-sidebar-body">
@@ -776,6 +803,33 @@ onBeforeUnmount(() => {
                 Save
               </button>
             </form>
+          </div>
+
+          <div v-else-if="activeTab === 'audit'" class="omb-panel-section" data-testid="audit-panel">
+            <div class="omb-panel-header-row">
+              <h3 class="omb-panel-title">Content audit</h3>
+              <span class="omb-panel-hint">{{ auditIssues.length }} issue{{ auditIssues.length === 1 ? '' : 's' }}</span>
+            </div>
+            <p v-if="auditIssues.length === 0" class="omb-panel-hint" data-testid="audit-empty">
+              No issues found. Your email looks ready.
+            </p>
+            <div v-else class="omb-list">
+              <button
+                v-for="(issue, index) in auditIssues"
+                :key="`${issue.code}-${issue.blockId ?? issue.rowId ?? index}`"
+                type="button"
+                class="omb-list-item omb-audit-item"
+                :class="`is-${issue.severity}`"
+                :data-testid="`audit-issue-${index}`"
+                @click="selectAuditIssue(issue)"
+              >
+                <span class="omb-audit-main">
+                  <span class="omb-audit-severity">{{ issue.severity }}</span>
+                  <strong>{{ issue.message }}</strong>
+                  <span>{{ issue.code }}</span>
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>

@@ -241,6 +241,23 @@ export interface RenderEmailOptions {
   mergeData?: Record<string, unknown>;
 }
 
+export type AuditSeverity = 'error' | 'warning' | 'info';
+
+export interface AuditIssue {
+  code: string;
+  severity: AuditSeverity;
+  message: string;
+  rowId?: string;
+  columnId?: string;
+  blockId?: string;
+}
+
+export type AuditValidator = (design: Design) => AuditIssue[];
+
+export interface AuditOptions {
+  validators?: AuditValidator[];
+}
+
 export interface EditorOptions {
   idGenerator?: (prefix: string) => string;
   now?: () => number;
@@ -249,4 +266,5 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   imageUploader?: ImageUploadPort;
   initialDesign?: Design;
+  auditValidators?: AuditValidator[];
 }
