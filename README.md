@@ -14,20 +14,20 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 
 - **Sections, rows and columns** — 1, 2 or 3 column layouts, column width resizing (10–90% per column, always normalized to 100%), row reorder and delete.
 - **Content blocks** — Text, Image, Button, Divider, Spacer and raw HTML, all rendered in the same-document canvas.
-- **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows.
-- **Inline editing** — double-click a text block to edit in place (HTML supported), or use the properties panel.
-- **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags.
-- **Merge tags** — manage design-level tags and insert `{{tag}}` tokens into text/HTML blocks.
+- **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows with a visible row grip, drop indicators and pointer/touch support.
+- **Inline editing & rich text** — double-click a text block to edit in place, or use the properties panel formatting toolbar for bold, italic, underline, H1/H2, paragraphs and safe links.
+- **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.
+- **Merge tags** — manage design-level tags, insert `{{tag}}` tokens into text/HTML blocks and preview personalization with sample values.
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
-- **Responsive preview** — desktop/mobile canvas widths and a sandboxed iframe preview of the exported HTML.
-- **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, with scripts and inline handlers sanitized out. Merge tags are preserved.
+- **Responsive preview** — desktop/mobile canvas widths and a sandboxed iframe preview with desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle.
+- **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
-- **Persistence ports** — save/load designs, saved rows and custom templates via adapters (browser `localStorage` included).
+- **Persistence ports** — save/load designs, saved rows and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows** — save any row and insert it into another email with fresh IDs.
-- **Custom tools** — register your own blocks with a palette entry, inspector fields and HTML renderer.
+- **Custom tools** — register your own blocks with a palette entry, inspector fields, a scoped `#custom-inspector` slot and HTML renderer.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
-- **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels.
+- **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore.
 
 ### Out of scope for v1
 
@@ -72,11 +72,21 @@ const editor = createBrowserEditor(); // localStorage stores + data-URL uploader
 </script>
 
 <template>
-  <EmailEditor :editor="editor" />
+  <EmailEditor :editor="editor" :autosave="true" :autosave-delay="800">
+    <template #custom-inspector="{ block, updateData }">
+      <label>
+        Promo code
+        <input
+          :value="block.data.code"
+          @input="updateData('code', ($event.target as HTMLInputElement).value)"
+        />
+      </label>
+    </template>
+  </EmailEditor>
 </template>
 ```
 
-The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks.
+The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks, `autosave` (default `true`), `autosaveDelay` (ms, default `800`), and a scoped `custom-inspector` slot (`{ block, editor, updateData }`) that renders inside the selected custom block's inspector.
 
 ### Custom tools
 
@@ -126,8 +136,12 @@ editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
 editor.updateBlock(/* block id */ '…', { content: '<h1>Hello {{first_name}}</h1>' });
 
 const html = editor.exportHtml(); // table-based, inline styles, sanitized
+const text = editor.exportText(); // plain-text alternative, tags preserved
+const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
 const json = editor.exportJson(); // versioned design document
 ```
+
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 
@@ -144,7 +158,7 @@ const json = editor.exportJson(); // versioned design document
 
 See [docs/architecture.md](docs/architecture.md) for the full write-up. In short:
 
-- **Domain (`packages/core/src/design.ts`, `renderer.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, sanitization and email HTML rendering live.
+- **Domain (`packages/core/src/design.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
 - **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `TemplateStorePort`, `ImageUploadPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
@@ -157,10 +171,10 @@ Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 20 KB | 10.18 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 20 KB | 17.21 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 10 KB | 3.59 KB |
-| Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.085 ms mean |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 20 KB | 13.99 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 20 KB | 19.01 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 10 KB | 4.24 KB |
+| Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 
 The editor renders in the same document for instant drag/drop and editing; only the preview modal uses a sandboxed iframe.
