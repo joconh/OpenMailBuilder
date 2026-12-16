@@ -31,6 +31,7 @@ export interface ImageBlock {
   align: Align;
   borderRadius: number;
   padding: Padding;
+  caption?: string;
 }
 
 export interface ButtonBlock {
@@ -44,6 +45,9 @@ export interface ButtonBlock {
   borderRadius: number;
   align: Align;
   padding: Padding;
+  borderColor?: string;
+  borderWidth?: number;
+  fontWeight?: number;
 }
 
 export interface DividerBlock {
@@ -52,6 +56,44 @@ export interface DividerBlock {
   color: string;
   thickness: number;
   width: number;
+  padding: Padding;
+  lineStyle?: 'solid' | 'dashed' | 'dotted';
+}
+
+export type SocialNetwork =
+  | 'website'
+  | 'facebook'
+  | 'x'
+  | 'instagram'
+  | 'linkedin'
+  | 'youtube'
+  | 'tiktok';
+
+export interface SocialLink {
+  network: SocialNetwork;
+  url: string;
+}
+
+export interface SocialBlock {
+  id: string;
+  type: 'social';
+  links: SocialLink[];
+  align: Align;
+  color: string;
+  backgroundColor: string;
+  fontSize: number;
+  padding: Padding;
+}
+
+export interface VideoBlock {
+  id: string;
+  type: 'video';
+  thumbnailSrc: string;
+  thumbnailAlt: string;
+  href: string;
+  width: number;
+  align: Align;
+  borderRadius: number;
   padding: Padding;
 }
 
@@ -78,7 +120,16 @@ export interface CustomBlock {
   padding?: Padding;
 }
 
-export type Block = TextBlock | ImageBlock | ButtonBlock | DividerBlock | SpacerBlock | HtmlBlock | CustomBlock;
+export type Block =
+  | TextBlock
+  | ImageBlock
+  | ButtonBlock
+  | DividerBlock
+  | SpacerBlock
+  | HtmlBlock
+  | SocialBlock
+  | VideoBlock
+  | CustomBlock;
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
 
@@ -102,6 +153,7 @@ export interface BodySettings {
   contentWidth: number;
   fontFamily: string;
   textColor: string;
+  linkColor?: string;
 }
 
 export interface Design {

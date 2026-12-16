@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import {
   ZERO_PADDING,
+  safeLinkUrl,
   sanitizeRichHtml,
+  socialNetworkLabel,
   type Block,
   type CustomBlock,
   type Design,
@@ -19,6 +21,8 @@ const buttonBlock = computed(() => (props.block.type === 'button' ? props.block 
 const dividerBlock = computed(() => (props.block.type === 'divider' ? props.block : null));
 const spacerBlock = computed(() => (props.block.type === 'spacer' ? props.block : null));
 const htmlBlock = computed(() => (props.block.type === 'html' ? props.block : null));
+const socialBlock = computed(() => (props.block.type === 'social' ? props.block : null));
+const videoBlock = computed(() => (props.block.type === 'video' ? props.block : null));
 const customBlock = computed(() => (props.block.type === 'custom' ? props.block : null));
 
 function paddingCss(padding = ZERO_PADDING): string {
@@ -62,6 +66,16 @@ const imageStyle = computed(() => {
   const block = imageBlock.value;
   if (!block) return {};
   return { width: '100%', borderRadius: `${block.borderRadius}px` };
+});
+
+const imageCaptionStyle = computed(() => ({
+  fontFamily: props.design.body.fontFamily,
+  color: props.design.body.textColor,
+}));
+
+const imageHref = computed(() => {
+  const block = imageBlock.value;
+  return block ? safeLinkUrl(block.href) : '';
 });
 
 let stopImageResize: (() => void) | null = null;
@@ -120,9 +134,18 @@ const buttonWrapStyle = computed(() => {
   return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
 });
 
+const buttonHref = computed(() => {
+  const block = buttonBlock.value;
+  return block ? safeLinkUrl(block.href) : '';
+});
+
 const buttonStyle = computed(() => {
   const block = buttonBlock.value;
   if (!block) return {};
+  const border =
+    block.borderWidth && block.borderWidth > 0 && block.borderColor
+      ? `${block.borderWidth}px solid ${block.borderColor}`
+      : undefined;
   return {
     display: 'inline-block',
     padding: '12px 24px',
@@ -131,9 +154,10 @@ const buttonStyle = computed(() => {
     fontSize: `${block.fontSize}px`,
     borderRadius: `${block.borderRadius}px`,
     fontFamily: props.design.body.fontFamily,
-    fontWeight: '700',
+    fontWeight: String(block.fontWeight ?? 700),
     textDecoration: 'none',
     lineHeight: '1',
+    ...(border ? { border } : {}),
   };
 });
 
@@ -148,7 +172,7 @@ const dividerStyle = computed(() => {
   return {
     width: `${block.width}%`,
     margin: '0 auto',
-    borderTop: `${block.thickness}px solid ${block.color}`,
+    borderTop: `${block.thickness}px ${block.lineStyle ?? 'solid'} ${block.color}`,
   };
 });
 
@@ -165,6 +189,61 @@ const htmlStyle = computed(() => {
 const safeHtml = computed(() => {
   void props.state;
   return htmlBlock.value ? sanitizeRichHtml(htmlBlock.value.content) : '';
+});
+
+const socialWrapStyle = computed(() => {
+  const block = socialBlock.value;
+  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+});
+
+const socialLinks = computed(() => {
+  const block = socialBlock.value;
+  if (!block) return [];
+  return block.links
+    .map((link, index) => ({
+      key: `${link.network}-${index}`,
+      href: safeLinkUrl(link.url),
+      label: socialNetworkLabel(link.network),
+    }))
+    .filter((link) => link.href);
+});
+
+const socialLinkStyle = computed(() => {
+  const block = socialBlock.value;
+  if (!block) return {};
+  return {
+    display: 'inline-block',
+    padding: '8px 14px',
+    margin: '0 4px 4px 0',
+    borderRadius: '999px',
+    backgroundColor: block.backgroundColor,
+    color: block.color,
+    fontSize: `${block.fontSize}px`,
+    fontFamily: props.design.body.fontFamily,
+    fontWeight: '700',
+    textDecoration: 'none',
+    lineHeight: '1',
+  };
+});
+
+const videoWrapStyle = computed(() => {
+  const block = videoBlock.value;
+  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+});
+
+const videoFrameStyle = computed(() => {
+  const block = videoBlock.value;
+  return block ? { width: `${block.width}%` } : {};
+});
+
+const videoImageStyle = computed(() => {
+  const block = videoBlock.value;
+  return block ? { width: '100%', borderRadius: `${block.borderRadius}px` } : {};
+});
+
+const videoHref = computed(() => {
+  const block = videoBlock.value;
+  return block ? safeLinkUrl(block.href) : '';
 });
 
 function customRenderer(block: CustomBlock): ((b: CustomBlock) => string) | undefined {
@@ -243,7 +322,7 @@ function commitEditing() {
     :style="imageWrapStyle"
   >
     <div class="omb-image-frame" :style="imageFrameStyle">
-      <a v-if="imageBlock.href" :href="imageBlock.href" target="_blank" rel="noopener" @click.prevent>
+      <a v-if="imageBlock.href" :href="imageHref" target="_blank" rel="noopener" @click.prevent>
         <img :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
       </a>
       <img v-else :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
@@ -268,10 +347,17 @@ function commitEditing() {
         />
       </template>
     </div>
+    <div
+      v-if="imageBlock.caption?.trim()"
+      class="omb-image-caption"
+      :style="imageCaptionStyle"
+    >
+      {{ imageBlock.caption }}
+    </div>
   </div>
 
   <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">
-    <a :href="buttonBlock.href" :style="buttonStyle" target="_blank" rel="noopener" draggable="false" @click.prevent>
+    <a :href="buttonHref" :style="buttonStyle" target="_blank" rel="noopener" draggable="false" @click.prevent>
       {{ buttonBlock.text }}
     </a>
   </div>
@@ -283,6 +369,44 @@ function commitEditing() {
   <div v-else-if="spacerBlock" class="omb-el omb-el-spacer" :style="spacerStyle" />
 
   <div v-else-if="htmlBlock" class="omb-el omb-el-html" :style="htmlStyle" v-html="safeHtml" />
+
+  <div v-else-if="socialBlock" class="omb-el omb-el-social" :style="socialWrapStyle">
+    <a
+      v-for="link in socialLinks"
+      :key="link.key"
+      :href="link.href"
+      :style="socialLinkStyle"
+      target="_blank"
+      rel="noopener"
+      draggable="false"
+      @click.prevent
+    >
+      {{ link.label }}
+    </a>
+  </div>
+
+  <div v-else-if="videoBlock" class="omb-el omb-el-video" :style="videoWrapStyle">
+    <div class="omb-video-frame" :style="videoFrameStyle">
+      <a v-if="videoHref" :href="videoHref" target="_blank" rel="noopener" draggable="false" @click.prevent>
+        <img
+          :src="videoBlock.thumbnailSrc"
+          :alt="videoBlock.thumbnailAlt"
+          :style="videoImageStyle"
+          draggable="false"
+        />
+        <span class="omb-video-play" aria-hidden="true">▶</span>
+      </a>
+      <template v-else>
+        <img
+          :src="videoBlock.thumbnailSrc"
+          :alt="videoBlock.thumbnailAlt"
+          :style="videoImageStyle"
+          draggable="false"
+        />
+        <span class="omb-video-play" aria-hidden="true">▶</span>
+      </template>
+    </div>
+  </div>
 
   <div v-else-if="customBlock" class="omb-el omb-el-custom" v-html="safeCustom" />
 </template>

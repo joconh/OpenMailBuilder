@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './ports.js';
 export * from './entities.js';
+export * from './feature-blocks.js';
 export * from './design.js';
 export * from './sanitize.js';
 export * from './renderer.js';

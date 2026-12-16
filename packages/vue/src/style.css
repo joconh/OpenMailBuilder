@@ -811,6 +811,58 @@
   text-decoration: none;
 }
 
+.omb-image-caption {
+  padding-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.omb-el-social {
+  font-size: 0;
+  line-height: 0;
+}
+
+.omb-el-social a {
+  vertical-align: middle;
+}
+
+.omb-video-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.omb-video-frame a {
+  display: block;
+  text-decoration: none;
+}
+
+.omb-video-frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 0;
+}
+
+.omb-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .omb-el-html,
 .omb-el-custom {
   word-break: break-word;
@@ -997,6 +1049,24 @@
   display: flex;
   gap: 6px;
   margin-top: 6px;
+}
+
+.omb-social-link-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.omb-social-link-row select,
+.omb-social-link-row input {
+  min-width: 0;
+  width: 100%;
+}
+
+.omb-social-link-row .omb-icon-btn {
+  flex: none;
 }
 
 .omb-inline-form input {

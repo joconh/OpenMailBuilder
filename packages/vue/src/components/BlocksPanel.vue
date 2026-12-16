@@ -14,6 +14,8 @@ const builtInBlocks: { type: BuiltInBlockType; label: string; icon: string }[] =
   { type: 'divider', label: 'Divider', icon: 'divider' },
   { type: 'spacer', label: 'Spacer', icon: 'spacer' },
   { type: 'html', label: 'HTML', icon: 'html' },
+  { type: 'social', label: 'Social', icon: 'social' },
+  { type: 'video', label: 'Video', icon: 'video' },
 ];
 
 const layouts = [

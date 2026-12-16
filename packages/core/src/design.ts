@@ -1,3 +1,4 @@
+import { createSocialBlock, createVideoBlock, isSocialNetwork } from './feature-blocks.js';
 import {
   ZERO_PADDING,
   type Block,
@@ -183,6 +184,10 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
         content: '<p>Custom HTML</p>',
         padding: { top: 8, right: 8, bottom: 8, left: 8 },
       };
+    case 'social':
+      return createSocialBlock(id);
+    case 'video':
+      return createVideoBlock(id);
     default: {
       const never: never = type;
       throw new Error(`Unknown block type: ${String(never)}`);
@@ -391,6 +396,14 @@ function assertAlign(value: unknown, path: string): void {
   }
 }
 
+function assertOptionalString(value: unknown, path: string): void {
+  if (value !== undefined) assertString(value, path);
+}
+
+function assertOptionalNumber(value: unknown, path: string): void {
+  if (value !== undefined) assertNumber(value, path);
+}
+
 function assertBlock(value: unknown, path: string): void {
   if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
   assertString(value.id, `${path}.id`);
@@ -412,6 +425,7 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertAlign(value.align, `${path}.align`);
       assertPadding(value.padding, `${path}.padding`);
+      assertOptionalString(value.caption, `${path}.caption`);
       break;
     case 'button':
       assertString(value.text, `${path}.text`);
@@ -422,11 +436,49 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertAlign(value.align, `${path}.align`);
       assertPadding(value.padding, `${path}.padding`);
+      assertOptionalString(value.borderColor, `${path}.borderColor`);
+      assertOptionalNumber(value.borderWidth, `${path}.borderWidth`);
+      assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
       break;
     case 'divider':
       assertString(value.color, `${path}.color`);
       assertNumber(value.thickness, `${path}.thickness`);
       assertNumber(value.width, `${path}.width`);
+      assertPadding(value.padding, `${path}.padding`);
+      if (
+        value.lineStyle !== undefined &&
+        value.lineStyle !== 'solid' &&
+        value.lineStyle !== 'dashed' &&
+        value.lineStyle !== 'dotted'
+      ) {
+        throw new DesignValidationError(`${path}.lineStyle must be solid, dashed or dotted`);
+      }
+      break;
+    case 'social':
+      if (!Array.isArray(value.links)) {
+        throw new DesignValidationError(`${path}.links must be an array`);
+      }
+      value.links.forEach((link, index) => {
+        const lpath = `${path}.links[${index}]`;
+        if (!isRecord(link)) throw new DesignValidationError(`${lpath} must be an object`);
+        if (!isSocialNetwork(link.network)) {
+          throw new DesignValidationError(`${lpath}.network is not supported: ${String(link.network)}`);
+        }
+        assertString(link.url, `${lpath}.url`);
+      });
+      assertAlign(value.align, `${path}.align`);
+      assertString(value.color, `${path}.color`);
+      assertString(value.backgroundColor, `${path}.backgroundColor`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'video':
+      assertString(value.thumbnailSrc, `${path}.thumbnailSrc`);
+      assertString(value.thumbnailAlt, `${path}.thumbnailAlt`);
+      assertString(value.href, `${path}.href`);
+      assertNumber(value.width, `${path}.width`);
+      assertAlign(value.align, `${path}.align`);
+      assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'spacer':
@@ -463,6 +515,7 @@ export function parseDesign(input: unknown): Design {
   }
   assertString(body.fontFamily, 'body.fontFamily');
   assertString(body.textColor, 'body.textColor');
+  assertOptionalString(body.linkColor, 'body.linkColor');
   if (!Array.isArray(input.rows)) throw new DesignValidationError('rows must be an array');
   const seenIds = new Set<string>();
   const registerId = (id: string, path: string) => {

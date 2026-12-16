@@ -28,6 +28,21 @@ export function escapeAttr(value: string): string {
   return escapeHtml(value).replace(/\n/g, '&#10;');
 }
 
+export function safeLinkUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  const compact = decodeHtmlEntities(trimmed)
+    // eslint-disable-next-line no-control-regex -- strip control characters from obfuscated URLs
+    .replace(/[\u0000-\u0020\u007f]+/g, '')
+    .toLowerCase();
+  if (compact.startsWith('//')) return '#';
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/)?.[1];
+  if (scheme && scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto' && scheme !== 'tel') {
+    return '#';
+  }
+  return trimmed;
+}
+
 export function decodeHtmlEntities(value: string): string {
   return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);?/gi, (match, body: string) => {
     if (body.startsWith('#x') || body.startsWith('#X')) {

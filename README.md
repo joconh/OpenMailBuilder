@@ -13,7 +13,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 ## Features
 
 - **Sections, rows and columns** — 1, 2 or 3 column layouts, column width resizing (10–90% per column, always normalized to 100%), row reorder and delete.
-- **Content blocks** — Text, Image, Button, Divider, Spacer and raw HTML, all rendered in the same-document canvas.
+- **Content blocks** — Text, Image (with captions), Button (borders and font weight), Divider (solid/dashed/dotted), Spacer, Social links, Video thumbnails and raw HTML, all rendered in the same-document canvas.
 - **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows with a visible row grip, drop indicators and pointer/touch support.
 - **Inline editing & rich text** — double-click a text block to edit in place, or use the properties panel formatting toolbar for bold, italic, underline, H1/H2, paragraphs and safe links.
 - **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.
@@ -158,7 +158,7 @@ Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectM
 
 See [docs/architecture.md](docs/architecture.md) for the full write-up. In short:
 
-- **Domain (`packages/core/src/design.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
+- **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
 - **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `TemplateStorePort`, `ImageUploadPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.

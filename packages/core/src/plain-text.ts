@@ -1,3 +1,4 @@
+import { socialNetworkLabel } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
 import { applyMergeDataPlain } from './merge-tags.js';
 import { sanitizeRichHtml } from './sanitize.js';
@@ -16,8 +17,11 @@ function blockText(block: Block, options: RenderEmailOptions): string {
   switch (block.type) {
     case 'text':
       return htmlToPlainText(sanitizeRichHtml(block.content));
-    case 'image':
-      return block.alt.trim() || block.src;
+    case 'image': {
+      const alt = block.alt.trim();
+      const caption = block.caption?.trim() ?? '';
+      return [alt, caption].filter(Boolean).join('\n') || block.src;
+    }
     case 'button':
       return block.href.trim() ? `${block.text} (${block.href.trim()})` : block.text;
     case 'divider':
@@ -26,6 +30,17 @@ function blockText(block: Block, options: RenderEmailOptions): string {
       return '';
     case 'html':
       return htmlToPlainText(sanitizeRichHtml(block.content));
+    case 'social':
+      return block.links
+        .filter((link) => link.url.trim())
+        .map((link) => `${socialNetworkLabel(link.network)}: ${link.url.trim()}`)
+        .join('\n');
+    case 'video': {
+      const alt = block.thumbnailAlt.trim();
+      const href = block.href.trim();
+      if (href) return `${alt || 'Video'} (${href})`;
+      return alt || block.thumbnailSrc;
+    }
     case 'custom':
       return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
   }

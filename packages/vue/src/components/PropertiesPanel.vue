@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  SOCIAL_NETWORKS,
   applyTextFormat,
   findBlock,
   linkTextHtml,
   type Editor,
   type EditorState,
   type Padding,
+  type SocialLink,
+  type SocialNetwork,
   type TextFormat,
 } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
@@ -33,6 +36,8 @@ const buttonBlock = computed(() => (block.value?.type === 'button' ? block.value
 const dividerBlock = computed(() => (block.value?.type === 'divider' ? block.value : null));
 const spacerBlock = computed(() => (block.value?.type === 'spacer' ? block.value : null));
 const htmlBlock = computed(() => (block.value?.type === 'html' ? block.value : null));
+const socialBlock = computed(() => (block.value?.type === 'social' ? block.value : null));
+const videoBlock = computed(() => (block.value?.type === 'video' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
 
 const panelTitle = computed(() => {
@@ -46,6 +51,8 @@ const panelTitle = computed(() => {
       divider: 'Divider',
       spacer: 'Spacer',
       html: 'HTML',
+      social: 'Social',
+      video: 'Video',
     };
     return `${labels[block.value.type] ?? 'Block'} settings`;
   }
@@ -135,6 +142,50 @@ function updateCustomData(key: string, value: string) {
     { data: { ...current.data, [key]: value } },
     { coalesceKey: `${current.id}:data:${key}` },
   );
+}
+
+function updateSocialLink(index: number, patch: Partial<SocialLink>) {
+  const current = socialBlock.value;
+  if (!current) return;
+  const links = current.links.map((link, i) => (i === index ? { ...link, ...patch } : link));
+  props.editor.updateBlock(
+    current.id,
+    { links },
+    { coalesceKey: `${current.id}:links:${index}` },
+  );
+}
+
+function addSocialLink() {
+  const current = socialBlock.value;
+  if (!current) return;
+  const used = new Set(current.links.map((link) => link.network));
+  const network = SOCIAL_NETWORKS.find((item) => !used.has(item.id))?.id ?? 'website';
+  props.editor.updateBlock(current.id, {
+    links: [...current.links, { network, url: 'https://' }],
+  });
+}
+
+function removeSocialLink(index: number) {
+  const current = socialBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(current.id, {
+    links: current.links.filter((_, i) => i !== index),
+  });
+}
+
+async function onVideoThumbnailFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || !videoBlock.value) return;
+  uploadError.value = '';
+  try {
+    const uploaded = await props.editor.uploadImage(file);
+    updateBlockField('thumbnailSrc', uploaded.url);
+  } catch (error) {
+    uploadError.value = error instanceof Error ? error.message : 'Upload failed';
+  } finally {
+    input.value = '';
+  }
 }
 
 function resizeColumn(index: number, value: number) {
@@ -471,6 +522,16 @@ async function onImageFile(event: Event) {
         />
       </label>
       <label class="omb-field">
+        <span>Caption</span>
+        <input
+          type="text"
+          :value="imageBlock.caption ?? ''"
+          placeholder="Optional caption"
+          data-testid="prop-image-caption"
+          @input="updateBlockField('caption', inputValue($event) || undefined)"
+        />
+      </label>
+      <label class="omb-field">
         <span>Width: {{ imageBlock.width }}%</span>
         <input
           type="range"
@@ -571,6 +632,48 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Border width</span>
+          <input
+            type="number"
+            min="0"
+            max="20"
+            :value="buttonBlock.borderWidth ?? 0"
+            data-testid="prop-button-border-width"
+            @input="updateBlockField('borderWidth', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Font weight</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="buttonBlock.fontWeight ?? 700"
+            data-testid="prop-button-font-weight"
+            @input="updateBlockField('fontWeight', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Border color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(buttonBlock.borderColor)"
+            @input="updateBlockField('borderColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="buttonBlock.borderColor ?? ''"
+            placeholder="None"
+            data-testid="prop-button-border-color"
+            @input="updateBlockField('borderColor', inputValue($event) || undefined)"
+          />
+        </div>
+      </label>
       <label class="omb-field">
         <span>Alignment</span>
         <select :value="buttonBlock.align" @change="updateBlockField('align', inputValue($event))">
@@ -618,6 +721,187 @@ async function onImageFile(event: Event) {
             :value="dividerBlock.width"
             @input="updateBlockField('width', inputNumber($event))"
           />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Line style</span>
+        <select
+          :value="dividerBlock.lineStyle ?? 'solid'"
+          data-testid="prop-divider-linestyle"
+          @change="updateBlockField('lineStyle', inputValue($event))"
+        >
+          <option value="solid">Solid</option>
+          <option value="dashed">Dashed</option>
+          <option value="dotted">Dotted</option>
+        </select>
+      </label>
+    </template>
+
+    <!-- Social block -->
+    <template v-else-if="socialBlock">
+      <div class="omb-field">
+        <span>Links</span>
+        <div
+          v-for="(link, index) in socialBlock.links"
+          :key="`${link.network}-${index}`"
+          class="omb-social-link-row"
+        >
+          <select
+            :value="link.network"
+            :data-testid="`prop-social-link-network-${index}`"
+            @change="updateSocialLink(index, { network: inputValue($event) as SocialNetwork })"
+          >
+            <option v-for="network in SOCIAL_NETWORKS" :key="network.id" :value="network.id">
+              {{ network.label }}
+            </option>
+          </select>
+          <input
+            type="text"
+            :value="link.url"
+            placeholder="https://"
+            :data-testid="`prop-social-link-url-${index}`"
+            @input="updateSocialLink(index, { url: inputValue($event) })"
+          />
+          <button
+            type="button"
+            class="omb-icon-btn omb-danger"
+            title="Remove link"
+            aria-label="Remove link"
+            :data-testid="`social-remove-link-${index}`"
+            @click="removeSocialLink(index)"
+          >
+            <AppIcon name="trash" :size="14" />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="social-add-link"
+          @click="addSocialLink"
+        >
+          <AppIcon name="plus" :size="14" /> Add link
+        </button>
+      </div>
+      <label class="omb-field">
+        <span>Text color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(socialBlock.color)"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="socialBlock.color"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Background color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(socialBlock.backgroundColor)"
+            @input="updateBlockField('backgroundColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="socialBlock.backgroundColor"
+            @input="updateBlockField('backgroundColor', inputValue($event))"
+          />
+        </div>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Font size</span>
+          <input
+            type="number"
+            min="8"
+            max="36"
+            :value="socialBlock.fontSize"
+            @input="updateBlockField('fontSize', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Alignment</span>
+          <select :value="socialBlock.align" @change="updateBlockField('align', inputValue($event))">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+      </div>
+    </template>
+
+    <!-- Video block -->
+    <template v-else-if="videoBlock">
+      <label class="omb-field">
+        <span>Thumbnail URL</span>
+        <input
+          type="text"
+          :value="videoBlock.thumbnailSrc"
+          data-testid="prop-video-thumbnail-src"
+          @input="updateBlockField('thumbnailSrc', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Upload thumbnail</span>
+        <input
+          type="file"
+          accept="image/*"
+          data-testid="prop-video-thumbnail-file"
+          @change="onVideoThumbnailFile"
+        />
+      </label>
+      <p v-if="uploadError" class="omb-error">{{ uploadError }}</p>
+      <label class="omb-field">
+        <span>Thumbnail alt text</span>
+        <input
+          type="text"
+          :value="videoBlock.thumbnailAlt"
+          data-testid="prop-video-thumbnail-alt"
+          @input="updateBlockField('thumbnailAlt', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Video URL</span>
+        <input
+          type="text"
+          :value="videoBlock.href"
+          placeholder="https://"
+          data-testid="prop-video-href"
+          @input="updateBlockField('href', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Width: {{ videoBlock.width }}%</span>
+        <input
+          type="range"
+          min="10"
+          max="100"
+          :value="videoBlock.width"
+          data-testid="prop-video-width"
+          @input="updateBlockField('width', inputNumber($event))"
+        />
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Corner radius</span>
+          <input
+            type="number"
+            min="0"
+            :value="videoBlock.borderRadius"
+            @input="updateBlockField('borderRadius', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Alignment</span>
+          <select :value="videoBlock.align" @change="updateBlockField('align', inputValue($event))">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
         </label>
       </div>
     </template>
@@ -764,6 +1048,23 @@ async function onImageFile(event: Event) {
             type="text"
             :value="design.body.textColor"
             @input="updateBodyField('textColor', inputValue($event))"
+          />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Link color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(design.body.linkColor ?? '#0f766e')"
+            @input="updateBodyField('linkColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="design.body.linkColor ?? ''"
+            placeholder="Default"
+            data-testid="prop-body-link-color"
+            @input="updateBodyField('linkColor', inputValue($event) || undefined)"
           />
         </div>
       </label>

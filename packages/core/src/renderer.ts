@@ -1,7 +1,16 @@
-import { escapeAttr, escapeHtml } from './entities.js';
+import { escapeAttr, escapeHtml, safeLinkUrl } from './entities.js';
+import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
 import { sanitizeRichHtml } from './sanitize.js';
-import { ZERO_PADDING, type Block, type CustomBlock, type Design, type Padding, type RenderEmailOptions, type Row } from './types.js';
+import {
+  ZERO_PADDING,
+  type Block,
+  type CustomBlock,
+  type Design,
+  type Padding,
+  type RenderEmailOptions,
+  type Row,
+} from './types.js';
 
 export { escapeAttr, escapeHtml, sanitizeRichHtml };
 
@@ -16,44 +25,103 @@ function backgroundStyle(color: string): string {
 
 function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body']): string {
   const font = block.fontFamily || body.fontFamily;
+  const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
   return (
     `<div style="font-family:${escapeAttr(font)};font-size:${block.fontSize}px;line-height:${block.lineHeight}px;` +
     `color:${block.color};text-align:${block.align};padding:${paddingCss(block.padding)};">` +
-    `${sanitizeRichHtml(block.content)}</div>`
+    `${content}</div>`
   );
 }
 
-function renderImage(block: Extract<Block, { type: 'image' }>): string {
+function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['body']): string {
+  const src = escapeAttr(block.src);
   const img =
-    `<img src="${escapeAttr(block.src)}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
+    `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
     `style="display:inline-block;border:0;outline:none;text-decoration:none;max-width:100%;height:auto;` +
     `width:${block.width}%;${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
-  const content = block.href
-    ? `<a href="${escapeAttr(block.href)}" target="_blank" style="text-decoration:none;">${img}</a>`
+  const href = safeLinkUrl(block.href);
+  const content = href
+    ? `<a href="${escapeAttr(href)}" target="_blank" style="text-decoration:none;">${img}</a>`
     : img;
-  return `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};font-size:0;line-height:0;">${content}</div>`;
+  const caption = block.caption?.trim()
+    ? `<div style="font-family:${escapeAttr(body.fontFamily)};font-size:12px;line-height:18px;` +
+      `color:${escapeAttr(body.textColor)};padding-top:6px;">${escapeHtml(block.caption.trim())}</div>`
+    : '';
+  return (
+    `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};` +
+    `font-size:0;line-height:0;">${content}${caption}</div>`
+  );
 }
 
 function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['body']): string {
+  const border =
+    block.borderWidth && block.borderWidth > 0 && block.borderColor
+      ? `border:${block.borderWidth}px solid ${escapeAttr(block.borderColor)};`
+      : '';
+  const fontWeight = block.fontWeight ?? 'bold';
+  const href = safeLinkUrl(block.href);
   return (
     `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;border-collapse:separate;">` +
     `<tr><td align="center" bgcolor="${escapeAttr(block.backgroundColor)}" ` +
-    `style="border-radius:${block.borderRadius}px;background-color:${block.backgroundColor};">` +
-    `<a href="${escapeAttr(block.href)}" target="_blank" ` +
+    `style="border-radius:${block.borderRadius}px;background-color:${block.backgroundColor};${border}">` +
+    `<a href="${escapeAttr(href)}" target="_blank" ` +
     `style="display:inline-block;padding:12px 24px;font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;` +
-    `line-height:1;color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:bold;">` +
+    `line-height:1;color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:${fontWeight};">` +
     `${escapeHtml(block.text)}</a></td></tr></table></div>`
   );
 }
 
 function renderDivider(block: Extract<Block, { type: 'divider' }>): string {
+  const lineStyle = block.lineStyle ?? 'solid';
   return (
     `<div style="padding:${paddingCss(block.padding)};">` +
     `<table role="presentation" width="${block.width}%" cellpadding="0" cellspacing="0" border="0" ` +
     `style="width:${block.width}%;margin:0 auto;"><tr>` +
-    `<td style="border-top:${block.thickness}px solid ${block.color};font-size:0;line-height:0;height:${block.thickness}px;">&nbsp;</td>` +
+    `<td style="border-top:${block.thickness}px ${lineStyle} ${block.color};font-size:0;line-height:0;height:${block.thickness}px;">&nbsp;</td>` +
     `</tr></table></div>`
+  );
+}
+
+function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['body']): string {
+  const cells = block.links
+    .map((link) => {
+      const url = safeLinkUrl(link.url);
+      if (!url) return '';
+      const label = escapeHtml(socialNetworkLabel(link.network));
+      return (
+        `<td style="padding:0 4px 4px 0;">` +
+        `<a href="${escapeAttr(url)}" target="_blank" style="display:inline-block;padding:8px 14px;` +
+        `font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;line-height:1;` +
+        `color:${escapeAttr(block.color)};background-color:${escapeAttr(block.backgroundColor)};` +
+        `border-radius:999px;text-decoration:none;font-weight:bold;">${label}</a></td>`
+      );
+    })
+    .filter(Boolean)
+    .join('');
+  if (!cells) {
+    return `<div style="padding:${paddingCss(block.padding)};"></div>`;
+  }
+  return (
+    `<div style="padding:${paddingCss(block.padding)};text-align:${block.align};">` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
+    `style="display:inline-table;border-collapse:separate;"><tr>${cells}</tr></table></div>`
+  );
+}
+
+function renderVideo(block: Extract<Block, { type: 'video' }>): string {
+  const img =
+    `<img src="${escapeAttr(block.thumbnailSrc)}" alt="${escapeAttr(block.thumbnailAlt)}" ` +
+    `width="${Math.round(block.width)}" style="display:inline-block;border:0;outline:none;text-decoration:none;` +
+    `max-width:100%;height:auto;width:${block.width}%;` +
+    `${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
+  const href = safeLinkUrl(block.href);
+  const content = href
+    ? `<a href="${escapeAttr(href)}" target="_blank" style="text-decoration:none;">${img}</a>`
+    : img;
+  return (
+    `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};` +
+    `font-size:0;line-height:0;">${content}</div>`
   );
 }
 
@@ -61,8 +129,9 @@ function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
   return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;">&nbsp;</div>`;
 }
 
-function renderHtml(block: Extract<Block, { type: 'html' }>): string {
-  return `<div style="padding:${paddingCss(block.padding)};">${sanitizeRichHtml(block.content)}</div>`;
+function renderHtml(block: Extract<Block, { type: 'html' }>, body: Design['body']): string {
+  const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
+  return `<div style="padding:${paddingCss(block.padding)};">${content}</div>`;
 }
 
 function renderCustom(block: CustomBlock, options: RenderEmailOptions): string {
@@ -76,7 +145,7 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
     case 'text':
       return renderText(block, design.body);
     case 'image':
-      return renderImage(block);
+      return renderImage(block, design.body);
     case 'button':
       return renderButton(block, design.body);
     case 'divider':
@@ -84,7 +153,11 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
     case 'spacer':
       return renderSpacer(block);
     case 'html':
-      return renderHtml(block);
+      return renderHtml(block, design.body);
+    case 'social':
+      return renderSocial(block, design.body);
+    case 'video':
+      return renderVideo(block);
     case 'custom':
       return renderCustom(block, options);
     default: {
