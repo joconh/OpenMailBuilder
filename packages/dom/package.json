@@ -31,6 +31,6 @@
     "@openmailbuilder/core": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }
