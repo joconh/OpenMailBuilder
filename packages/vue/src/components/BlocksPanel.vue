@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { BuiltInBlockType, Editor, EditorState } from '@openmailbuilder/core';
+import {
+  customToolSupportsDisplayMode,
+  type BuiltInBlockType,
+  type Editor,
+  type EditorState,
+} from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
 import { applyDrop, resolveDropTarget } from '../dnd.js';
 import { dropHint, endDrag, startDrag, startPointerDrag } from '../drag.js';
@@ -28,7 +33,10 @@ const layouts = [
 
 const tools = computed(() => {
   void props.state;
-  return props.editor.listTools();
+  const mode = props.editor.getDisplayMode();
+  return props.editor
+    .listTools()
+    .filter((tool) => customToolSupportsDisplayMode(tool, mode));
 });
 
 function addBlock(type: string) {

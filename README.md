@@ -29,7 +29,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Persistence ports** — save/load designs, saved rows, saved blocks and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
-- **Custom tools** — register your own blocks with a palette entry, inspector fields, a scoped `#custom-inspector` slot and HTML renderer.
+- **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore.
 
@@ -101,17 +101,33 @@ const promoCode: CustomToolDefinition = {
   name: 'promo', // block type becomes `custom:promo`
   label: 'Promo code',
   icon: 'sparkles',
+  supportedDisplayModes: ['email', 'web'], // omit to support every mode
+  groups: [
+    {
+      title: 'Content',
+      fields: [
+        { key: 'code', label: 'Promo code', type: 'text', defaultValue: 'SAVE10', required: true },
+        { key: 'highlight', label: 'Highlight', type: 'boolean', defaultValue: true },
+      ],
+    },
+  ],
   create: (id) => ({
     id,
     type: 'custom',
     name: 'promo',
     label: 'Promo code',
     html: '<div class="promo">SAVE10</div>',
-    data: { code: 'SAVE10' },
+    data: {},
   }),
   render: (block) => `<div class="promo">${String(block.data.code)}</div>`,
+  validator: (block) =>
+    String(block.data.code).length > 12
+      ? [{ code: 'promo-too-long', severity: 'warning', message: 'Promo code is long' }]
+      : null,
 };
 ```
+
+The properties panel renders groups sorted by `position` (with collapsible groups), applies field `defaultValue`s when a block is inserted, validates types/required/min/max/options in the audit pipeline and runs the tool `validator`. Pass `displayMode: 'email' | 'web'` to `Editor` (or `exportHtml`/`exportText`/`audit`) to hide and audit unsupported custom blocks. The palette only lists tools that support the editor's display mode.
 
 ### Custom adapters
 
@@ -146,7 +162,7 @@ const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
 const json = editor.exportJson(); // versioned design document
 ```
 
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 

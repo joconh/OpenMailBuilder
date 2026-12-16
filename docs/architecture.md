@@ -38,13 +38,14 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 - **Domain model (`src/types.ts`)** — `Design` → `Row[]` → `Column[]` → `Block[]`. `Block` is a discriminated union: `text`, `image`, `button`, `divider`, `spacer`, `html`, `menu`, `table`, `social`, `video`, `custom`. All documents carry `schemaVersion: 1`.
 - **Pure operations (`src/design.ts`)** — `addRow`, `moveRow`, `updateRow`, `setColumnWidths`, `addBlock`, `updateBlock`, `moveBlock`, `duplicateBlock`, `removeBlock`, `setMergeTags`, etc. Every operation returns a new design and never mutates its input, which makes undo/redo snapshots cheap and safe.
 - **Validation (`parseDesign`, `parseDesignJson`)** — strict runtime validation with `DesignValidationError`, duplicate-ID detection and bounds checks. JSON import is untrusted input.
-- **Content audit (`audit.ts`)** — built-in checks for empty documents/blocks, missing image alt text, missing CTAs, incomplete video/social content and unsafe URLs, plus host-supplied `AuditValidator` functions. `Editor.audit()` runs the pipeline and the Vue Audit tab surfaces issues as clickable navigation.
+- **Content audit (`audit.ts`)** — built-in checks for empty documents/blocks, missing image alt text, missing CTAs, incomplete video/social content and unsafe URLs, plus schema/validator checks for custom tools and host-supplied `AuditValidator` functions. `Editor.audit()` runs the pipeline and the Vue Audit tab surfaces issues as clickable navigation.
+- **Custom tool schema (`custom-tools.ts`)** — pure helpers for property groups (sorted, collapsible), typed fields (text/textarea/number/boolean/select/color), option normalization, default application, registration validation, display-mode support and custom audit validation. Tool output is still sanitized and a custom tool never bypasses the domain model.
 - **Link helpers (`links.ts`)** — pure `applyLinkType`, `validateLinkUrl`, `appendUtmParams` and `buildLinkUrl` utilities for web/email/phone/SMS/file/special links, with `safeLinkUrl` still applied at render time.
 - **Video helpers (`video.ts`)** — pure `parseVideoUrl`, `resolveVideoThumbnail` and `resolveVideoThumbnailForHref` for YouTube/Vimeo provider detection, embed URLs and automatic thumbnails.
 - **Personalization (`personalization.ts`, `merge-tags.ts`)** — pure `evaluateCondition`, `applyDisplayConditions` and `collectConditionFields` for row/column/block visibility; template rendering supports modifiers, conditional blocks, loops and `@index`/`@first`/`@last` helpers, with HTML escaping for rich output and unescaped output for plain text.
 - **Extended block helpers (`feature-blocks.ts`)** — social-network metadata and labels, pure factories for the `social` and `video` blocks, and the `applyLinkColorToHtml` helper used for body-level link colors.
 - **Sanitization (`sanitize.ts`)** — allowlist-based HTML sanitizer shared by the canvas, HTML export and plain-text rendering. It keeps a curated set of email/rich-text tags and attributes, drops dangerous elements with their contents, strips event handlers/unknown attributes, neutralizes unsafe URL schemes (including entity/control-character obfuscation) and rejects unsafe CSS values. `entities.ts` centralizes escaping, entity decoding and `safeLinkUrl`.
-- **Email renderer (`renderEmailHtml`)** — outputs a complete HTML document with nested tables, `role="presentation"`, inline CSS, `cellpadding/cellspacing="0"`, a mobile stacking media query (`.omb-col`) and color-scheme metadata. Merge tags such as `{{first_name}}` are preserved verbatim unless `mergeData` is passed. Link URLs pass through `safeLinkUrl`, body `linkColor` is applied to rich-content anchors without overriding explicit colors, and custom blocks render through registered renderer functions, falling back to their stored HTML.
+- **Email renderer (`renderEmailHtml`)** — outputs a complete HTML document with nested tables, `role="presentation"`, inline CSS, `cellpadding/cellspacing="0"`, a mobile stacking media query (`.omb-col`) and color-scheme metadata. Merge tags such as `{{first_name}}` are preserved verbatim unless `mergeData` is passed. Link URLs pass through `safeLinkUrl`, body `linkColor` is applied to rich-content anchors without overriding explicit colors, and custom blocks render through registered renderer functions, falling back to their stored HTML; custom blocks unsupported by the active `email`/`web` display mode are omitted from HTML and plain text.
 - **Plain-text renderer (`renderEmailText`)** — produces a readable multipart text alternative from all block types (including custom renderers), with optional merge-data substitution and entity decoding.
 - **Merge tags (`merge-tags.ts`)** — `applyMergeTags` (HTML-escaped substitution), `applyMergeDataPlain` and `collectMergeTags` (declared tags plus tags embedded in content/data).
 - **Rich text helpers (`rich-text.ts`)** — `applyTextFormat` for bold/italic/underline/H1/H2/paragraph wrappers and `linkTextHtml` with safe-URL validation.
@@ -54,7 +55,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
   - undo/redo stacks with keyed coalescing (rapid edits in the same field become one undo step)
   - JSON/HTML/plain-text serialization (`exportHtml`, `exportText`, `exportJson`) with optional render options
   - persistence through ports (design store, saved rows, saved blocks, templates)
-  - custom tool registry
+  - custom tool registry (schema groups/fields, defaults, display modes and audit validators)
 - **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
@@ -72,8 +73,8 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - `EmailEditor.vue` — shell, toolbar, ARIA tabs, keyboard shortcuts, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; double-click inline text editing; selected-image resize handles on canvas; sanitized `v-html`.
-- `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload, merge tags, scoped `#custom-inspector` slot.
-- `BlocksPanel.vue` — built-in and custom tools palette plus column layouts, with pointer/touch drag support.
+- `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload, merge tags, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
+- `BlocksPanel.vue` — built-in and display-mode-filtered custom tools palette plus column layouts, with pointer/touch drag support.
 - `drag.ts` / `dnd.ts` — shared drag payload, pointer drag controller, drop-target resolution and drop application.
 - `resize.ts` — image width clamping and pointer-delta resize math.
 
@@ -96,7 +97,7 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).
 - **Adapter tests** (`packages/dom/test`) verify storage, upload and error paths with in-memory fakes.
-- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, custom tools and custom inspector slot, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
+- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools and custom inspector slot, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
 - **E2E tests** (`apps/demo/e2e`, Playwright) run against the built production demo: edit/undo, two-column layout + HTML export, preview/mobile/dark/merge data/plain text, custom tool + persistence across reload, drag/drop, image resize, autosave restore.
 - **CI** runs build, typecheck, lint, unit tests, core coverage gate, size budgets, pack contents check and Playwright on every push and PR.
 

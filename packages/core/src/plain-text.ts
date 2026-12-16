@@ -1,3 +1,4 @@
+import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { socialNetworkLabel } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
 import { applyMergeDataPlain } from './merge-tags.js';
@@ -64,6 +65,7 @@ export function renderEmailText(design: Design, options: RenderEmailOptions = {}
     const columnTexts: string[] = [];
     for (const column of row.columns) {
       const blocks = column.blocks
+        .filter((block) => isBlockAllowedInDisplayMode(block, options))
         .map((block) => blockText(block, options))
         .map((text) => text.trim())
         .filter(Boolean);

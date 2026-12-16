@@ -1,6 +1,7 @@
 import { safeLinkUrl } from './entities.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
+import { customBlockAuditIssues } from './custom-tools.js';
 import { resolveVideoThumbnail } from './video.js';
 import type { AuditIssue, AuditOptions, Block, Design } from './types.js';
 
@@ -123,6 +124,8 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
 
 export function auditDesign(design: Design, options: AuditOptions = {}): AuditIssue[] {
   const issues: AuditIssue[] = [];
+  const tools = new Map((options.customTools ?? []).map((tool) => [tool.name, tool]));
+  const displayMode = options.displayMode ?? 'email';
   if (design.rows.length === 0) {
     issues.push({
       code: 'empty-design',
@@ -134,6 +137,18 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
     for (const column of row.columns) {
       for (const block of column.blocks) {
         issues.push(...blockIssues(block, row.id, column.id));
+        if (block.type === 'custom') {
+          const tool = tools.get(block.name);
+          if (tool) {
+            issues.push(
+              ...customBlockAuditIssues(block, tool, displayMode, {
+                rowId: row.id,
+                columnId: column.id,
+                blockId: block.id,
+              }),
+            );
+          }
+        }
       }
     }
   }

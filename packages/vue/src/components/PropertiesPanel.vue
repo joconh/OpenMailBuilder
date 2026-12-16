@@ -6,6 +6,8 @@ import {
   SOCIAL_NETWORKS,
   applyTextFormat,
   buildLinkUrl,
+  customFieldOptions,
+  customToolGroups,
   findBlock,
   linkTextHtml,
   resolveVideoThumbnailForHref,
@@ -55,6 +57,14 @@ const videoBlock = computed(() => (block.value?.type === 'video' ? block.value :
 const menuBlock = computed(() => (block.value?.type === 'menu' ? block.value : null));
 const tableBlock = computed(() => (block.value?.type === 'table' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
+const customTool = computed(() => {
+  const current = customBlock.value;
+  if (!current) return null;
+  return props.editor.listTools().find((tool) => tool.name === current.name) ?? null;
+});
+const customGroups = computed(() =>
+  customTool.value ? customToolGroups(customTool.value) : [],
+);
 
 const panelTitle = computed(() => {
   if (row.value) return 'Row settings';
@@ -109,6 +119,10 @@ function inputValue(event: Event): string {
 function inputNumber(event: Event): number {
   const value = Number(inputValue(event));
   return Number.isFinite(value) ? value : 0;
+}
+
+function inputChecked(event: Event): boolean {
+  return (event.target as HTMLInputElement).checked;
 }
 
 function colorValue(color: string | undefined): string {
@@ -207,7 +221,7 @@ function updateBlockPadding(side: keyof Padding, value: number) {
   );
 }
 
-function updateCustomData(key: string, value: string) {
+function updateCustomData(key: string, value: unknown) {
   const current = customBlock.value;
   if (!current) return;
   props.editor.updateBlock(
@@ -1406,15 +1420,85 @@ async function onImageFile(event: Event) {
     <!-- Custom block -->
     <template v-else-if="customBlock">
       <p class="omb-panel-hint">{{ customBlock.label }} (custom block)</p>
-      <label v-for="(value, key) in customBlock.data" :key="key" class="omb-field">
-        <span>{{ key }}</span>
-        <input
-          type="text"
-          :value="String(value ?? '')"
-          :data-testid="`prop-custom-${key}`"
-          @input="updateCustomData(key, inputValue($event))"
-        />
-      </label>
+      <template v-if="customGroups.length">
+        <details
+          v-for="group in customGroups"
+          :key="group.title"
+          class="omb-custom-group"
+          :open="!group.collapsed"
+          :data-testid="`custom-group-${group.title}`"
+        >
+          <summary>{{ group.title }}</summary>
+          <label v-for="field in group.fields" :key="field.key" class="omb-field">
+            <span>{{ field.label }}</span>
+            <select
+              v-if="field.type === 'select'"
+              :value="String(customBlock.data[field.key] ?? '')"
+              :data-testid="`prop-custom-${field.key}`"
+              @change="updateCustomData(field.key, inputValue($event))"
+            >
+              <option
+                v-for="option in customFieldOptions(field)"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </option>
+            </select>
+            <textarea
+              v-else-if="field.type === 'textarea'"
+              rows="3"
+              :value="String(customBlock.data[field.key] ?? '')"
+              :placeholder="field.placeholder"
+              :data-testid="`prop-custom-${field.key}`"
+              @input="updateCustomData(field.key, inputValue($event))"
+            />
+            <input
+              v-else-if="field.type === 'color'"
+              type="color"
+              :value="String(customBlock.data[field.key] ?? '#000000')"
+              :data-testid="`prop-custom-${field.key}`"
+              @input="updateCustomData(field.key, inputValue($event))"
+            />
+            <input
+              v-else-if="field.type === 'number'"
+              type="number"
+              :min="field.min"
+              :max="field.max"
+              :value="Number(customBlock.data[field.key] ?? 0)"
+              :data-testid="`prop-custom-${field.key}`"
+              @input="updateCustomData(field.key, inputNumber($event))"
+            />
+            <input
+              v-else-if="field.type === 'boolean'"
+              type="checkbox"
+              :checked="Boolean(customBlock.data[field.key])"
+              :data-testid="`prop-custom-${field.key}`"
+              @change="updateCustomData(field.key, inputChecked($event))"
+            />
+            <input
+              v-else
+              type="text"
+              :value="String(customBlock.data[field.key] ?? '')"
+              :placeholder="field.placeholder"
+              :data-testid="`prop-custom-${field.key}`"
+              @input="updateCustomData(field.key, inputValue($event))"
+            />
+            <small v-if="field.helpText" class="omb-panel-hint">{{ field.helpText }}</small>
+          </label>
+        </details>
+      </template>
+      <template v-else>
+        <label v-for="(value, key) in customBlock.data" :key="key" class="omb-field">
+          <span>{{ key }}</span>
+          <input
+            type="text"
+            :value="String(value ?? '')"
+            :data-testid="`prop-custom-${key}`"
+            @input="updateCustomData(key, inputValue($event))"
+          />
+        </label>
+      </template>
       <slot
         name="custom-inspector"
         :block="customBlock"

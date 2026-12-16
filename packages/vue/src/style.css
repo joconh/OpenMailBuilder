@@ -1607,3 +1607,7 @@
     padding: 18px 12px 40px;
   }
 }
+
+.omb-custom-group { border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; margin-bottom:10px; }
+.omb-custom-group > summary { cursor:pointer; font-size:12px; font-weight:700; color:#334155; }
+.omb-custom-group[open] > summary { margin-bottom:8px; }

@@ -1,3 +1,4 @@
+import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
@@ -254,7 +255,10 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
 function renderRow(row: Row, design: Design, options: RenderEmailOptions): string {
   const columns = row.columns
     .map((column) => {
-      const blocks = column.blocks.map((block) => renderBlockHtml(block, design, options)).join('\n');
+      const blocks = column.blocks
+        .filter((block) => isBlockAllowedInDisplayMode(block, options))
+        .map((block) => renderBlockHtml(block, design, options))
+        .join('\n');
       return (
         `<td class="omb-col" width="${column.width}%" valign="top" ` +
         `style="width:${column.width}%;padding:${paddingCss(column.padding)};${backgroundStyle(column.backgroundColor)}">` +

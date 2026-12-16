@@ -265,12 +265,58 @@ export interface Template {
   builtIn?: boolean;
 }
 
+export type DisplayMode = 'email' | 'web';
+
+export type CustomFieldType = 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'color';
+
+export interface CustomFieldOption {
+  label: string;
+  value: string;
+}
+
+export interface CustomToolField {
+  key: string;
+  label: string;
+  type: CustomFieldType;
+  defaultValue?: unknown;
+  required?: boolean;
+  min?: number;
+  max?: number;
+  placeholder?: string;
+  helpText?: string;
+  options?: (string | CustomFieldOption)[];
+}
+
+export interface CustomToolGroup {
+  title: string;
+  position?: number;
+  collapsed?: boolean;
+  fields: CustomToolField[];
+}
+
+export interface CustomToolValidationIssue {
+  code?: string;
+  severity?: AuditSeverity;
+  message: string;
+}
+
+export type CustomToolValidationResult =
+  | string
+  | CustomToolValidationIssue
+  | (string | CustomToolValidationIssue)[]
+  | null
+  | undefined
+  | void;
+
 export interface CustomToolDefinition {
   name: string;
   label: string;
   icon?: string;
+  supportedDisplayModes?: DisplayMode[];
+  groups?: CustomToolGroup[];
   create: (id: string) => CustomBlock;
   render?: (block: CustomBlock) => string;
+  validator?: (block: CustomBlock) => CustomToolValidationResult;
 }
 
 export interface UploadedImage {
@@ -311,6 +357,8 @@ export interface RenderEmailOptions {
   lang?: string;
   preheader?: string;
   customRenderers?: Record<string, (block: CustomBlock) => string>;
+  customTools?: CustomToolDefinition[];
+  displayMode?: DisplayMode;
   mergeData?: Record<string, unknown>;
 }
 
@@ -329,6 +377,8 @@ export type AuditValidator = (design: Design) => AuditIssue[];
 
 export interface AuditOptions {
   validators?: AuditValidator[];
+  customTools?: CustomToolDefinition[];
+  displayMode?: DisplayMode;
 }
 
 export interface EditorOptions {
@@ -341,4 +391,5 @@ export interface EditorOptions {
   imageUploader?: ImageUploadPort;
   initialDesign?: Design;
   auditValidators?: AuditValidator[];
+  displayMode?: DisplayMode;
 }

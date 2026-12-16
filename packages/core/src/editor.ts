@@ -1,4 +1,5 @@
 import { auditDesign } from './audit.js';
+import { applyCustomFieldDefaults, validateCustomToolDefinition } from './custom-tools.js';
 import {
   DesignValidationError,
   addBlock as addBlockToDesign,
@@ -30,6 +31,7 @@ import { cloneStarterTemplates } from './templates.js';
 import {
   ZERO_PADDING,
   type AuditIssue,
+  type AuditOptions,
   type Block,
   type BlockTarget,
   type BodySettings,
@@ -40,6 +42,7 @@ import {
   type Design,
   type EditorOptions,
   type EditorState,
+  type DisplayMode,
   type PreviewMode,
   type RenderEmailOptions,
   type Row,
@@ -80,6 +83,10 @@ export class Editor {
 
   getState(): EditorState {
     return this.state;
+  }
+
+  getDisplayMode(): DisplayMode {
+    return this.options.displayMode ?? 'email';
   }
 
   subscribe(listener: (state: EditorState) => void): () => void {
@@ -230,6 +237,9 @@ export class Editor {
       const tool = this.tools.get(name);
       if (!tool) throw new Error(`Unknown custom tool: ${name}`);
       block = tool.create(id);
+      if (block.type === 'custom') {
+        block.data = applyCustomFieldDefaults(tool, block.data ?? {});
+      }
       if (!block.padding) block.padding = { ...ZERO_PADDING };
     } else {
       block = createBlock(type as BuiltInBlockType, id);
@@ -369,19 +379,27 @@ export class Editor {
   exportHtml(options: RenderEmailOptions = {}): string {
     return renderEmailHtml(this.state.design, {
       customRenderers: this.customRenderers(),
+      customTools: this.listTools(),
       ...options,
+      displayMode: options.displayMode ?? this.getDisplayMode(),
     });
   }
 
   exportText(options: RenderEmailOptions = {}): string {
     return renderEmailText(this.state.design, {
       customRenderers: this.customRenderers(),
+      customTools: this.listTools(),
       ...options,
+      displayMode: options.displayMode ?? this.getDisplayMode(),
     });
   }
 
-  audit(): AuditIssue[] {
-    return auditDesign(this.state.design, { validators: this.options.auditValidators });
+  audit(options: AuditOptions = {}): AuditIssue[] {
+    return auditDesign(this.state.design, {
+      validators: options.validators ?? this.options.auditValidators,
+      customTools: this.tools.size > 0 ? this.listTools() : options.customTools,
+      displayMode: options.displayMode ?? this.getDisplayMode(),
+    });
   }
 
   // --- Persistence ports ---------------------------------------------------
@@ -558,6 +576,7 @@ export class Editor {
     if (!tool.name || !/^[a-z0-9-]+$/i.test(tool.name)) {
       throw new Error('Custom tool name must contain only letters, numbers and dashes');
     }
+    validateCustomToolDefinition(tool);
     if (this.tools.has(tool.name)) {
       throw new Error(`Custom tool already registered: ${tool.name}`);
     }
