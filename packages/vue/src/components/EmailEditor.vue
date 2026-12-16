@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import {
+  collectMergeTags,
   createEmptyDesign,
   findBlock,
   type CustomToolDefinition,
@@ -42,12 +43,15 @@ type Tab = 'blocks' | 'rows' | 'saved' | 'templates';
 type ModalState =
   | { type: 'preview' }
   | { type: 'export-html' }
+  | { type: 'export-text' }
   | { type: 'export-json' }
   | { type: 'import-json' }
   | null;
 
 const activeTab = ref<Tab>('blocks');
 const modal = ref<ModalState>(null);
+const modalEl = ref<HTMLElement | null>(null);
+let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
 const savedRows = ref<SavedRow[]>([]);
 const templates = ref<Template[]>([]);
@@ -55,6 +59,8 @@ const rowName = ref('');
 const templateName = ref('');
 const importText = ref('');
 const importError = ref('');
+const previewDark = ref(false);
+const sampleData = reactive<Record<string, string>>({});
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 type AutosaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
@@ -83,7 +89,20 @@ const canRedo = computed(() => state.value.canRedo);
 const isMobile = computed(() => state.value.previewMode === 'mobile');
 
 const exportHtml = computed(() => editor.exportHtml());
+const exportText = computed(() => editor.exportText());
 const exportJson = computed(() => editor.exportJson());
+const previewTags = computed(() => {
+  void state.value;
+  return collectMergeTags(design.value);
+});
+const previewHtml = computed(() => {
+  const mergeData: Record<string, string> = {};
+  for (const tag of previewTags.value) {
+    const value = sampleData[tag];
+    if (value !== undefined && value !== '') mergeData[tag] = value;
+  }
+  return editor.exportHtml({ mergeData });
+});
 const safeFilename = computed(() => {
   const slug = design.value.name
     .trim()
@@ -227,6 +246,10 @@ function downloadJson() {
   downloadTextFile(`${safeFilename.value}.json`, exportJson.value, 'application/json');
 }
 
+function downloadText() {
+  downloadTextFile(`${safeFilename.value}.txt`, exportText.value, 'text/plain');
+}
+
 async function saveSelectedRow() {
   const rowId = selectedRowForSave.value;
   if (!rowId) return;
@@ -288,6 +311,14 @@ async function deleteTemplate(id: string) {
   }
 }
 
+function focusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element.getAttribute('aria-hidden') !== 'true');
+}
+
 function onKeydown(event: KeyboardEvent) {
   const target = event.target as HTMLElement | null;
   const editable =
@@ -297,8 +328,34 @@ function onKeydown(event: KeyboardEvent) {
       target.tagName === 'SELECT' ||
       target.isContentEditable);
 
-  if (event.key === 'Escape' && modal.value) {
-    closeModal();
+  if (modal.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeModal();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const container = modalEl.value;
+      if (!container) return;
+      const focusables = focusableElements(container);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        container.focus();
+        return;
+      }
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (event.shiftKey) {
+        if (!active || active === first || !container.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !container.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
     return;
   }
 
@@ -345,6 +402,23 @@ function onKeydown(event: KeyboardEvent) {
 
 watch(activeTab, (tab) => {
   if (tab === 'templates' && templates.value.length === 0) void refreshTemplates();
+});
+
+watch(modal, async (next, previous) => {
+  if (next && !previous) {
+    previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    await nextTick();
+    const container = modalEl.value;
+    if (!container) return;
+    const initial =
+      container.querySelector<HTMLElement>('[data-testid="modal-close"]') ??
+      focusableElements(container)[0] ??
+      container;
+    initial.focus();
+  } else if (!next && previous) {
+    previouslyFocused?.focus?.();
+    previouslyFocused = null;
+  }
 });
 
 watch(
@@ -458,6 +532,9 @@ onBeforeUnmount(() => {
         <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
           <AppIcon name="code" :size="16" /> Export HTML
         </button>
+        <button type="button" class="omb-btn" data-testid="export-text-btn" @click="openModal('export-text')">
+          Plain text
+        </button>
         <button type="button" class="omb-btn" data-testid="export-json-btn" @click="openModal('export-json')">
           JSON
         </button>
@@ -479,9 +556,11 @@ onBeforeUnmount(() => {
 
     <div class="omb-workspace">
       <aside class="omb-sidebar omb-sidebar-left">
-        <nav class="omb-tabs" aria-label="Builder panels">
+        <nav class="omb-tabs" role="tablist" aria-label="Builder panels">
           <button
             type="button"
+            role="tab"
+            :aria-selected="activeTab === 'blocks'"
             :class="{ active: activeTab === 'blocks' }"
             data-testid="blocks-tab"
             @click="selectTab('blocks')"
@@ -490,6 +569,8 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            role="tab"
+            :aria-selected="activeTab === 'rows'"
             :class="{ active: activeTab === 'rows' }"
             data-testid="rows-tab"
             @click="selectTab('rows')"
@@ -498,6 +579,8 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            role="tab"
+            :aria-selected="activeTab === 'saved'"
             :class="{ active: activeTab === 'saved' }"
             data-testid="saved-tab"
             @click="selectTab('saved')"
@@ -506,6 +589,8 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            role="tab"
+            :aria-selected="activeTab === 'templates'"
             :class="{ active: activeTab === 'templates' }"
             data-testid="templates-tab"
             @click="selectTab('templates')"
@@ -706,7 +791,11 @@ onBeforeUnmount(() => {
       </main>
 
       <aside class="omb-sidebar omb-sidebar-right">
-        <PropertiesPanel :editor="editor" :state="state" />
+        <PropertiesPanel :editor="editor" :state="state">
+          <template #custom-inspector="slotProps">
+            <slot name="custom-inspector" v-bind="slotProps" />
+          </template>
+        </PropertiesPanel>
       </aside>
     </div>
 
@@ -714,30 +803,80 @@ onBeforeUnmount(() => {
 
     <div v-if="modal" class="omb-modal-backdrop" @click.self="closeModal">
       <div
+        ref="modalEl"
         class="omb-modal"
         :class="{ 'omb-modal-wide': modal.type === 'preview' }"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="omb-modal-title"
+        tabindex="-1"
         data-testid="modal"
       >
         <header class="omb-modal-head">
-          <h2 v-if="modal.type === 'preview'">Email preview</h2>
-          <h2 v-else-if="modal.type === 'export-html'">Export HTML</h2>
-          <h2 v-else-if="modal.type === 'export-json'">Design JSON</h2>
-          <h2 v-else>Import design JSON</h2>
+          <h2 id="omb-modal-title" v-if="modal.type === 'preview'">Email preview</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">Export HTML</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">Plain-text version</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-json'">Design JSON</h2>
+          <h2 id="omb-modal-title" v-else>Import design JSON</h2>
           <button type="button" class="omb-icon-btn" aria-label="Close" data-testid="modal-close" @click="closeModal">
             <AppIcon name="close" />
           </button>
         </header>
 
         <div v-if="modal.type === 'preview'" class="omb-modal-body">
-          <iframe
-            class="omb-preview-frame"
-            title="Email preview"
-            sandbox=""
-            data-testid="preview-frame"
-            :srcdoc="exportHtml"
-          />
+          <div class="omb-preview-controls">
+            <div class="omb-segmented" role="group" aria-label="Preview width">
+              <button
+                type="button"
+                :class="{ active: !isMobile }"
+                data-testid="preview-desktop-btn"
+                @click="editor.setPreviewMode('desktop')"
+              >
+                <AppIcon name="desktop" :size="14" /> Desktop
+              </button>
+              <button
+                type="button"
+                :class="{ active: isMobile }"
+                data-testid="preview-mobile-btn"
+                @click="editor.setPreviewMode('mobile')"
+              >
+                <AppIcon name="mobile" :size="14" /> Mobile
+              </button>
+            </div>
+            <label class="omb-toggle">
+              <input v-model="previewDark" type="checkbox" data-testid="preview-dark-toggle" />
+              <span>Dark mode preview</span>
+            </label>
+          </div>
+          <div v-if="previewTags.length" class="omb-preview-data">
+            <p class="omb-panel-hint">
+              Sample merge data: fill values to preview personalization. Exported HTML keeps the tags.
+            </p>
+            <div class="omb-preview-data-grid">
+              <label v-for="tag in previewTags" :key="tag" class="omb-field">
+                <span>{{ tag }}</span>
+                <input
+                  v-model="sampleData[tag]"
+                  type="text"
+                  :placeholder="`{{${tag}}}`"
+                  :data-testid="`preview-data-${tag}`"
+                />
+              </label>
+            </div>
+          </div>
+          <div
+            class="omb-preview-stage"
+            :class="{ 'is-dark': previewDark, 'is-mobile': isMobile }"
+            data-testid="preview-stage"
+          >
+            <iframe
+              class="omb-preview-frame"
+              title="Email preview"
+              sandbox=""
+              data-testid="preview-frame"
+              :srcdoc="previewHtml"
+            />
+          </div>
         </div>
 
         <div v-else-if="modal.type === 'export-html'" class="omb-modal-body">
@@ -745,6 +884,13 @@ onBeforeUnmount(() => {
             Table-based, inline-styled HTML ready for your email provider. Merge tags are preserved.
           </p>
           <textarea class="omb-code-box" readonly data-testid="export-html-code" :value="exportHtml" />
+        </div>
+
+        <div v-else-if="modal.type === 'export-text'" class="omb-modal-body">
+          <p class="omb-panel-hint">
+            Plain-text alternative for multipart emails. Merge tags are preserved.
+          </p>
+          <textarea class="omb-code-box" readonly data-testid="export-text-code" :value="exportText" />
         </div>
 
         <div v-else-if="modal.type === 'export-json'" class="omb-modal-body">
@@ -770,6 +916,20 @@ onBeforeUnmount(() => {
             </button>
             <button type="button" class="omb-btn omb-btn-primary" data-testid="download-html" @click="downloadHtml">
               <AppIcon name="download" :size="16" /> Download .html
+            </button>
+            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+          </template>
+          <template v-else-if="modal.type === 'export-text'">
+            <button type="button" class="omb-btn" @click="copyCode(exportText)">
+              <AppIcon name="copy" :size="16" /> Copy text
+            </button>
+            <button
+              type="button"
+              class="omb-btn omb-btn-primary"
+              data-testid="download-text"
+              @click="downloadText"
+            >
+              <AppIcon name="download" :size="16" /> Download .txt
             </button>
             <button type="button" class="omb-btn" @click="closeModal">Close</button>
           </template>

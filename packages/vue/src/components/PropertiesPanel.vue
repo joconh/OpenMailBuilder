@@ -677,6 +677,12 @@ async function onImageFile(event: Event) {
           @input="updateCustomData(key, inputValue($event))"
         />
       </label>
+      <slot
+        name="custom-inspector"
+        :block="customBlock"
+        :editor="editor"
+        :update-data="updateCustomData"
+      />
     </template>
 
     <!-- Padding for blocks with padding -->

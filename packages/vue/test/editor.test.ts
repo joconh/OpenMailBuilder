@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import {
   EmailEditor,
   MemoryStorage,
@@ -40,6 +40,8 @@ describe('EmailEditor component', () => {
     expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="palette-text"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="properties-panel"]').text()).toContain('Email settings');
+    expect(wrapper.find('[data-testid="blocks-tab"]').attributes('aria-selected')).toBe('true');
+    expect(wrapper.find('[data-testid="rows-tab"]').attributes('aria-selected')).toBe('false');
   });
 
   it('adds a text block from the palette and edits it from the properties panel', async () => {
@@ -133,6 +135,45 @@ describe('EmailEditor component', () => {
     expect(frame.attributes('srcdoc')).toContain('Write something');
   });
 
+  it('substitutes merge-tag sample data in preview and toggles dark/mobile preview', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hi {{first_name}}</p>');
+    await wrapper.find('[data-testid="preview-btn"]').trigger('click');
+
+    expect(wrapper.find('[data-testid="preview-data-first_name"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc')).toContain('{{first_name}}');
+
+    await wrapper.find('[data-testid="preview-data-first_name"]').setValue('Alex & Co');
+    await nextTick();
+    const srcdoc = wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc');
+    expect(srcdoc).toContain('Hi Alex &amp; Co');
+    expect(srcdoc).not.toContain('{{first_name}}');
+
+    const stage = () => wrapper.find('[data-testid="preview-stage"]');
+    expect(stage().classes()).not.toContain('is-dark');
+    await wrapper.find('[data-testid="preview-dark-toggle"]').setValue(true);
+    expect(stage().classes()).toContain('is-dark');
+
+    await wrapper.find('[data-testid="preview-mobile-btn"]').trigger('click');
+    expect(stage().classes()).toContain('is-mobile');
+    expect(editor.getState().previewMode).toBe('mobile');
+    await wrapper.find('[data-testid="preview-desktop-btn"]').trigger('click');
+    expect(stage().classes()).not.toContain('is-mobile');
+  });
+
+  it('exports a plain-text version of the email', async () => {
+    const { wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hello &amp; welcome</p><p>Second line</p>');
+    await wrapper.find('[data-testid="export-text-btn"]').trigger('click');
+    const code = wrapper.find('[data-testid="export-text-code"]').element as HTMLTextAreaElement;
+    expect(code.value).toContain('Hello & welcome');
+    expect(code.value).toContain('Second line');
+    expect(code.value).not.toContain('<p>');
+    expect(wrapper.find('[data-testid="download-text"]').exists()).toBe(true);
+  });
+
   it('exports and imports design JSON', async () => {
     const { wrapper, editor } = setup();
     await wrapper.find('[data-testid="palette-divider"]').trigger('click');
@@ -160,6 +201,87 @@ describe('EmailEditor component', () => {
     await wrapper.find('[data-testid="import-apply"]').trigger('click');
     expect(wrapper.find('[data-testid="import-error"]').text()).toContain('schemaVersion');
     expect(wrapper.find('[data-testid="modal"]').exists()).toBe(true);
+  });
+
+  it('traps focus in modals, ignores background shortcuts and restores focus on close', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    const openButton = wrapper.find('[data-testid="preview-btn"]');
+    (openButton.element as HTMLButtonElement).focus();
+    await openButton.trigger('click');
+    await nextTick();
+    await flushPromises();
+
+    const modal = wrapper.find('[data-testid="modal"]');
+    const modalEl = modal.element as HTMLElement;
+    expect(modal.attributes('aria-modal')).toBe('true');
+    expect(modal.attributes('aria-labelledby')).toBe('omb-modal-title');
+    expect(modalEl.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(modal.find('[data-testid="modal-close"]').element);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks).toHaveLength(1);
+
+    const focusables = Array.from(
+      modalEl.querySelectorAll<HTMLElement>('button, input, textarea, select, [href]'),
+    );
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    last.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    expect(document.activeElement).toBe(first);
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(last);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    await nextTick();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="modal"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(openButton.element);
+  });
+
+  it('supports a custom inspector slot with scoped block props', async () => {
+    const tool: CustomToolDefinition = {
+      name: 'promo',
+      label: 'Promo code',
+      create: (id) => ({
+        id,
+        type: 'custom',
+        name: 'promo',
+        label: 'Promo code',
+        html: '<div>SAVE10</div>',
+        data: { code: 'SAVE10' },
+      }),
+    };
+    const editor = makeEditor();
+    const wrapper = mount(EmailEditor, {
+      props: { editor, customTools: [tool], autosave: false },
+      slots: {
+        'custom-inspector': (slotProps: {
+          block?: { label?: string };
+          updateData?: (key: string, value: string) => void;
+        }) =>
+          h(
+            'button',
+            {
+              'data-testid': 'custom-inspector-action',
+              onClick: () => slotProps.updateData?.('code', `FROM-${slotProps.block?.label}`),
+            },
+            'Apply custom value',
+          ),
+      },
+      attachTo: document.body,
+    });
+    await wrapper.find('[data-testid="palette-custom-promo"]').trigger('click');
+    expect(wrapper.find('[data-testid="custom-inspector-action"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="custom-inspector-action"]').trigger('click');
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      data: { code: 'FROM-Promo code' },
+    });
+    wrapper.unmount();
   });
 
   it('supports custom tools in the palette and in exported HTML', async () => {
