@@ -225,6 +225,7 @@ function addRow() {
         class="omb-row"
         :class="{
           'is-selected': selectedRowId === row.id,
+          'is-conditional': !!row.condition,
           'is-drop-row': dropHint?.kind === 'row' && dropHint.rowId === row.id,
           'is-drop-in': !!dropHint && dropHint.kind !== 'row' && dropHint.rowId === row.id,
         }"
@@ -267,6 +268,14 @@ function addRow() {
             <AppIcon name="drag" :size="15" />
           </button>
           <span class="omb-row-label">Row {{ rowIndex + 1 }}</span>
+          <span
+            v-if="row.condition"
+            class="omb-condition-badge"
+            data-testid="row-condition-badge"
+            :title="`Condition: ${row.condition.field} ${row.condition.operator}`"
+          >
+            Conditional
+          </span>
           <button
             v-if="rowIndex > 0"
             type="button"
@@ -323,6 +332,7 @@ function addRow() {
               :class="{
                 'is-selected': selectedBlockId === block.id,
                 'is-spacer': block.type === 'spacer',
+                'is-conditional': !!block.condition,
                 'is-drop-before':
                   dropHint?.kind === 'block' &&
                   dropHint.columnId === column.id &&
@@ -339,6 +349,14 @@ function addRow() {
               @drop.stop="onBlockDrop(row, column, rowIndex, blockIndex, $event)"
             >
               <div class="omb-block-toolbar" :class="{ 'is-visible': selectedBlockId === block.id }">
+                <span
+                  v-if="block.condition"
+                  class="omb-condition-badge"
+                  data-testid="block-condition-badge"
+                  :title="`Condition: ${block.condition.field} ${block.condition.operator}`"
+                >
+                  Conditional
+                </span>
                 <button
                   type="button"
                   class="omb-handle"

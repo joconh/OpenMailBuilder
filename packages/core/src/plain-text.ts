@@ -1,6 +1,7 @@
 import { socialNetworkLabel } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
 import { applyMergeDataPlain } from './merge-tags.js';
+import { applyDisplayConditions } from './personalization.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import type { Block, CustomBlock, Design, RenderEmailOptions } from './types.js';
 
@@ -57,8 +58,9 @@ function blockText(block: Block, options: RenderEmailOptions): string {
 }
 
 export function renderEmailText(design: Design, options: RenderEmailOptions = {}): string {
+  const conditioned = applyDisplayConditions(design, options.mergeData);
   const rowTexts: string[] = [];
-  for (const row of design.rows) {
+  for (const row of conditioned.rows) {
     const columnTexts: string[] = [];
     for (const column of row.columns) {
       const blocks = column.blocks
@@ -71,5 +73,5 @@ export function renderEmailText(design: Design, options: RenderEmailOptions = {}
     if (combined) rowTexts.push(combined);
   }
   const text = rowTexts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
-  return applyMergeDataPlain(text, options.mergeData);
+  return applyMergeDataPlain(text, options.mergeData).trim();
 }

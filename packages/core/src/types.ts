@@ -9,7 +9,29 @@ export interface Padding {
 
 export const ZERO_PADDING: Padding = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export interface TextBlock {
+export type ConditionOperator =
+  | 'equals'
+  | 'notEquals'
+  | 'contains'
+  | 'notContains'
+  | 'startsWith'
+  | 'endsWith'
+  | 'gt'
+  | 'lt'
+  | 'exists'
+  | 'notExists';
+
+export interface DisplayCondition {
+  field: string;
+  operator: ConditionOperator;
+  value?: string;
+}
+
+export interface ConditionalElement {
+  condition?: DisplayCondition;
+}
+
+export interface TextBlock extends ConditionalElement {
   id: string;
   type: 'text';
   content: string;
@@ -21,7 +43,7 @@ export interface TextBlock {
   padding: Padding;
 }
 
-export interface ImageBlock {
+export interface ImageBlock extends ConditionalElement {
   id: string;
   type: 'image';
   src: string;
@@ -34,7 +56,7 @@ export interface ImageBlock {
   caption?: string;
 }
 
-export interface ButtonBlock {
+export interface ButtonBlock extends ConditionalElement {
   id: string;
   type: 'button';
   text: string;
@@ -50,7 +72,7 @@ export interface ButtonBlock {
   fontWeight?: number;
 }
 
-export interface DividerBlock {
+export interface DividerBlock extends ConditionalElement {
   id: string;
   type: 'divider';
   color: string;
@@ -75,7 +97,7 @@ export interface SocialLink {
   iconSrc?: string;
 }
 
-export interface SocialBlock {
+export interface SocialBlock extends ConditionalElement {
   id: string;
   type: 'social';
   links: SocialLink[];
@@ -86,7 +108,7 @@ export interface SocialBlock {
   padding: Padding;
 }
 
-export interface VideoBlock {
+export interface VideoBlock extends ConditionalElement {
   id: string;
   type: 'video';
   thumbnailSrc: string;
@@ -104,7 +126,7 @@ export interface MenuItem {
   href: string;
 }
 
-export interface MenuBlock {
+export interface MenuBlock extends ConditionalElement {
   id: string;
   type: 'menu';
   items: MenuItem[];
@@ -115,7 +137,7 @@ export interface MenuBlock {
   padding: Padding;
 }
 
-export interface TableBlock {
+export interface TableBlock extends ConditionalElement {
   id: string;
   type: 'table';
   headers: string[];
@@ -128,20 +150,20 @@ export interface TableBlock {
   padding: Padding;
 }
 
-export interface SpacerBlock {
+export interface SpacerBlock extends ConditionalElement {
   id: string;
   type: 'spacer';
   height: number;
 }
 
-export interface HtmlBlock {
+export interface HtmlBlock extends ConditionalElement {
   id: string;
   type: 'html';
   content: string;
   padding: Padding;
 }
 
-export interface CustomBlock {
+export interface CustomBlock extends ConditionalElement {
   id: string;
   type: 'custom';
   name: string;
@@ -166,7 +188,7 @@ export type Block =
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
 
-export interface Column {
+export interface Column extends ConditionalElement {
   id: string;
   width: number;
   backgroundColor: string;
@@ -174,7 +196,7 @@ export interface Column {
   blocks: Block[];
 }
 
-export interface Row {
+export interface Row extends ConditionalElement {
   id: string;
   backgroundColor: string;
   padding: Padding;

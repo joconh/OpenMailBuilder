@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import {
+  collectConditionFields,
   collectMergeTags,
   createEmptyDesign,
   findBlock,
@@ -94,7 +95,8 @@ const exportText = computed(() => editor.exportText());
 const exportJson = computed(() => editor.exportJson());
 const previewTags = computed(() => {
   void state.value;
-  return collectMergeTags(design.value);
+  const fields = [...collectMergeTags(design.value), ...collectConditionFields(design.value)];
+  return [...new Set(fields)];
 });
 const auditIssues = computed<AuditIssue[]>(() => {
   void state.value;
@@ -111,11 +113,32 @@ function selectAuditIssue(issue: AuditIssue) {
     editor.select({ kind: 'design' });
   }
 }
+function parsePreviewValue(value: string): unknown {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (
+    trimmed.startsWith('[') ||
+    trimmed.startsWith('{') ||
+    trimmed === 'true' ||
+    trimmed === 'false' ||
+    trimmed === 'null'
+  ) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
 const previewHtml = computed(() => {
-  const mergeData: Record<string, string> = {};
+  const mergeData: Record<string, unknown> = {};
   for (const tag of previewTags.value) {
     const value = sampleData[tag];
-    if (value !== undefined && value !== '') mergeData[tag] = value;
+    if (value === undefined || value === '') continue;
+    const parsed = parsePreviewValue(value);
+    if (parsed !== undefined) mergeData[tag] = parsed;
   }
   return editor.exportHtml({ mergeData });
 });
@@ -904,7 +927,9 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="previewTags.length" class="omb-preview-data">
             <p class="omb-panel-hint">
-              Sample merge data: fill values to preview personalization. Exported HTML keeps the tags.
+              Sample merge data: fill values for conditions and merge tags. Arrays/objects can be
+              entered as JSON (for example <code>[{"name":"Tea"}]</code>) to preview loops. Exported
+              HTML keeps the tags.
             </p>
             <div class="omb-preview-data-grid">
               <label v-for="tag in previewTags" :key="tag" class="omb-field">

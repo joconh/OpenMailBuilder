@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  CONDITION_OPERATORS,
   LINK_TYPES,
   SOCIAL_NETWORKS,
   applyTextFormat,
@@ -8,6 +9,8 @@ import {
   findBlock,
   linkTextHtml,
   resolveVideoThumbnailForHref,
+  type ConditionOperator,
+  type DisplayCondition,
   type Editor,
   type EditorState,
   type LinkType,
@@ -22,7 +25,6 @@ import AppIcon from './AppIcon.vue';
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
 const design = computed(() => props.state.design);
-
 const row = computed(() => {
   const selected = props.state.selected;
   if (selected?.kind !== 'row') return null;
@@ -34,6 +36,13 @@ const block = computed(() => {
   if (selected?.kind !== 'block') return null;
   return findBlock(props.state.design, selected.id)?.block ?? null;
 });
+
+const condition = computed<DisplayCondition | null>(() =>
+  row.value?.condition ?? block.value?.condition ?? null,
+);
+const isUnaryCondition = computed(
+  () => condition.value?.operator === 'exists' || condition.value?.operator === 'notExists',
+);
 
 const textBlock = computed(() => (block.value?.type === 'text' ? block.value : null));
 const imageBlock = computed(() => (block.value?.type === 'image' ? block.value : null));
@@ -135,6 +144,57 @@ function updateBlockField(field: string, value: unknown) {
     { [field]: value },
     { coalesceKey: `${current.id}:${field}` },
   );
+}
+
+function updateCondition(next: DisplayCondition | undefined) {
+  const currentRow = row.value;
+  if (currentRow) {
+    props.editor.updateRow(
+      currentRow.id,
+      { condition: next },
+      { coalesceKey: `${currentRow.id}:condition` },
+    );
+    return;
+  }
+  const currentBlock = block.value;
+  if (currentBlock) {
+    props.editor.updateBlock(
+      currentBlock.id,
+      { condition: next },
+      { coalesceKey: `${currentBlock.id}:condition` },
+    );
+  }
+}
+
+function addCondition() {
+  updateCondition({ field: 'first_name', operator: 'exists' });
+}
+
+function removeCondition() {
+  updateCondition(undefined);
+}
+
+function updateConditionField(field: string) {
+  const current = condition.value;
+  if (!current) return;
+  updateCondition({ ...current, field });
+}
+
+function updateConditionOperator(operator: ConditionOperator) {
+  const current = condition.value;
+  if (!current) return;
+  const unary = operator === 'exists' || operator === 'notExists';
+  updateCondition({
+    field: current.field,
+    operator,
+    ...(unary ? {} : { value: current.value ?? '' }),
+  });
+}
+
+function updateConditionValue(value: string) {
+  const current = condition.value;
+  if (!current) return;
+  updateCondition({ ...current, value });
 }
 
 function updateBlockPadding(side: keyof Padding, value: number) {
@@ -1362,6 +1422,60 @@ async function onImageFile(event: Event) {
         :update-data="updateCustomData"
       />
     </template>
+
+    <!-- Display conditions for rows and blocks -->
+    <div v-if="row || block" class="omb-field omb-condition-editor" data-testid="condition-editor">
+      <span>Display condition</span>
+      <template v-if="condition">
+        <div class="omb-condition-grid">
+          <input
+            type="text"
+            :value="condition.field"
+            placeholder="Merge field"
+            aria-label="Condition field"
+            data-testid="prop-condition-field"
+            @input="updateConditionField(inputValue($event))"
+          />
+          <select
+            :value="condition.operator"
+            aria-label="Condition operator"
+            data-testid="prop-condition-operator"
+            @change="updateConditionOperator(inputValue($event) as ConditionOperator)"
+          >
+            <option v-for="operator in CONDITION_OPERATORS" :key="operator.id" :value="operator.id">
+              {{ operator.label }}
+            </option>
+          </select>
+        </div>
+        <input
+          v-if="!isUnaryCondition"
+          type="text"
+          :value="condition.value ?? ''"
+          placeholder="Value"
+          aria-label="Condition value"
+          data-testid="prop-condition-value"
+          @input="updateConditionValue(inputValue($event))"
+        />
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="condition-remove"
+          @click="removeCondition"
+        >
+          Remove condition
+        </button>
+      </template>
+      <button
+        v-else
+        type="button"
+        class="omb-btn omb-btn-small"
+        data-testid="condition-add"
+        @click="addCondition"
+      >
+        <AppIcon name="plus" :size="14" /> Add condition
+      </button>
+      <p class="omb-panel-hint">Show this content only when a merge field matches the preview data.</p>
+    </div>
 
     <!-- Padding for blocks with padding -->
     <div

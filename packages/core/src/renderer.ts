@@ -1,6 +1,7 @@
 import { escapeAttr, escapeHtml, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
+import { applyDisplayConditions } from './personalization.js';
 import { resolveVideoThumbnail } from './video.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import {
@@ -269,9 +270,10 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
 }
 
 export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}): string {
-  const { body } = design;
-  const rows = design.rows
-    .map((row) => `<tr><td style="padding:${paddingCss(row.padding)};">${renderRow(row, design, options)}</td></tr>`)
+  const conditioned = applyDisplayConditions(design, options.mergeData);
+  const { body } = conditioned;
+  const rows = conditioned.rows
+    .map((row) => `<tr><td style="padding:${paddingCss(row.padding)};">${renderRow(row, conditioned, options)}</td></tr>`)
     .join('\n');
   const trimmedLang = options.lang?.trim() || body.lang?.trim() || 'en';
   const lang = escapeAttr(trimmedLang);

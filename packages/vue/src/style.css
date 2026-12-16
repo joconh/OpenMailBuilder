@@ -737,6 +737,42 @@
   pointer-events: auto;
 }
 
+.omb-condition-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.omb-row.is-conditional,
+.omb-block.is-conditional {
+  outline: 1px dashed #d97706;
+  outline-offset: -1px;
+}
+
+.omb-condition-editor {
+  padding: 10px;
+  border: 1px solid var(--omb-border);
+  border-radius: 8px;
+  background: #fffbeb;
+}
+
+.omb-condition-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.omb-condition-editor .omb-btn {
+  align-self: flex-start;
+}
+
 .omb-row-toolbar .omb-icon-btn,
 .omb-block-toolbar .omb-icon-btn,
 .omb-row-toolbar .omb-handle,

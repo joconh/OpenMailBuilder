@@ -5,6 +5,7 @@ import {
   createVideoBlock,
   isSocialNetwork,
 } from './feature-blocks.js';
+import { isConditionOperator } from './personalization.js';
 import {
   ZERO_PADDING,
   type Block,
@@ -414,10 +415,21 @@ function assertOptionalNumber(value: unknown, path: string): void {
   if (value !== undefined) assertNumber(value, path);
 }
 
+function assertOptionalCondition(value: unknown, path: string): void {
+  if (value === undefined) return;
+  if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
+  assertString(value.field, `${path}.field`);
+  if (!isConditionOperator(value.operator)) {
+    throw new DesignValidationError(`${path}.operator is not supported: ${String(value.operator)}`);
+  }
+  if (value.value !== undefined) assertString(value.value, `${path}.value`);
+}
+
 function assertBlock(value: unknown, path: string): void {
   if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
   assertString(value.id, `${path}.id`);
   assertString(value.type, `${path}.type`);
+  assertOptionalCondition(value.condition, `${path}.condition`);
   switch (value.type) {
     case 'text':
       assertString(value.content, `${path}.content`);
@@ -582,6 +594,7 @@ export function parseDesign(input: unknown): Design {
     registerId(row.id, `${path}.id`);
     assertString(row.backgroundColor, `${path}.backgroundColor`);
     assertPadding(row.padding, `${path}.padding`);
+    assertOptionalCondition(row.condition, `${path}.condition`);
     if (!Array.isArray(row.columns) || row.columns.length === 0) {
       throw new DesignValidationError(`${path}.columns must be a non-empty array`);
     }
@@ -596,6 +609,7 @@ export function parseDesign(input: unknown): Design {
       }
       assertString(column.backgroundColor, `${cpath}.backgroundColor`);
       assertPadding(column.padding, `${cpath}.padding`);
+      assertOptionalCondition(column.condition, `${cpath}.condition`);
       if (!Array.isArray(column.blocks)) throw new DesignValidationError(`${cpath}.blocks must be an array`);
       column.blocks.forEach((block, blockIndex) => {
         const bpath = `${cpath}.blocks[${blockIndex}]`;
