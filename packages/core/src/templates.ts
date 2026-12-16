@@ -5,7 +5,6 @@ import {
   createEmptyDesign,
   createRow,
   setMergeTags,
-  updateBlock,
   updateBody,
 } from './design.js';
 import type { Design, Template } from './types.js';
@@ -25,7 +24,7 @@ function welcomeTemplate(): Design {
     { rowId: 'tpl-welcome-row-1', columnId: 'tpl-welcome-r1-c1' },
     {
       ...createBlock('text', 'tpl-welcome-title'),
-      content: '<h1 style="margin:0 0 12px;font-size:32px;line-height:1.2;">Welcome, {{first_name}} 👋</h1>',
+      content: '<h1 style="margin:0 0 12px;font-size:32px;line-height:1.2;">Welcome, {{first_name}}</h1>',
       fontSize: 18,
       align: 'center',
     },

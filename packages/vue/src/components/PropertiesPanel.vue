@@ -11,7 +11,6 @@ import AppIcon from './AppIcon.vue';
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
 const design = computed(() => props.state.design);
-const selection = computed(() => props.state.selected ?? { kind: 'design' as const });
 
 const row = computed(() => {
   const selected = props.state.selected;

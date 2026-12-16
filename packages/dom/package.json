@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Browser adapters for OpenMailBuilder ports (localStorage, image upload, downloads).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joconh/OpenMailBuilder.git",
+    "directory": "packages/dom"
+  },
+  "homepage": "https://github.com/joconh/OpenMailBuilder#readme",
+  "bugs": {
+    "url": "https://github.com/joconh/OpenMailBuilder/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

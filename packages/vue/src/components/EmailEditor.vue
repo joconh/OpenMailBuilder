@@ -670,7 +670,7 @@ onBeforeUnmount(() => {
           <textarea
             v-model="importText"
             class="omb-code-box"
-            placeholder='{ "schemaVersion": 1, ... }'
+            placeholder="{ &quot;schemaVersion&quot;: 1, ... }"
             data-testid="import-json-input"
           />
           <p v-if="importError" class="omb-error" data-testid="import-error">{{ importError }}</p>

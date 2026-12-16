@@ -1,0 +1,174 @@
+# OpenMailBuilder
+
+[![CI](https://github.com/joconh/OpenMailBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/joconh/OpenMailBuilder/actions/workflows/ci.yml)
+[![Deploy demo](https://github.com/joconh/OpenMailBuilder/actions/workflows/pages.yml/badge.svg)](https://github.com/joconh/OpenMailBuilder/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
+
+A fast, open-source, framework-agnostic email builder with a first-class **Vue 3** adapter. Built with **TDD**, **hexagonal architecture** and **SOLID** principles — no AI, no backend required, no vendor lock-in.
+
+**Live demo:** <https://joconh.github.io/OpenMailBuilder/>
+
+![OpenMailBuilder demo screenshot](docs/screenshot.png)
+
+## Features
+
+- **Sections, rows and columns** — 1, 2 or 3 column layouts, column width resizing (10–90% per column, always normalized to 100%), row reorder and delete.
+- **Content blocks** — Text, Image, Button, Divider, Spacer and raw HTML, all rendered in the same-document canvas.
+- **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows.
+- **Inline editing** — double-click a text block to edit in place (HTML supported), or use the properties panel.
+- **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags.
+- **Merge tags** — manage design-level tags and insert `{{tag}}` tokens into text/HTML blocks.
+- **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
+- **Responsive preview** — desktop/mobile canvas widths and a sandboxed iframe preview of the exported HTML.
+- **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, with scripts and inline handlers sanitized out. Merge tags are preserved.
+- **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
+- **Persistence ports** — save/load designs, saved rows and custom templates via adapters (browser `localStorage` included).
+- **Templates** — three built-in starter templates plus save/delete your own.
+- **Saved rows** — save any row and insert it into another email with fresh IDs.
+- **Custom tools** — register your own blocks with a palette entry, inspector fields and HTML renderer.
+- **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
+- **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels.
+
+### Out of scope for v1
+
+AI features, realtime multi-user collaboration, and hosted accounts/backends. All three can be added later behind ports without changing the core.
+
+## Monorepo layout
+
+```
+packages/
+  core/   Framework-agnostic domain, use cases, ports, HTML renderer (zero runtime deps)
+  dom/    Browser adapters: localStorage stores, data-URL image upload, clipboard/download
+  vue/    Vue 3 editor UI, canvas, properties panel, composables, CSS
+apps/
+  demo/   Vite + Vue demo deployed to GitHub Pages, with Playwright E2E tests
+```
+
+## Quick start
+
+Requires Node 22+ and pnpm 9 (`corepack enable` or `npm i -g pnpm@9`).
+
+```bash
+pnpm install
+pnpm dev            # start the demo at http://127.0.0.1:5173
+pnpm build          # build all packages and the demo
+pnpm test           # unit and component tests (Vitest)
+pnpm test:e2e       # build + Playwright E2E tests
+pnpm typecheck
+pnpm lint
+pnpm size           # enforce gzip bundle budgets
+pnpm benchmark      # core render/edit micro-benchmarks
+```
+
+## Usage (Vue 3)
+
+```vue
+<script setup lang="ts">
+import { EmailEditor, createBrowserEditor } from '@openmailbuilder/vue';
+import '@openmailbuilder/vue/style.css';
+
+const editor = createBrowserEditor(); // localStorage stores + data-URL uploader
+// editor.loadDesign() / editor.exportHtml() / editor.importJson() ...
+</script>
+
+<template>
+  <EmailEditor :editor="editor" />
+</template>
+```
+
+The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks.
+
+### Custom tools
+
+```ts
+import type { CustomToolDefinition } from '@openmailbuilder/vue';
+
+const promoCode: CustomToolDefinition = {
+  name: 'promo', // block type becomes `custom:promo`
+  label: 'Promo code',
+  icon: 'sparkles',
+  create: (id) => ({
+    id,
+    type: 'custom',
+    name: 'promo',
+    label: 'Promo code',
+    html: '<div class="promo">SAVE10</div>',
+    data: { code: 'SAVE10' },
+  }),
+  render: (block) => `<div class="promo">${String(block.data.code)}</div>`,
+};
+```
+
+### Custom adapters
+
+Core only knows ports; provide your own implementations via `EditorOptions`:
+
+```ts
+import { Editor } from '@openmailbuilder/core';
+import type { DesignStorePort, ImageUploadPort } from '@openmailbuilder/core';
+
+const editor = new Editor({
+  designStore: myDesignStore,     // save(design) / load() / clear()
+  savedRowStore: mySavedRowStore, // list() / save(row) / remove(id)
+  templateStore: myTemplateStore, // list() / save(template) / remove(id)
+  imageUploader: myUploader,      // upload(file) -> { url }
+});
+```
+
+### Framework-agnostic core
+
+```ts
+import { Editor } from '@openmailbuilder/core';
+
+const editor = new Editor();
+const row = editor.addRow(2);
+editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
+editor.updateBlock(/* block id */ '…', { content: '<h1>Hello {{first_name}}</h1>' });
+
+const html = editor.exportHtml(); // table-based, inline styles, sanitized
+const json = editor.exportJson(); // versioned design document
+```
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd + Z` | Undo |
+| `Ctrl/Cmd + Shift + Z` / `Ctrl + Y` | Redo |
+| `Ctrl/Cmd + D` | Duplicate selected block |
+| `Delete` / `Backspace` | Delete selected block or row |
+| `Ctrl/Cmd + S` | Save design |
+| `Esc` | Close modal / stop inline editing |
+
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md) for the full write-up. In short:
+
+- **Domain (`packages/core/src/design.ts`, `renderer.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, sanitization and email HTML rendering live.
+- **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
+- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `TemplateStorePort`, `ImageUploadPort`.
+- **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
+
+SOLID in practice: each use case module has one reason to change, new block renderers/tools are additive, tool and adapter registries depend on interfaces, and the UI talks to the `Editor` facade rather than mutating design state directly.
+
+## Performance
+
+Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
+
+| Target | Budget | Current |
+| --- | --- | --- |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 20 KB | 10.18 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 20 KB | 17.21 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 10 KB | 3.59 KB |
+| Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.085 ms mean |
+| Coalesced block update | < 2 ms | ~0.008 ms mean |
+
+The editor renders in the same document for instant drag/drop and editing; only the preview modal uses a sandboxed iframe.
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Dependabot keeps npm and GitHub Actions dependencies up to date, and CI must pass before merge.
+
+## License
+
+[MIT](LICENSE) © OpenMailBuilder contributors.

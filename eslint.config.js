@@ -30,6 +30,10 @@ export default [
       'vue/singleline-html-element-content-newline': 'off',
       'vue/html-indent': 'off',
       'vue/html-closing-bracket-newline': 'off',
+      'vue/no-v-html': 'off',
+      'vue/attributes-order': 'off',
+      'vue/require-default-prop': 'off',
+      'vue/html-quotes': 'off',
     },
   },
   {
@@ -43,7 +47,10 @@ export default [
     },
   },
   {
-    files: ['**/*.test.ts'],
+    files: ['**/*.test.ts', '**/*.bench.ts', 'scripts/**/*.mjs'],
     languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    ignores: ['**/dist/**', '**/playwright-report/**', '**/test-results/**'],
   },
 ];

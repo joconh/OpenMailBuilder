@@ -9,10 +9,12 @@
   "scripts": {
     "dev": "pnpm --filter @openmailbuilder/demo dev",
     "build": "pnpm -r build",
-    "test": "pnpm -r test",
+    "test": "pnpm -r --if-present test",
     "test:e2e": "pnpm --filter @openmailbuilder/demo test:e2e",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "size": "node scripts/check-size.mjs",
+    "benchmark": "pnpm --filter @openmailbuilder/core bench"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

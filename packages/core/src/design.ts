@@ -1,13 +1,11 @@
 import {
   ZERO_PADDING,
-  type Align,
   type Block,
   type BlockTarget,
   type BodySettings,
   type BuiltInBlockType,
   type Column,
   type Design,
-  type Padding,
   type Row,
 } from './types.js';
 
@@ -62,7 +60,7 @@ export function normalizeWidths(rawWidths: number[]): number[] {
     return equalWidths(rawWidths.length);
   }
   let widths = rawWidths.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
-  let fixed = widths.map(() => false);
+  const fixed = widths.map(() => false);
 
   // Water-filling: keep every column at least `min` while summing to 100.
   for (let iteration = 0; iteration < widths.length + 1; iteration++) {
