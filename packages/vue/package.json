@@ -23,7 +23,9 @@
     },
     "./style.css": "./dist/style.css"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "vite build",
     "typecheck": "vue-tsc -p tsconfig.json --noEmit",
@@ -37,6 +39,7 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
+    "@microsoft/api-extractor": "^7.61.0",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.4.6",
     "happy-dom": "^21.0.4",

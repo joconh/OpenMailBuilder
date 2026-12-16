@@ -6,7 +6,9 @@ import { resolve } from 'node:path';
 export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
-    ...(mode === 'test' ? [] : [dts({ include: ['src'], rollupTypes: true, tsconfigPath: './tsconfig.json' })]),
+    ...(mode === 'test'
+      ? []
+      : [dts({ include: ['src'], entryRoot: 'src', bundleTypes: true, tsconfigPath: './tsconfig.json' })]),
   ],
   build: {
     lib: {
