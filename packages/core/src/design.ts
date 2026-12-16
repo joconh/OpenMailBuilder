@@ -475,6 +475,7 @@ function assertBlock(value: unknown, path: string): void {
           throw new DesignValidationError(`${lpath}.network is not supported: ${String(link.network)}`);
         }
         assertString(link.url, `${lpath}.url`);
+        assertOptionalString(link.iconSrc, `${lpath}.iconSrc`);
       });
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
@@ -490,6 +491,9 @@ function assertBlock(value: unknown, path: string): void {
       assertAlign(value.align, `${path}.align`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertPadding(value.padding, `${path}.padding`);
+      if (value.showPlayIcon !== undefined && typeof value.showPlayIcon !== 'boolean') {
+        throw new DesignValidationError(`${path}.showPlayIcon must be a boolean`);
+      }
       break;
     case 'menu':
       assertAlign(value.align, `${path}.align`);

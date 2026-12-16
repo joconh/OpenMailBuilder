@@ -1,6 +1,7 @@
 import { escapeAttr, escapeHtml, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
+import { resolveVideoThumbnail } from './video.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import {
   ZERO_PADDING,
@@ -89,12 +90,18 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
       const url = safeLinkUrl(link.url);
       if (!url) return '';
       const label = escapeHtml(socialNetworkLabel(link.network));
+      const iconUrl = link.iconSrc?.trim() ? safeLinkUrl(link.iconSrc) : '';
+      const icon =
+        iconUrl && iconUrl !== '#'
+          ? `<img src="${escapeAttr(iconUrl)}" alt="" width="16" height="16" ` +
+            `style="display:inline-block;vertical-align:middle;margin-right:6px;border:0;outline:none;text-decoration:none;" />`
+          : '';
       return (
         `<td style="padding:0 4px 4px 0;">` +
         `<a href="${escapeAttr(url)}" target="_blank" style="display:inline-block;padding:8px 14px;` +
         `font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;line-height:1;` +
         `color:${escapeAttr(block.color)};background-color:${escapeAttr(block.backgroundColor)};` +
-        `border-radius:999px;text-decoration:none;font-weight:bold;">${label}</a></td>`
+        `border-radius:999px;text-decoration:none;font-weight:bold;">${icon}${label}</a></td>`
       );
     })
     .filter(Boolean)
@@ -110,18 +117,32 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
 }
 
 function renderVideo(block: Extract<Block, { type: 'video' }>): string {
-  const img =
-    `<img src="${escapeAttr(block.thumbnailSrc)}" alt="${escapeAttr(block.thumbnailAlt)}" ` +
-    `width="${Math.round(block.width)}" style="display:inline-block;border:0;outline:none;text-decoration:none;` +
-    `max-width:100%;height:auto;width:${block.width}%;` +
-    `${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
+  const thumb = resolveVideoThumbnail(block);
   const href = safeLinkUrl(block.href);
-  const content = href
-    ? `<a href="${escapeAttr(href)}" target="_blank" style="text-decoration:none;">${img}</a>`
+  if (!thumb) {
+    const fallback = href
+      ? `<a href="${escapeAttr(href)}" target="_blank" style="color:#0f766e;text-decoration:underline;font-size:14px;line-height:20px;">Watch video</a>`
+      : '';
+    return `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};font-family:Arial, Helvetica, sans-serif;">${fallback}</div>`;
+  }
+  const img =
+    `<img src="${escapeAttr(thumb)}" alt="${escapeAttr(block.thumbnailAlt)}" ` +
+    `width="${Math.round(block.width)}" style="display:block;border:0;outline:none;text-decoration:none;` +
+    `max-width:100%;height:auto;width:100%;` +
+    `${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
+  const image = href
+    ? `<a href="${escapeAttr(href)}" target="_blank" style="display:block;text-decoration:none;line-height:0;">${img}</a>`
     : img;
+  const play =
+    block.showPlayIcon === false
+      ? ''
+      : `<span aria-hidden="true" style="position:absolute;top:50%;left:50%;width:48px;height:48px;` +
+        `margin:-24px 0 0 -24px;border-radius:50%;background-color:#0f172a;color:#ffffff;` +
+        `font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:48px;text-align:center;">▶</span>`;
   return (
-    `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};` +
-    `font-size:0;line-height:0;">${content}</div>`
+    `<div style="text-align:${block.align};padding:${paddingCss(block.padding)};font-size:0;line-height:0;">` +
+    `<div style="position:relative;display:inline-block;max-width:100%;width:${block.width}%;line-height:0;">` +
+    `${image}${play}</div></div>`
   );
 }
 

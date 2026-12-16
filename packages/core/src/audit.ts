@@ -1,6 +1,7 @@
 import { safeLinkUrl } from './entities.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
+import { resolveVideoThumbnail } from './video.js';
 import type { AuditIssue, AuditOptions, Block, Design } from './types.js';
 
 const PLACEHOLDER_LINKS = new Set(['https://', 'http://', 'https://example.com', 'http://example.com']);
@@ -54,10 +55,11 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
         add({ code: 'empty-button', severity: 'warning', message: 'Button label is empty' });
       }
       break;
-    case 'video':
-      if (!block.thumbnailSrc.trim()) {
+    case 'video': {
+      const thumbnail = resolveVideoThumbnail(block);
+      if (!thumbnail) {
         add({ code: 'video-missing-thumbnail', severity: 'error', message: 'Video block has no thumbnail image' });
-      } else if (isUnsafeUrl(block.thumbnailSrc)) {
+      } else if (isUnsafeUrl(thumbnail)) {
         add({ code: 'unsafe-link', severity: 'error', message: 'Video thumbnail uses an unsafe URL' });
       }
       if (!block.thumbnailAlt.trim()) {
@@ -69,6 +71,7 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
         add({ code: 'unsafe-link', severity: 'error', message: 'Video link uses an unsafe URL' });
       }
       break;
+    }
     case 'social':
       if (block.links.length === 0) {
         add({ code: 'social-empty', severity: 'warning', message: 'Social block has no links' });

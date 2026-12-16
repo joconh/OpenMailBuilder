@@ -72,6 +72,7 @@ export type SocialNetwork =
 export interface SocialLink {
   network: SocialNetwork;
   url: string;
+  iconSrc?: string;
 }
 
 export interface SocialBlock {
@@ -95,6 +96,7 @@ export interface VideoBlock {
   align: Align;
   borderRadius: number;
   padding: Padding;
+  showPlayIcon?: boolean;
 }
 
 export interface MenuItem {

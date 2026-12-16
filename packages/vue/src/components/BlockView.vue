@@ -202,11 +202,15 @@ const socialLinks = computed(() => {
   const block = socialBlock.value;
   if (!block) return [];
   return block.links
-    .map((link, index) => ({
-      key: `${link.network}-${index}`,
-      href: safeLinkUrl(link.url),
-      label: socialNetworkLabel(link.network),
-    }))
+    .map((link, index) => {
+      const rawIcon = link.iconSrc?.trim() ? safeLinkUrl(link.iconSrc) : '';
+      return {
+        key: `${link.network}-${index}`,
+        href: safeLinkUrl(link.url),
+        label: socialNetworkLabel(link.network),
+        iconSrc: rawIcon && rawIcon !== '#' ? rawIcon : '',
+      };
+    })
     .filter((link) => link.href);
 });
 
@@ -459,6 +463,14 @@ function commitEditing() {
       draggable="false"
       @click.prevent
     >
+      <img
+        v-if="link.iconSrc"
+        :src="link.iconSrc"
+        alt=""
+        width="16"
+        height="16"
+        class="omb-social-icon"
+      />
       {{ link.label }}
     </a>
   </div>
@@ -472,7 +484,7 @@ function commitEditing() {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span class="omb-video-play" aria-hidden="true">▶</span>
+        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" aria-hidden="true">▶</span>
       </a>
       <template v-else>
         <img
@@ -481,7 +493,7 @@ function commitEditing() {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span class="omb-video-play" aria-hidden="true">▶</span>
+        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" aria-hidden="true">▶</span>
       </template>
     </div>
   </div>

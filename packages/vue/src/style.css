@@ -1174,12 +1174,27 @@
   width: 100%;
 }
 
+.omb-social-link-item {
+  margin-bottom: 8px;
+}
+
+.omb-social-link-item > input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.omb-social-icon {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+  border: 0;
+}
+
 .omb-social-link-row {
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr) auto;
   align-items: center;
   gap: 5px;
-  margin-bottom: 6px;
 }
 
 .omb-social-link-row select,

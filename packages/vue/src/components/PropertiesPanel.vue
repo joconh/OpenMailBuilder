@@ -7,6 +7,7 @@ import {
   buildLinkUrl,
   findBlock,
   linkTextHtml,
+  resolveVideoThumbnailForHref,
   type Editor,
   type EditorState,
   type LinkType,
@@ -273,6 +274,20 @@ function removeTableColumn(colIndex: number) {
     headers: current.headers.filter((_, index) => index !== colIndex),
     rows: current.rows.map((row) => row.filter((_, index) => index !== colIndex)),
   });
+}
+
+function updateVideoHref(value: string) {
+  const current = videoBlock.value;
+  if (!current) return;
+  const patch: Record<string, unknown> = { href: value };
+  const autoThumbnail = resolveVideoThumbnailForHref(value);
+  if (
+    autoThumbnail &&
+    (!current.thumbnailSrc.trim() || current.thumbnailSrc.startsWith('https://placehold.co/'))
+  ) {
+    patch.thumbnailSrc = autoThumbnail;
+  }
+  props.editor.updateBlock(current.id, patch, { coalesceKey: `${current.id}:href` });
 }
 
 async function onVideoThumbnailFile(event: Event) {
@@ -1104,34 +1119,44 @@ async function onImageFile(event: Event) {
         <div
           v-for="(link, index) in socialBlock.links"
           :key="`${link.network}-${index}`"
-          class="omb-social-link-row"
+          class="omb-social-link-item"
         >
-          <select
-            :value="link.network"
-            :data-testid="`prop-social-link-network-${index}`"
-            @change="updateSocialLink(index, { network: inputValue($event) as SocialNetwork })"
-          >
-            <option v-for="network in SOCIAL_NETWORKS" :key="network.id" :value="network.id">
-              {{ network.label }}
-            </option>
-          </select>
+          <div class="omb-social-link-row">
+            <select
+              :value="link.network"
+              :data-testid="`prop-social-link-network-${index}`"
+              @change="updateSocialLink(index, { network: inputValue($event) as SocialNetwork })"
+            >
+              <option v-for="network in SOCIAL_NETWORKS" :key="network.id" :value="network.id">
+                {{ network.label }}
+              </option>
+            </select>
+            <input
+              type="text"
+              :value="link.url"
+              placeholder="https://"
+              :data-testid="`prop-social-link-url-${index}`"
+              @input="updateSocialLink(index, { url: inputValue($event) })"
+            />
+            <button
+              type="button"
+              class="omb-icon-btn omb-danger"
+              title="Remove link"
+              aria-label="Remove link"
+              :data-testid="`social-remove-link-${index}`"
+              @click="removeSocialLink(index)"
+            >
+              <AppIcon name="trash" :size="14" />
+            </button>
+          </div>
           <input
             type="text"
-            :value="link.url"
-            placeholder="https://"
-            :data-testid="`prop-social-link-url-${index}`"
-            @input="updateSocialLink(index, { url: inputValue($event) })"
+            :value="link.iconSrc ?? ''"
+            placeholder="Optional icon URL"
+            aria-label="Social icon URL"
+            :data-testid="`prop-social-link-icon-${index}`"
+            @input="updateSocialLink(index, { iconSrc: inputValue($event) || undefined })"
           />
-          <button
-            type="button"
-            class="omb-icon-btn omb-danger"
-            title="Remove link"
-            aria-label="Remove link"
-            :data-testid="`social-remove-link-${index}`"
-            @click="removeSocialLink(index)"
-          >
-            <AppIcon name="trash" :size="14" />
-          </button>
         </div>
         <button
           type="button"
@@ -1231,8 +1256,17 @@ async function onImageFile(event: Event) {
           :value="videoBlock.href"
           placeholder="https://"
           data-testid="prop-video-href"
-          @input="updateBlockField('href', inputValue($event))"
+          @input="updateVideoHref(inputValue($event))"
         />
+      </label>
+      <label class="omb-toggle">
+        <input
+          type="checkbox"
+          :checked="videoBlock.showPlayIcon !== false"
+          data-testid="prop-video-play-icon"
+          @change="updateBlockField('showPlayIcon', ($event.target as HTMLInputElement).checked)"
+        />
+        <span>Show play overlay</span>
       </label>
       <label class="omb-field">
         <span>Width: {{ videoBlock.width }}%</span>
