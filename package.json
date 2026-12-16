@@ -14,7 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "size": "node scripts/check-size.mjs",
-    "benchmark": "pnpm --filter @openmailbuilder/core bench"
+    "benchmark": "pnpm --filter @openmailbuilder/core build && node scripts/benchmark.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

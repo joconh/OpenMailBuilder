@@ -47,7 +47,7 @@ export default [
     },
   },
   {
-    files: ['**/*.test.ts', '**/*.bench.ts', 'scripts/**/*.mjs'],
+    files: ['**/*.test.ts', 'scripts/**/*.mjs'],
     languageOptions: { globals: { ...globals.node } },
   },
   {
