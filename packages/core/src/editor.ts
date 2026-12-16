@@ -23,6 +23,7 @@ import {
   updateBody as updateBodyInDesign,
   updateRow as updateRowInDesign,
 } from './design.js';
+import { renderEmailText } from './plain-text.js';
 import { renderEmailHtml } from './renderer.js';
 import { cloneStarterTemplates } from './templates.js';
 import {
@@ -38,6 +39,7 @@ import {
   type EditorOptions,
   type EditorState,
   type PreviewMode,
+  type RenderEmailOptions,
   type Row,
   type SavedRow,
   type Selection,
@@ -348,12 +350,26 @@ export class Editor {
     this.setDesign(design);
   }
 
-  exportHtml(): string {
+  private customRenderers(): Record<string, (block: CustomBlock) => string> {
     const customRenderers: Record<string, (block: CustomBlock) => string> = {};
     for (const [name, tool] of this.tools) {
       if (tool.render) customRenderers[name] = tool.render;
     }
-    return renderEmailHtml(this.state.design, { customRenderers });
+    return customRenderers;
+  }
+
+  exportHtml(options: RenderEmailOptions = {}): string {
+    return renderEmailHtml(this.state.design, {
+      customRenderers: this.customRenderers(),
+      ...options,
+    });
+  }
+
+  exportText(options: RenderEmailOptions = {}): string {
+    return renderEmailText(this.state.design, {
+      customRenderers: this.customRenderers(),
+      ...options,
+    });
   }
 
   // --- Persistence ports ---------------------------------------------------

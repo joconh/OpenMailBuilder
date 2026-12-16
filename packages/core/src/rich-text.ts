@@ -1,0 +1,52 @@
+import { decodeHtmlEntities, escapeAttr } from './entities.js';
+
+export type TextFormat = 'bold' | 'italic' | 'underline' | 'h1' | 'h2' | 'paragraph';
+
+export function applyTextFormat(html: string, format: TextFormat): string {
+  switch (format) {
+    case 'bold':
+      return `<strong>${html}</strong>`;
+    case 'italic':
+      return `<em>${html}</em>`;
+    case 'underline':
+      return `<u>${html}</u>`;
+    case 'h1':
+      return wrapBlock(html, 'h1');
+    case 'h2':
+      return wrapBlock(html, 'h2');
+    case 'paragraph':
+      return wrapBlock(html, 'p');
+  }
+}
+
+function wrapBlock(html: string, tag: 'h1' | 'h2' | 'p'): string {
+  const trimmed = html.trim();
+  const outer = trimmed.match(/^<(p|h[1-6])\b[^>]*>([\s\S]*)<\/\1>$/i);
+  if (outer) {
+    const inner = outer[2] ?? '';
+    // Only unwrap a single outer block. Multiple paragraphs/headings stay intact
+    // inside the new wrapper instead of producing unbalanced HTML.
+    if (!/<\/?(?:p|h[1-6])\b/i.test(inner)) {
+      return `<${tag}>${inner}</${tag}>`;
+    }
+  }
+  return `<${tag}>${trimmed}</${tag}>`;
+}
+
+function isSafeHref(href: string): boolean {
+  const decoded = decodeHtmlEntities(href)
+    // eslint-disable-next-line no-control-regex -- strip control characters from obfuscated URLs
+    .replace(/[\u0000-\u001f\u007f\s]+/g, '')
+    .toLowerCase();
+  if (!decoded) return false;
+  if (/^[a-z][a-z0-9+.-]*:/.test(decoded)) {
+    return /^(https?|mailto|tel):/.test(decoded);
+  }
+  return !decoded.startsWith('//');
+}
+
+export function linkTextHtml(html: string, href: string): string {
+  const trimmed = href.trim();
+  if (!trimmed || !isSafeHref(trimmed)) return html;
+  return `<a href="${escapeAttr(trimmed)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
+}

@@ -1,0 +1,50 @@
+import { htmlToPlainText } from './html.js';
+import { applyMergeDataPlain } from './merge-tags.js';
+import { sanitizeRichHtml } from './sanitize.js';
+import type { Block, CustomBlock, Design, RenderEmailOptions } from './types.js';
+
+function customHtml(block: CustomBlock, options: RenderEmailOptions): string {
+  const renderer = options.customRenderers?.[block.name];
+  try {
+    return renderer ? renderer(block) : block.html;
+  } catch {
+    return block.html;
+  }
+}
+
+function blockText(block: Block, options: RenderEmailOptions): string {
+  switch (block.type) {
+    case 'text':
+      return htmlToPlainText(sanitizeRichHtml(block.content));
+    case 'image':
+      return block.alt.trim() || block.src;
+    case 'button':
+      return block.href.trim() ? `${block.text} (${block.href.trim()})` : block.text;
+    case 'divider':
+      return '---';
+    case 'spacer':
+      return '';
+    case 'html':
+      return htmlToPlainText(sanitizeRichHtml(block.content));
+    case 'custom':
+      return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
+  }
+}
+
+export function renderEmailText(design: Design, options: RenderEmailOptions = {}): string {
+  const rowTexts: string[] = [];
+  for (const row of design.rows) {
+    const columnTexts: string[] = [];
+    for (const column of row.columns) {
+      const blocks = column.blocks
+        .map((block) => blockText(block, options))
+        .map((text) => text.trim())
+        .filter(Boolean);
+      if (blocks.length) columnTexts.push(blocks.join('\n\n'));
+    }
+    const combined = columnTexts.join('\n\n').trim();
+    if (combined) rowTexts.push(combined);
+  }
+  const text = rowTexts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+  return applyMergeDataPlain(text, options.mergeData);
+}

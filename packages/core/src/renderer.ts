@@ -1,31 +1,9 @@
+import { escapeAttr, escapeHtml } from './entities.js';
+import { applyMergeTags } from './merge-tags.js';
+import { sanitizeRichHtml } from './sanitize.js';
 import { ZERO_PADDING, type Block, type CustomBlock, type Design, type Padding, type RenderEmailOptions, type Row } from './types.js';
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-export function escapeAttr(value: string): string {
-  return escapeHtml(value).replace(/\n/g, '&#10;');
-}
-
-/**
- * Best-effort sanitizer for user-authored rich text and raw HTML blocks.
- * Removes script-capable elements, inline event handlers and javascript: URLs
- * so exported email HTML cannot trivially execute code in a preview iframe.
- */
-export function sanitizeRichHtml(input: string): string {
-  let html = input;
-  html = html.replace(/<\s*(script|iframe|object|embed|form|meta|link)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
-  html = html.replace(/<\s*\/?\s*(script|iframe|object|embed|form|meta|link)\b[^>]*>/gi, '');
-  html = html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  html = html.replace(/(href|src|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)/gi, '$1="#"');
-  return html;
-}
+export { escapeAttr, escapeHtml, sanitizeRichHtml };
 
 function paddingCss(padding: Padding): string {
   return `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`;
@@ -140,13 +118,15 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
     .map((row) => `<tr><td style="padding:${paddingCss(row.padding)};">${renderRow(row, design, options)}</td></tr>`)
     .join('\n');
   const title = escapeHtml(options.title ?? design.name ?? 'Email');
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>${title}</title>
 <style>
 body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
@@ -168,4 +148,5 @@ ${rows}
 </body>
 </html>
 `;
+  return applyMergeTags(html, options.mergeData);
 }

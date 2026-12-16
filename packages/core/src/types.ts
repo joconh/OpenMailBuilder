@@ -186,6 +186,7 @@ export interface TemplateStorePort {
 export interface RenderEmailOptions {
   title?: string;
   customRenderers?: Record<string, (block: CustomBlock) => string>;
+  mergeData?: Record<string, unknown>;
 }
 
 export interface EditorOptions {
