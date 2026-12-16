@@ -190,9 +190,17 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
   const rows = design.rows
     .map((row) => `<tr><td style="padding:${paddingCss(row.padding)};">${renderRow(row, design, options)}</td></tr>`)
     .join('\n');
-  const title = escapeHtml(options.title ?? design.name ?? 'Email');
+  const trimmedLang = options.lang?.trim() || body.lang?.trim() || 'en';
+  const lang = escapeAttr(trimmedLang);
+  const title = escapeHtml(
+    options.title?.trim() || body.pageTitle?.trim() || design.name?.trim() || 'Email',
+  );
+  const preheaderText = (options.preheader ?? body.preheader ?? '').trim();
+  const preheader = preheaderText
+    ? `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(preheaderText)}</div>\n`
+    : '';
   const html = `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${lang}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -209,7 +217,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:${body.backgroundColor};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${body.backgroundColor};">
+${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${body.backgroundColor};">
 <tr>
 <td align="center" style="padding:24px 12px;">
 <table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:${body.contentWidth}px;max-width:100%;background-color:#ffffff;">

@@ -516,6 +516,9 @@ export function parseDesign(input: unknown): Design {
   assertString(body.fontFamily, 'body.fontFamily');
   assertString(body.textColor, 'body.textColor');
   assertOptionalString(body.linkColor, 'body.linkColor');
+  assertOptionalString(body.preheader, 'body.preheader');
+  assertOptionalString(body.lang, 'body.lang');
+  assertOptionalString(body.pageTitle, 'body.pageTitle');
   if (!Array.isArray(input.rows)) throw new DesignValidationError('rows must be an array');
   const seenIds = new Set<string>();
   const registerId = (id: string, path: string) => {

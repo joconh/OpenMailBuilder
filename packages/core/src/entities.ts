@@ -37,7 +37,7 @@ export function safeLinkUrl(value: string): string {
     .toLowerCase();
   if (compact.startsWith('//')) return '#';
   const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/)?.[1];
-  if (scheme && scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto' && scheme !== 'tel') {
+  if (scheme && scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto' && scheme !== 'tel' && scheme !== 'sms') {
     return '#';
   }
   return trimmed;

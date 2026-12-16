@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  LINK_TYPES,
   SOCIAL_NETWORKS,
   applyTextFormat,
+  buildLinkUrl,
   findBlock,
   linkTextHtml,
   type Editor,
   type EditorState,
+  type LinkType,
   type Padding,
   type SocialLink,
   type SocialNetwork,
@@ -76,6 +79,10 @@ const fontOptions = [
 
 const newTag = ref('');
 const linkUrl = ref('');
+const linkType = ref<LinkType>('web');
+const linkUtmSource = ref('');
+const linkUtmMedium = ref('');
+const linkUtmCampaign = ref('');
 const uploadError = ref('');
 
 const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
@@ -225,8 +232,17 @@ function formatText(format: TextFormat) {
 
 function applyLink() {
   const current = textBlock.value;
-  const url = linkUrl.value.trim();
-  if (!current || !url) return;
+  const raw = linkUrl.value.trim();
+  if (!current || !raw) return;
+  const url = buildLinkUrl(raw, {
+    type: linkType.value,
+    utm: {
+      source: linkUtmSource.value,
+      medium: linkUtmMedium.value,
+      campaign: linkUtmCampaign.value,
+    },
+  });
+  if (!url || url === '#') return;
   const next = linkTextHtml(current.content, url);
   if (next === current.content) return;
   props.editor.updateBlock(
@@ -400,9 +416,12 @@ async function onImageFile(event: Event) {
           </button>
         </div>
         <form class="omb-inline-form" @submit.prevent="applyLink">
+          <select v-model="linkType" aria-label="Link type" data-testid="prop-link-type">
+            <option v-for="type in LINK_TYPES" :key="type.id" :value="type.id">{{ type.label }}</option>
+          </select>
           <input
             v-model="linkUrl"
-            type="url"
+            type="text"
             placeholder="https://example.com"
             aria-label="Link URL"
             data-testid="format-link-input"
@@ -411,6 +430,20 @@ async function onImageFile(event: Event) {
             Link
           </button>
         </form>
+        <div class="omb-field-grid">
+          <label class="omb-field">
+            <span>UTM source</span>
+            <input v-model="linkUtmSource" type="text" placeholder="newsletter" data-testid="prop-link-utm-source" />
+          </label>
+          <label class="omb-field">
+            <span>UTM medium</span>
+            <input v-model="linkUtmMedium" type="text" placeholder="email" data-testid="prop-link-utm-medium" />
+          </label>
+        </div>
+        <label class="omb-field">
+          <span>UTM campaign</span>
+          <input v-model="linkUtmCampaign" type="text" placeholder="spring-sale" data-testid="prop-link-utm-campaign" />
+        </label>
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
@@ -999,6 +1032,38 @@ async function onImageFile(event: Event) {
           @input="editor.setDesignName(inputValue($event), { coalesceKey: 'design:name' })"
         />
       </label>
+      <label class="omb-field">
+        <span>Preheader</span>
+        <input
+          type="text"
+          :value="design.body.preheader ?? ''"
+          placeholder="Preview text shown in inboxes"
+          data-testid="prop-body-preheader"
+          @input="updateBodyField('preheader', inputValue($event) || undefined)"
+        />
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Language</span>
+          <input
+            type="text"
+            :value="design.body.lang ?? ''"
+            placeholder="en"
+            data-testid="prop-body-lang"
+            @input="updateBodyField('lang', inputValue($event) || undefined)"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Page title</span>
+          <input
+            type="text"
+            :value="design.body.pageTitle ?? ''"
+            placeholder="Defaults to email name"
+            data-testid="prop-body-page-title"
+            @input="updateBodyField('pageTitle', inputValue($event) || undefined)"
+          />
+        </label>
+      </div>
       <label class="omb-field">
         <span>Background</span>
         <div class="omb-color-row">

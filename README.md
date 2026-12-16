@@ -21,6 +21,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Merge tags** — manage design-level tags, insert `{{tag}}` tokens into text/HTML blocks and preview personalization with sample values.
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
 - **Responsive preview** — desktop/mobile canvas widths and a sandboxed iframe preview with desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle.
+- **Email settings & link tools** — preheader text, configurable HTML language, page title priority (export option → body setting → email name); pure link helpers for web/email/phone/SMS/file/special links, validation and UTM parameter building.
 - **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
 - **Persistence ports** — save/load designs, saved rows and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.

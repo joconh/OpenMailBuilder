@@ -5,6 +5,7 @@ export * from './feature-blocks.js';
 export * from './design.js';
 export * from './sanitize.js';
 export * from './audit.js';
+export * from './links.js';
 export * from './renderer.js';
 export * from './plain-text.js';
 export * from './merge-tags.js';

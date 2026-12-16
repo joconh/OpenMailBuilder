@@ -154,6 +154,9 @@ export interface BodySettings {
   fontFamily: string;
   textColor: string;
   linkColor?: string;
+  preheader?: string;
+  lang?: string;
+  pageTitle?: string;
 }
 
 export interface Design {
@@ -237,6 +240,8 @@ export interface TemplateStorePort {
 
 export interface RenderEmailOptions {
   title?: string;
+  lang?: string;
+  preheader?: string;
   customRenderers?: Record<string, (block: CustomBlock) => string>;
   mergeData?: Record<string, unknown>;
 }
