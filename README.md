@@ -26,9 +26,9 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
 - **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
-- **Persistence ports** — save/load designs, saved rows and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
+- **Persistence ports** — save/load designs, saved rows, saved blocks and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
 - **Templates** — three built-in starter templates plus save/delete your own.
-- **Saved rows** — save any row and insert it into another email with fresh IDs.
+- **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
 - **Custom tools** — register your own blocks with a palette entry, inspector fields, a scoped `#custom-inspector` slot and HTML renderer.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore.
@@ -124,6 +124,7 @@ import type { DesignStorePort, ImageUploadPort } from '@openmailbuilder/core';
 const editor = new Editor({
   designStore: myDesignStore,     // save(design) / load() / clear()
   savedRowStore: mySavedRowStore, // list() / save(row) / remove(id)
+  savedBlockStore: mySavedBlockStore, // list() / save(block) / remove(id)
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
   imageUploader: myUploader,      // upload(file) -> { url }
 });
@@ -164,7 +165,7 @@ See [docs/architecture.md](docs/architecture.md) for the full write-up. In short
 
 - **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
-- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `TemplateStorePort`, `ImageUploadPort`.
+- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
 
 SOLID in practice: each use case module has one reason to change, new block renderers/tools are additive, tool and adapter registries depend on interfaces, and the UI talks to the `Editor` facade rather than mutating design state directly.

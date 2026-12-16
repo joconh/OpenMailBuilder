@@ -43,6 +43,7 @@ import {
   type PreviewMode,
   type RenderEmailOptions,
   type Row,
+  type SavedBlock,
   type SavedRow,
   type Selection,
   type Template,
@@ -148,6 +149,11 @@ export class Editor {
   private requireSavedRowStore() {
     if (!this.options.savedRowStore) throw new Error('No saved row store configured');
     return this.options.savedRowStore;
+  }
+
+  private requireSavedBlockStore() {
+    if (!this.options.savedBlockStore) throw new Error('No saved block store configured');
+    return this.options.savedBlockStore;
   }
 
   private requireTemplateStore() {
@@ -438,6 +444,71 @@ export class Editor {
 
   async deleteSavedRow(savedRowId: string): Promise<void> {
     await this.requireSavedRowStore().remove(savedRowId);
+  }
+
+  async saveBlock(name: string, blockId?: string): Promise<SavedBlock> {
+    let id = blockId;
+    if (!id && this.state.selected?.kind === 'block') id = this.state.selected.id;
+    if (!id) throw new Error('Select a block to save');
+    const found = findBlock(this.state.design, id);
+    if (!found) throw new Error(`Block not found: ${id}`);
+    const saved: SavedBlock = {
+      id: this.idGenerator('saved-block'),
+      name: name.trim() || 'Untitled block',
+      block: deepClone(found.block),
+      createdAt: this.now(),
+    };
+    await this.requireSavedBlockStore().save(deepClone(saved));
+    return saved;
+  }
+
+  async listSavedBlocks(): Promise<SavedBlock[]> {
+    return this.options.savedBlockStore ? this.options.savedBlockStore.list() : [];
+  }
+
+  async insertSavedBlock(savedBlockId: string, target?: BlockTarget): Promise<Block> {
+    const blocks = await this.requireSavedBlockStore().list();
+    const saved = blocks.find((block) => block.id === savedBlockId);
+    if (!saved) throw new Error(`Saved block not found: ${savedBlockId}`);
+    const copy = deepClone(saved.block);
+    copy.id = this.idGenerator('block');
+
+    let destination: BlockTarget;
+    if (target) {
+      destination = target;
+    } else if (this.state.selected?.kind === 'block') {
+      const selected = findBlock(this.state.design, this.state.selected.id);
+      if (!selected) throw new Error('Select a block or row to insert saved block');
+      destination = {
+        rowId: selected.row.id,
+        columnId: selected.column.id,
+        index: selected.index + 1,
+      };
+    } else if (this.state.selected?.kind === 'row') {
+      const rowId = this.state.selected.id;
+      const row = this.state.design.rows.find((item) => item.id === rowId);
+      const column = row?.columns[0];
+      if (!column) throw new Error('Select a block or row to insert saved block');
+      destination = {
+        rowId: row.id,
+        columnId: column.id,
+        index: column.blocks.length,
+      };
+    } else {
+      const row = createRow(this.idGenerator('row'), 1);
+      const base = addRowToDesign(this.state.design, row);
+      destination = { rowId: row.id, columnId: row.columns[0]!.id, index: 0 };
+      const next = addBlockToDesign(base, destination, copy);
+      this.commit(next, { selected: { kind: 'block', id: copy.id } });
+      return copy;
+    }
+    const next = addBlockToDesign(this.state.design, destination, copy);
+    this.commit(next, { selected: { kind: 'block', id: copy.id } });
+    return copy;
+  }
+
+  async deleteSavedBlock(savedBlockId: string): Promise<void> {
+    await this.requireSavedBlockStore().remove(savedBlockId);
   }
 
   async listTemplates(): Promise<Template[]> {

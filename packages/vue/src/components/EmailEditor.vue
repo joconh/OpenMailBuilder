@@ -8,6 +8,7 @@ import {
   type AuditIssue,
   type CustomToolDefinition,
   type Editor,
+  type SavedBlock,
   type SavedRow,
   type Template,
 } from '@openmailbuilder/core';
@@ -56,8 +57,10 @@ const modalEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
 const savedRows = ref<SavedRow[]>([]);
+const savedBlocks = ref<SavedBlock[]>([]);
 const templates = ref<Template[]>([]);
 const rowName = ref('');
+const blockName = ref('');
 const templateName = ref('');
 const importText = ref('');
 const importError = ref('');
@@ -157,6 +160,11 @@ const selectedRowForSave = computed(() => {
   if (selected?.kind === 'block') return findBlock(state.value.design, selected.id)?.row.id ?? null;
   return null;
 });
+const selectedBlockForSave = computed(() => {
+  const selected = state.value.selected;
+  if (selected?.kind !== 'block') return null;
+  return findBlock(state.value.design, selected.id)?.block.id ?? null;
+});
 
 function setStatus(message: string) {
   status.value = message;
@@ -174,6 +182,14 @@ async function refreshSavedRows() {
   }
 }
 
+async function refreshSavedBlocks() {
+  try {
+    savedBlocks.value = await editor.listSavedBlocks();
+  } catch {
+    savedBlocks.value = [];
+  }
+}
+
 async function refreshTemplates() {
   try {
     templates.value = await editor.listTemplates();
@@ -184,7 +200,11 @@ async function refreshTemplates() {
 
 function selectTab(tab: Tab) {
   activeTab.value = tab;
-  if (tab === 'saved') void refreshSavedRows();
+  if (tab === 'saved') {
+    void refreshSavedRows();
+  void refreshSavedBlocks();
+    void refreshSavedBlocks();
+  }
   if (tab === 'templates') void refreshTemplates();
 }
 
@@ -317,6 +337,37 @@ async function deleteSavedRow(id: string) {
     await refreshSavedRows();
   } catch (error) {
     setStatus(error instanceof Error ? error.message : 'Could not delete row');
+  }
+}
+
+async function saveSelectedBlock() {
+  const blockId = selectedBlockForSave.value;
+  if (!blockId) return;
+  try {
+    await editor.saveBlock(blockName.value || 'Saved block', blockId);
+    blockName.value = '';
+    await refreshSavedBlocks();
+    setStatus('Block saved');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not save block');
+  }
+}
+
+async function insertSavedBlock(id: string) {
+  try {
+    await editor.insertSavedBlock(id);
+    setStatus('Block inserted');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not insert block');
+  }
+}
+
+async function deleteSavedBlock(id: string) {
+  try {
+    await editor.deleteSavedBlock(id);
+    await refreshSavedBlocks();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not delete block');
   }
 }
 
@@ -746,9 +797,74 @@ onBeforeUnmount(() => {
 
           <div v-else-if="activeTab === 'saved'" class="omb-panel-section" data-testid="saved-panel">
             <div class="omb-panel-header-row">
-              <h3 class="omb-panel-title">Saved rows</h3>
-              <button type="button" class="omb-link-btn" @click="refreshSavedRows">Refresh</button>
+              <h3 class="omb-panel-title">Saved blocks</h3>
+              <button
+                type="button"
+                class="omb-link-btn"
+                @click="refreshSavedBlocks(); refreshSavedRows()"
+              >
+                Refresh
+              </button>
             </div>
+            <div data-testid="saved-blocks-panel">
+              <p v-if="!selectedBlockForSave" class="omb-panel-hint">
+                Select a block on the canvas to save it for reuse.
+              </p>
+              <form class="omb-inline-form" @submit.prevent="saveSelectedBlock">
+                <input
+                  v-model="blockName"
+                  type="text"
+                  placeholder="Block name"
+                  data-testid="save-block-name"
+                  :disabled="!selectedBlockForSave"
+                />
+                <button
+                  type="submit"
+                  class="omb-btn omb-btn-small"
+                  data-testid="save-block-btn"
+                  :disabled="!selectedBlockForSave"
+                >
+                  Save
+                </button>
+              </form>
+              <p
+                v-if="savedBlocks.length === 0"
+                class="omb-panel-hint omb-mt"
+                data-testid="saved-blocks-empty"
+              >
+                No saved blocks yet. Save a selected block to reuse it in any email.
+              </p>
+              <div v-else class="omb-list omb-mt">
+                <div v-for="(saved, index) in savedBlocks" :key="saved.id" class="omb-list-item">
+                  <div class="omb-list-main">
+                    <strong>{{ saved.name }}</strong>
+                    <span>{{ saved.block.type }} block</span>
+                  </div>
+                  <div class="omb-list-actions">
+                    <button
+                      type="button"
+                      class="omb-btn omb-btn-small"
+                      :data-testid="`insert-saved-block-${index}`"
+                      @click="insertSavedBlock(saved.id)"
+                    >
+                      Insert
+                    </button>
+                    <button
+                      type="button"
+                      class="omb-icon-btn omb-danger"
+                      title="Delete saved block"
+                      aria-label="Delete saved block"
+                      :data-testid="`delete-saved-block-${index}`"
+                      @click="deleteSavedBlock(saved.id)"
+                    >
+                      <AppIcon name="trash" :size="14" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <h3 class="omb-panel-title omb-mt">Saved rows</h3>
             <p v-if="savedRows.length === 0" class="omb-panel-hint">
               No saved rows yet. Save a row from the Rows tab to reuse it in any email.
             </p>

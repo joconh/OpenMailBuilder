@@ -1,6 +1,7 @@
 export type {
   DesignStorePort,
   SavedRowStorePort,
+  SavedBlockStorePort,
   TemplateStorePort,
   ImageUploadPort,
   UploadedImage,

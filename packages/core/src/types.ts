@@ -250,6 +250,13 @@ export interface SavedRow {
   createdAt: number;
 }
 
+export interface SavedBlock {
+  id: string;
+  name: string;
+  block: Block;
+  createdAt: number;
+}
+
 export interface Template {
   id: string;
   name: string;
@@ -284,6 +291,12 @@ export interface DesignStorePort {
 export interface SavedRowStorePort {
   list(): Promise<SavedRow[]>;
   save(row: SavedRow): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+export interface SavedBlockStorePort {
+  list(): Promise<SavedBlock[]>;
+  save(block: SavedBlock): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -323,6 +336,7 @@ export interface EditorOptions {
   now?: () => number;
   designStore?: DesignStorePort;
   savedRowStore?: SavedRowStorePort;
+  savedBlockStore?: SavedBlockStorePort;
   templateStore?: TemplateStorePort;
   imageUploader?: ImageUploadPort;
   initialDesign?: Design;

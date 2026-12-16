@@ -20,7 +20,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 │                merge-tags.ts / rich-text.ts (helpers)                    │
 │                templates.ts (starter designs)                            │
 │                                                                          │
-│  Ports:        DesignStorePort  SavedRowStorePort                        │
+│  Ports:        DesignStorePort  SavedRowStorePort  SavedBlockStorePort  │
 │                TemplateStorePort  ImageUploadPort                        │
 └────────────────────────────────────┬─────────────────────────────────────┘
                                      │ implemented by
@@ -53,15 +53,15 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
   - row/column/block commands
   - undo/redo stacks with keyed coalescing (rapid edits in the same field become one undo step)
   - JSON/HTML/plain-text serialization (`exportHtml`, `exportText`, `exportJson`) with optional render options
-  - persistence through ports (design store, saved rows, templates)
+  - persistence through ports (design store, saved rows, saved blocks, templates)
   - custom tool registry
-- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `TemplateStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
+- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
 
 Concrete driven adapters:
 
-- `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageTemplateStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
+- `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
 - `DataUrlImageUploader` (validates image type and 2 MB max size, uses `FileReader` or a `Blob` fallback)
 - `downloadTextFile`, `copyToClipboard` helpers with fallbacks
 
@@ -96,7 +96,7 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).
 - **Adapter tests** (`packages/dom/test`) verify storage, upload and error paths with in-memory fakes.
-- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows, custom tools and custom inspector slot, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
+- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, custom tools and custom inspector slot, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
 - **E2E tests** (`apps/demo/e2e`, Playwright) run against the built production demo: edit/undo, two-column layout + HTML export, preview/mobile/dark/merge data/plain text, custom tool + persistence across reload, drag/drop, image resize, autosave restore.
 - **CI** runs build, typecheck, lint, unit tests, core coverage gate, size budgets, pack contents check and Playwright on every push and PR.
 

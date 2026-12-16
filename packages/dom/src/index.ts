@@ -3,6 +3,8 @@ import {
   type Design,
   type DesignStorePort,
   type ImageUploadPort,
+  type SavedBlock,
+  type SavedBlockStorePort,
   type SavedRow,
   type SavedRowStorePort,
   type Template,
@@ -102,6 +104,27 @@ export class LocalStorageSavedRowStore extends LocalStorageJsonStore<SavedRow> i
 
   async remove(id: string): Promise<void> {
     this.write(this.read().filter((r) => r.id !== id));
+  }
+}
+
+export class LocalStorageSavedBlockStore
+  extends LocalStorageJsonStore<SavedBlock>
+  implements SavedBlockStorePort
+{
+  constructor(storage: StorageLike | null = defaultStorage(), key = 'openmailbuilder:saved-blocks') {
+    super(storage, key);
+  }
+
+  async list(): Promise<SavedBlock[]> {
+    return this.read();
+  }
+
+  async save(block: SavedBlock): Promise<void> {
+    this.write([...this.read().filter((item) => item.id !== block.id), block]);
+  }
+
+  async remove(id: string): Promise<void> {
+    this.write(this.read().filter((item) => item.id !== id));
   }
 }
 

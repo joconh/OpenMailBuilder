@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDesign, addRow, createRow } from '@openmailbuilder/core';
+import { createBlock, createEmptyDesign, addRow, createRow } from '@openmailbuilder/core';
 import {
   DataUrlImageUploader,
   LocalStorageDesignStore,
+  LocalStorageSavedBlockStore,
   LocalStorageSavedRowStore,
   LocalStorageTemplateStore,
   MemoryStorage,
@@ -47,6 +48,21 @@ describe('saved row and template stores', () => {
     });
     expect(await store.list()).toHaveLength(1);
     await store.remove('s1');
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('persists saved blocks', async () => {
+    const storage = new MemoryStorage();
+    const store = new LocalStorageSavedBlockStore(storage);
+    expect(await store.list()).toEqual([]);
+    await store.save({
+      id: 'b1',
+      name: 'CTA',
+      block: createBlock('button', 'block-1'),
+      createdAt: 2,
+    });
+    expect(await store.list()).toHaveLength(1);
+    await store.remove('b1');
     expect(await store.list()).toEqual([]);
   });
 
