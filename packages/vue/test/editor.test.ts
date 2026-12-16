@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import {
@@ -11,7 +11,7 @@ import {
   createBrowserEditor,
   type CustomToolDefinition,
 } from '../src/index.js';
-import { dragPayload } from '../src/drag.js';
+import { dragPayload, dropHint } from '../src/drag.js';
 
 function makeEditor() {
   let n = 0;
@@ -59,6 +59,36 @@ describe('EmailEditor component', () => {
     await nextTick();
     expect(wrapper.find('[data-block-type="text"]').text()).toContain('Write something');
     expect(wrapper.find('[data-testid="redo-btn"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('formats text blocks with the rich-text toolbar and safe links', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="prop-content"]').setValue('Hello');
+    await wrapper.find('[data-testid="format-bold"]').trigger('click');
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      content: '<strong>Hello</strong>',
+    });
+
+    await wrapper.find('[data-testid="format-h2"]').trigger('click');
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      content: '<h2><strong>Hello</strong></h2>',
+    });
+
+    await wrapper.find('[data-testid="format-link-input"]').setValue('https://example.com/?a=1&b=2');
+    await wrapper.find('[data-testid="format-link-btn"]').trigger('click');
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      content:
+        '<a href="https://example.com/?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"><h2><strong>Hello</strong></h2></a>',
+    });
+
+    await wrapper.find('[data-testid="format-link-input"]').setValue('javascript:alert(1)');
+    await wrapper.find('[data-testid="format-link-btn"]').trigger('click');
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      content:
+        '<a href="https://example.com/?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"><h2><strong>Hello</strong></h2></a>',
+    });
+    expect(wrapper.find('[data-block-type="text"]').html()).toContain('href="https://example.com/?a=1&amp;b=2"');
   });
 
   it('adds two-column layouts and resizes columns', async () => {
@@ -225,6 +255,138 @@ describe('EmailEditor component', () => {
     await columns[0]!.trigger('drop');
     await nextTick();
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]!.type).toBe('image');
+  });
+
+  it('shows visible drop indicators while dragging over rows, columns and blocks', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="add-row-2"]').trigger('click');
+    const row = editor.getState().design.rows[0]!;
+    editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
+    await nextTick();
+
+    dragPayload.value = { kind: 'new-block', blockType: 'button' };
+    const column = wrapper.findAll('.omb-col')[1]!;
+    await column.trigger('dragover');
+    expect(column.classes()).toContain('is-drop-column');
+    expect(wrapper.find('.omb-row').classes()).toContain('is-drop-in');
+    await column.trigger('drop');
+    expect(dropHint.value).toBeNull();
+    expect(editor.getState().design.rows[0]!.columns[1]!.blocks[0]!.type).toBe('button');
+
+    dragPayload.value = { kind: 'new-block', blockType: 'image' };
+    const block = wrapper.find('[data-block-type="text"]');
+    await block.trigger('dragover');
+    expect(block.classes()).toContain('is-drop-before');
+    await block.trigger('drop');
+    expect(dropHint.value).toBeNull();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks.map((b) => b.type)).toEqual([
+      'image',
+      'text',
+    ]);
+  });
+
+  it('supports touch/pointer drag and drop without HTML5 drag events', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="add-row-2"]').trigger('click');
+    const row = editor.getState().design.rows[0]!;
+    const block = editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
+    await nextTick();
+
+    const targetColumn = wrapper.findAll('.omb-col')[1]!.element;
+    const originalElementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = vi.fn(() => targetColumn);
+
+    const handle = wrapper.find('[data-block-type="text"] .omb-handle').element;
+    handle.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 0, bubbles: true }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 40, clientY: 20, bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(dropHint.value).toMatchObject({ kind: 'column', columnId: row.columns[1]!.id });
+    expect(wrapper.findAll('.omb-col')[1]!.classes()).toContain('is-drop-column');
+
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 40, clientY: 20, bubbles: true }));
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks).toHaveLength(0);
+    expect(editor.getState().design.rows[0]!.columns[1]!.blocks.map((b) => b.id)).toEqual([block.id]);
+    expect(dropHint.value).toBeNull();
+
+    document.elementFromPoint = originalElementFromPoint;
+  });
+
+  it('shows image resize handles when selected and resizes from the canvas', async () => {
+    const { wrapper, editor } = setup();
+    await wrapper.find('[data-testid="palette-image"]').trigger('click');
+    const image = editor.getState().design.rows[0]!.columns[0]!.blocks[0]!;
+    editor.updateBlock(image.id, { width: 50 });
+    await nextTick();
+
+    const handle = wrapper.find('[data-testid="image-resize-handle"]');
+    expect(handle.exists()).toBe(true);
+    expect(wrapper.find('[data-testid="image-resize-handle-left"]').exists()).toBe(true);
+
+    handle.element.dispatchEvent(
+      new MouseEvent('pointerdown', { clientX: 100, clientY: 100, bubbles: true, button: 0 }),
+    );
+    window.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 140, clientY: 100, bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({ width: 60 });
+
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 140, clientY: 100, bubbles: true }));
+    window.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 320, clientY: 100, bubbles: true, cancelable: true }),
+    );
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({ width: 60 });
+
+    editor.select({ kind: 'design' });
+    await nextTick();
+    expect(wrapper.find('[data-testid="image-resize-handle"]').exists()).toBe(false);
+  });
+
+  it('autosaves design changes after the debounce and reports status', async () => {
+    const editor = makeEditor();
+    const saveSpy = vi.spyOn(editor, 'saveDesign');
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosaveDelay: 15 },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="autosave-status"]').text()).toContain('Autosave on');
+
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="autosave-status"]').text()).toContain('Unsaved changes');
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await flushPromises();
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="autosave-status"]').text()).toContain('Saved');
+
+    saveSpy.mockRejectedValueOnce(new Error('Storage full'));
+    await wrapper.find('[data-testid="palette-divider"]').trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await flushPromises();
+    const status = wrapper.find('[data-testid="autosave-status"]');
+    expect(status.text()).toContain('Autosave failed');
+    expect(status.attributes('title')).toContain('Storage full');
+    wrapper.unmount();
+  });
+
+  it('can disable autosave and manual save marks the design as saved', async () => {
+    const editor = makeEditor();
+    const saveSpy = vi.spyOn(editor, 'saveDesign');
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="autosave-status"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saveSpy).not.toHaveBeenCalled();
+    await wrapper.find('[data-testid="save-btn"]').trigger('click');
+    await flushPromises();
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
   });
 
   it('manages merge tags and inserts them into text content', async () => {

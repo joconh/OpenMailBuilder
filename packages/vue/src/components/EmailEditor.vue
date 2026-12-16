@@ -17,8 +17,14 @@ import { createBrowserEditor } from '../createBrowserEditor.js';
 import { useEditorState } from '../useEditorState.js';
 
 const props = withDefaults(
-  defineProps<{ editor?: Editor; customTools?: CustomToolDefinition[]; brand?: boolean }>(),
-  { brand: true },
+  defineProps<{
+    editor?: Editor;
+    customTools?: CustomToolDefinition[];
+    brand?: boolean;
+    autosave?: boolean;
+    autosaveDelay?: number;
+  }>(),
+  { brand: true, autosave: true, autosaveDelay: 800 },
 );
 const emit = defineEmits<{ (e: 'ready', editor: Editor): void }>();
 
@@ -50,6 +56,26 @@ const templateName = ref('');
 const importText = ref('');
 const importError = ref('');
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+type AutosaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+const autosaveState = ref<AutosaveState>('idle');
+const autosaveError = ref('');
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+const autosaveLabel = computed(() => {
+  switch (autosaveState.value) {
+    case 'pending':
+      return 'Unsaved changes';
+    case 'saving':
+      return 'Saving…';
+    case 'saved':
+      return 'Saved';
+    case 'error':
+      return 'Autosave failed';
+    default:
+      return 'Autosave on';
+  }
+});
 
 const design = computed(() => state.value.design);
 const canUndo = computed(() => state.value.canUndo);
@@ -104,12 +130,36 @@ function selectTab(tab: Tab) {
   if (tab === 'templates') void refreshTemplates();
 }
 
-async function saveDesign() {
+function clearAutosaveTimer() {
+  if (autosaveTimer) {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = undefined;
+  }
+}
+
+async function runAutosave() {
+  autosaveState.value = 'saving';
+  autosaveError.value = '';
   try {
     await editor.saveDesign();
+    autosaveState.value = 'saved';
+  } catch (error) {
+    autosaveState.value = 'error';
+    autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+  }
+}
+
+async function saveDesign() {
+  clearAutosaveTimer();
+  try {
+    await editor.saveDesign();
+    autosaveState.value = 'saved';
+    autosaveError.value = '';
     setStatus('Design saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not save design');
+    autosaveState.value = 'error';
+    autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+    setStatus(autosaveError.value);
   }
 }
 
@@ -297,6 +347,30 @@ watch(activeTab, (tab) => {
   if (tab === 'templates' && templates.value.length === 0) void refreshTemplates();
 });
 
+watch(
+  () => state.value.design,
+  () => {
+    if (!props.autosave) return;
+    clearAutosaveTimer();
+    autosaveState.value = 'pending';
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = undefined;
+      void runAutosave();
+    }, props.autosaveDelay);
+  },
+);
+
+watch(
+  () => props.autosave,
+  (enabled) => {
+    if (!enabled) {
+      clearAutosaveTimer();
+      autosaveState.value = 'idle';
+      autosaveError.value = '';
+    }
+  },
+);
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   void refreshSavedRows();
@@ -306,6 +380,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   if (statusTimer) clearTimeout(statusTimer);
+  clearAutosaveTimer();
 });
 </script>
 
@@ -316,6 +391,18 @@ onBeforeUnmount(() => {
         <span class="omb-logo" aria-hidden="true"><AppIcon name="sparkles" :size="18" /></span>
         <span v-if="brand" class="omb-brand-name">OpenMailBuilder</span>
         <span class="omb-design-pill" :title="design.name">{{ design.name }}</span>
+        <span
+          v-if="autosave"
+          class="omb-autosave"
+          :class="`is-${autosaveState}`"
+          :title="autosaveError || autosaveLabel"
+          role="status"
+          aria-live="polite"
+          data-testid="autosave-status"
+        >
+          <span class="omb-autosave-dot" aria-hidden="true" />
+          {{ autosaveLabel }}
+        </span>
       </div>
 
       <div class="omb-toolbar-group">

@@ -2,7 +2,8 @@
 import { computed } from 'vue';
 import type { BuiltInBlockType, Editor, EditorState } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
-import { endDrag, startDrag } from '../drag.js';
+import { applyDrop, resolveDropTarget } from '../dnd.js';
+import { dropHint, endDrag, startDrag, startPointerDrag } from '../drag.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
@@ -33,6 +34,19 @@ function addBlock(type: string) {
 function dragBlock(event: DragEvent, blockType: string) {
   startDrag(event, { kind: 'new-block', blockType });
 }
+
+function pointerDragBlock(event: PointerEvent, blockType: string) {
+  const payload = { kind: 'new-block' as const, blockType };
+  startPointerDrag(event, payload, {
+    onHover: (element) => {
+      dropHint.value = resolveDropTarget(element);
+    },
+    onDrop: (element, dropped) => {
+      applyDrop(props.editor, dropped, resolveDropTarget(element));
+      endDrag();
+    },
+  });
+}
 </script>
 
 <template>
@@ -50,6 +64,7 @@ function dragBlock(event: DragEvent, blockType: string) {
         @click="addBlock(item.type)"
         @dragstart="dragBlock($event, item.type)"
         @dragend="endDrag"
+        @pointerdown="pointerDragBlock($event, item.type)"
       >
         <AppIcon :name="item.icon" />
         <span>{{ item.label }}</span>
@@ -64,6 +79,7 @@ function dragBlock(event: DragEvent, blockType: string) {
         @click="addBlock(`custom:${tool.name}`)"
         @dragstart="dragBlock($event, `custom:${tool.name}`)"
         @dragend="endDrag"
+        @pointerdown="pointerDragBlock($event, `custom:${tool.name}`)"
       >
         <AppIcon :name="tool.icon ?? 'sparkles'" />
         <span>{{ tool.label }}</span>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import {
   ZERO_PADDING,
   sanitizeRichHtml,
@@ -9,6 +9,7 @@ import {
   type Editor,
   type EditorState,
 } from '@openmailbuilder/core';
+import { computeResizedWidth } from '../resize.js';
 
 const props = defineProps<{ block: Block; design: Design; editor: Editor; state: EditorState }>();
 
@@ -42,15 +43,76 @@ const safeText = computed(() => {
   return textBlock.value ? sanitizeRichHtml(textBlock.value.content) : '';
 });
 
+const isSelected = computed(
+  () => props.state.selected?.kind === 'block' && props.state.selected.id === props.block.id,
+);
+
 const imageWrapStyle = computed(() => {
   const block = imageBlock.value;
   return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
 });
 
+const imageFrameStyle = computed(() => {
+  const block = imageBlock.value;
+  if (!block) return {};
+  return { width: `${block.width}%` };
+});
+
 const imageStyle = computed(() => {
   const block = imageBlock.value;
   if (!block) return {};
-  return { width: `${block.width}%`, borderRadius: `${block.borderRadius}px` };
+  return { width: '100%', borderRadius: `${block.borderRadius}px` };
+});
+
+let stopImageResize: (() => void) | null = null;
+
+function startImageResize(event: PointerEvent, direction: 1 | -1) {
+  const block = imageBlock.value;
+  if (!block) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  stopImageResize?.();
+
+  const startWidth = block.width;
+  const startX = event.clientX;
+  const id = block.id;
+  const target = event.currentTarget as HTMLElement | null;
+  const wrapper = target?.closest<HTMLElement>('.omb-el-image');
+  const containerWidth = wrapper?.getBoundingClientRect?.().width || 400;
+  let lastWidth = startWidth;
+  let active = true;
+
+  const onMove = (moveEvent: PointerEvent) => {
+    if (!active) return;
+    if (moveEvent.cancelable) moveEvent.preventDefault();
+    const next = computeResizedWidth(
+      startWidth,
+      startX,
+      moveEvent.clientX,
+      containerWidth,
+      direction,
+    );
+    if (next === lastWidth) return;
+    lastWidth = next;
+    props.editor.updateBlock(id, { width: next }, { coalesceKey: `${id}:width` });
+  };
+
+  const cleanup = () => {
+    if (!active) return;
+    active = false;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', cleanup);
+    window.removeEventListener('pointercancel', cleanup);
+    if (stopImageResize === cleanup) stopImageResize = null;
+  };
+
+  stopImageResize = cleanup;
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', cleanup);
+  window.addEventListener('pointercancel', cleanup);
+}
+
+onBeforeUnmount(() => {
+  stopImageResize?.();
 });
 
 const buttonWrapStyle = computed(() => {
@@ -174,11 +236,38 @@ function commitEditing() {
     />
   </div>
 
-  <div v-else-if="imageBlock" class="omb-el omb-el-image" :style="imageWrapStyle">
-    <a v-if="imageBlock.href" :href="imageBlock.href" target="_blank" rel="noopener" @click.prevent>
-      <img :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
-    </a>
-    <img v-else :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
+  <div
+    v-else-if="imageBlock"
+    class="omb-el omb-el-image"
+    :class="{ 'is-selected': isSelected }"
+    :style="imageWrapStyle"
+  >
+    <div class="omb-image-frame" :style="imageFrameStyle">
+      <a v-if="imageBlock.href" :href="imageBlock.href" target="_blank" rel="noopener" @click.prevent>
+        <img :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
+      </a>
+      <img v-else :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
+      <template v-if="isSelected">
+        <button
+          type="button"
+          class="omb-image-resize-handle is-left"
+          title="Drag to resize image"
+          aria-label="Resize image from left"
+          data-testid="image-resize-handle-left"
+          @click.stop
+          @pointerdown.stop.prevent="startImageResize($event, -1)"
+        />
+        <button
+          type="button"
+          class="omb-image-resize-handle is-right"
+          title="Drag to resize image"
+          aria-label="Resize image from right"
+          data-testid="image-resize-handle"
+          @click.stop
+          @pointerdown.stop.prevent="startImageResize($event, 1)"
+        />
+      </template>
+    </div>
   </div>
 
   <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">

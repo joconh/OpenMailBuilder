@@ -9,7 +9,16 @@ import {
 } from '@openmailbuilder/core';
 import BlockView from './BlockView.vue';
 import AppIcon from './AppIcon.vue';
-import { endDrag, readDrag, startDrag } from '../drag.js';
+import { applyDrop, resolveDropTarget, type DropTarget } from '../dnd.js';
+import {
+  dropHint,
+  endDrag,
+  pointerDragPayload,
+  readDrag,
+  startDrag,
+  startPointerDrag,
+  type DragPayload,
+} from '../drag.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 const emit = defineEmits<{ (e: 'open-templates'): void }>();
@@ -71,47 +80,87 @@ function startBlockDrag(event: DragEvent, blockId: string) {
   startDrag(event, { kind: 'block', blockId });
 }
 
-function onRowDrop(rowIndex: number, event: DragEvent) {
-  const payload = readDrag(event);
-  if (payload?.kind === 'row') {
-    props.editor.moveRow(payload.rowId, rowIndex);
-  }
+function onRowDragOver(row: Row, rowIndex: number, event: DragEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+  dropHint.value = { kind: 'row', rowId: row.id, rowIndex };
+}
+
+function onColumnDragOver(row: Row, column: Column, rowIndex: number, event: DragEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+  dropHint.value = { kind: 'column', rowId: row.id, rowIndex, columnId: column.id };
+}
+
+function onBlockDragOver(
+  row: Row,
+  column: Column,
+  rowIndex: number,
+  blockIndex: number,
+  event: DragEvent,
+) {
+  event.preventDefault();
+  event.stopPropagation();
+  dropHint.value = {
+    kind: 'block',
+    rowId: row.id,
+    rowIndex,
+    columnId: column.id,
+    index: blockIndex,
+  };
+}
+
+function onRowDrop(row: Row, rowIndex: number, event: DragEvent) {
+  const hint = dropHint.value;
+  const target: DropTarget =
+    hint && hint.rowId === row.id ? hint : { kind: 'row', rowId: row.id, rowIndex };
+  applyDrop(props.editor, readDrag(event), target);
   endDrag();
 }
 
 function onColumnDrop(row: Row, column: Column, rowIndex: number, event: DragEvent) {
-  const payload = readDrag(event);
-  if (payload?.kind === 'row') {
-    props.editor.moveRow(payload.rowId, rowIndex);
-  } else if (payload?.kind === 'new-block') {
-    props.editor.addBlock(payload.blockType, { rowId: row.id, columnId: column.id });
-  } else if (payload?.kind === 'block') {
-    props.editor.moveBlock(payload.blockId, {
-      rowId: row.id,
-      columnId: column.id,
-      index: column.blocks.length,
-    });
-  }
+  const hint = dropHint.value;
+  const target: DropTarget =
+    hint && hint.kind !== 'row' && hint.rowId === row.id && hint.columnId === column.id
+      ? hint
+      : { kind: 'column', rowId: row.id, rowIndex, columnId: column.id };
+  applyDrop(props.editor, readDrag(event), target);
   endDrag();
 }
 
-function onBlockDrop(row: Row, column: Column, blockIndex: number, event: DragEvent) {
-  const payload = readDrag(event);
-  if (payload?.kind === 'new-block') {
-    props.editor.addBlock(
-      payload.blockType,
-      { rowId: row.id, columnId: column.id, index: blockIndex },
-    );
-  } else if (payload?.kind === 'block') {
-    if (payload.blockId !== column.blocks[blockIndex]?.id) {
-      props.editor.moveBlock(payload.blockId, {
-        rowId: row.id,
-        columnId: column.id,
-        index: blockIndex,
-      });
-    }
-  }
+function onBlockDrop(row: Row, column: Column, rowIndex: number, blockIndex: number, event: DragEvent) {
+  applyDrop(props.editor, readDrag(event), {
+    kind: 'block',
+    rowId: row.id,
+    rowIndex,
+    columnId: column.id,
+    index: blockIndex,
+  });
   endDrag();
+}
+
+function startCanvasPointerDrag(event: PointerEvent, payload: DragPayload) {
+  startPointerDrag(event, payload, {
+    onHover: (element) => {
+      dropHint.value = resolveDropTarget(element);
+    },
+    onDrop: (element, dropped) => {
+      applyDrop(props.editor, dropped, resolveDropTarget(element));
+      endDrag();
+    },
+  });
+}
+
+function onRowPointerDown(event: PointerEvent, rowId: string) {
+  startCanvasPointerDrag(event, { kind: 'row', rowId });
+}
+
+function onBlockPointerDown(event: PointerEvent, blockId: string) {
+  startCanvasPointerDrag(event, { kind: 'block', blockId });
+}
+
+function onCanvasDragLeave(event: DragEvent) {
+  if (!event.relatedTarget && !pointerDragPayload.value) dropHint.value = null;
 }
 
 function moveRowBy(rowId: string, rowIndex: number, delta: number) {
@@ -151,6 +200,7 @@ function addRow() {
     data-testid="canvas"
     :style="{ backgroundColor: design.body.backgroundColor }"
     @click="selectDesign"
+    @dragleave="onCanvasDragLeave"
   >
     <div class="omb-email" :style="emailStyle" data-testid="email-canvas" @click.self="selectDesign">
       <div v-if="rows.length === 0" class="omb-empty" data-testid="empty-state">
@@ -173,14 +223,35 @@ function addRow() {
         v-for="(row, rowIndex) in rows"
         :key="row.id"
         class="omb-row"
-        :class="{ 'is-selected': selectedRowId === row.id }"
+        :class="{
+          'is-selected': selectedRowId === row.id,
+          'is-drop-row': dropHint?.kind === 'row' && dropHint.rowId === row.id,
+          'is-drop-in': !!dropHint && dropHint.kind !== 'row' && dropHint.rowId === row.id,
+        }"
         :style="rowStyle(row)"
         :data-row-id="row.id"
+        :data-drop-row-id="row.id"
+        :data-drop-row-index="rowIndex"
         :data-testid="`row-${rowIndex}`"
         @click="selectRow(row.id, $event)"
-        @dragover.prevent
-        @drop.stop="onRowDrop(rowIndex, $event)"
+        @dragover="onRowDragOver(row, rowIndex, $event)"
+        @drop.stop="onRowDrop(row, rowIndex, $event)"
       >
+        <button
+          type="button"
+          class="omb-row-grip"
+          title="Drag to reorder row"
+          aria-label="Drag row"
+          :data-testid="`row-drag-${rowIndex}`"
+          draggable="true"
+          @click.stop
+          @dragstart.stop="startRowDrag($event, row.id)"
+          @dragend="endDrag"
+          @pointerdown.stop="onRowPointerDown($event, row.id)"
+        >
+          <AppIcon name="drag" :size="14" />
+        </button>
+
         <div class="omb-row-toolbar" :class="{ 'is-visible': selectedRowId === row.id }">
           <button
             type="button"
@@ -191,6 +262,7 @@ function addRow() {
             @click.stop
             @dragstart.stop="startRowDrag($event, row.id)"
             @dragend="endDrag"
+            @pointerdown.stop="onRowPointerDown($event, row.id)"
           >
             <AppIcon name="drag" :size="15" />
           </button>
@@ -232,9 +304,16 @@ function addRow() {
             v-for="column in row.columns"
             :key="column.id"
             class="omb-col"
+            :class="{
+              'is-drop-column': dropHint?.kind === 'column' && dropHint.columnId === column.id,
+              'is-drop-blocks': dropHint?.kind === 'block' && dropHint.columnId === column.id,
+            }"
             :style="columnStyle(column)"
             :data-column-id="column.id"
-            @dragover.prevent
+            :data-drop-row-id="row.id"
+            :data-drop-row-index="rowIndex"
+            :data-drop-column-id="column.id"
+            @dragover="onColumnDragOver(row, column, rowIndex, $event)"
             @drop.stop="onColumnDrop(row, column, rowIndex, $event)"
           >
             <div
@@ -244,12 +323,20 @@ function addRow() {
               :class="{
                 'is-selected': selectedBlockId === block.id,
                 'is-spacer': block.type === 'spacer',
+                'is-drop-before':
+                  dropHint?.kind === 'block' &&
+                  dropHint.columnId === column.id &&
+                  dropHint.index === blockIndex,
               }"
               :data-block-id="block.id"
               :data-block-type="block.type"
+              :data-drop-row-id="row.id"
+              :data-drop-row-index="rowIndex"
+              :data-drop-column-id="column.id"
+              :data-drop-block-index="blockIndex"
               @click="selectBlock(block.id, $event)"
-              @dragover.prevent
-              @drop.stop="onBlockDrop(row, column, blockIndex, $event)"
+              @dragover="onBlockDragOver(row, column, rowIndex, blockIndex, $event)"
+              @drop.stop="onBlockDrop(row, column, rowIndex, blockIndex, $event)"
             >
               <div class="omb-block-toolbar" :class="{ 'is-visible': selectedBlockId === block.id }">
                 <button
@@ -261,6 +348,7 @@ function addRow() {
                   @click.stop
                   @dragstart.stop="startBlockDrag($event, block.id)"
                   @dragend="endDrag"
+                  @pointerdown.stop="onBlockPointerDown($event, block.id)"
                 >
                   <AppIcon name="drag" :size="15" />
                 </button>

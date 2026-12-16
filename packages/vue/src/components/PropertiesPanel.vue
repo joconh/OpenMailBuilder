@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  applyTextFormat,
   findBlock,
+  linkTextHtml,
   type Editor,
   type EditorState,
   type Padding,
+  type TextFormat,
 } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
 
@@ -65,6 +68,7 @@ const fontOptions = [
 ];
 
 const newTag = ref('');
+const linkUrl = ref('');
 const uploadError = ref('');
 
 const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
@@ -156,6 +160,30 @@ function appendMergeTag(tag: string) {
   const current = textBlock.value ?? htmlBlock.value;
   if (!current) return;
   props.editor.updateBlock(current.id, { content: `${current.content}{{${tag}}}` });
+}
+
+function formatText(format: TextFormat) {
+  const current = textBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(
+    current.id,
+    { content: applyTextFormat(current.content, format) },
+    { coalesceKey: `${current.id}:content` },
+  );
+}
+
+function applyLink() {
+  const current = textBlock.value;
+  const url = linkUrl.value.trim();
+  if (!current || !url) return;
+  const next = linkTextHtml(current.content, url);
+  if (next === current.content) return;
+  props.editor.updateBlock(
+    current.id,
+    { content: next },
+    { coalesceKey: `${current.id}:content` },
+  );
+  linkUrl.value = '';
 }
 
 async function onImageFile(event: Event) {
@@ -255,6 +283,84 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('content', inputValue($event))"
         />
       </label>
+      <div class="omb-field">
+        <span>Format</span>
+        <div class="omb-format-toolbar" role="toolbar" aria-label="Text formatting">
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Bold"
+            aria-label="Bold"
+            data-testid="format-bold"
+            @click="formatText('bold')"
+          >
+            <strong>B</strong>
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Italic"
+            aria-label="Italic"
+            data-testid="format-italic"
+            @click="formatText('italic')"
+          >
+            <em>I</em>
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Underline"
+            aria-label="Underline"
+            data-testid="format-underline"
+            @click="formatText('underline')"
+          >
+            <u>U</u>
+          </button>
+          <span class="omb-format-sep" />
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 1"
+            aria-label="Heading 1"
+            data-testid="format-h1"
+            @click="formatText('h1')"
+          >
+            H1
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 2"
+            aria-label="Heading 2"
+            data-testid="format-h2"
+            @click="formatText('h2')"
+          >
+            H2
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Paragraph"
+            aria-label="Paragraph"
+            data-testid="format-paragraph"
+            @click="formatText('paragraph')"
+          >
+            ¶
+          </button>
+        </div>
+        <form class="omb-inline-form" @submit.prevent="applyLink">
+          <input
+            v-model="linkUrl"
+            type="url"
+            placeholder="https://example.com"
+            aria-label="Link URL"
+            data-testid="format-link-input"
+          />
+          <button type="submit" class="omb-btn omb-btn-small" data-testid="format-link-btn">
+            Link
+          </button>
+        </form>
+      </div>
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Font size</span>
