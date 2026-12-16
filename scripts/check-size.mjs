@@ -14,7 +14,7 @@ function collectFiles(dir, extension) {
 
 const budgets = [
   { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 20 },
-  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 24 },
+  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 28 },
   { name: '@openmailbuilder/vue (CSS)', file: 'packages/vue/dist/style.css', maxKb: 10 },
 ];
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, type CSSProperties } from 'vue';
 import {
   ZERO_PADDING,
   safeLinkUrl,
@@ -23,6 +23,8 @@ const spacerBlock = computed(() => (props.block.type === 'spacer' ? props.block 
 const htmlBlock = computed(() => (props.block.type === 'html' ? props.block : null));
 const socialBlock = computed(() => (props.block.type === 'social' ? props.block : null));
 const videoBlock = computed(() => (props.block.type === 'video' ? props.block : null));
+const menuBlock = computed(() => (props.block.type === 'menu' ? props.block : null));
+const tableBlock = computed(() => (props.block.type === 'table' ? props.block : null));
 const customBlock = computed(() => (props.block.type === 'custom' ? props.block : null));
 
 function paddingCss(padding = ZERO_PADDING): string {
@@ -246,6 +248,82 @@ const videoHref = computed(() => {
   return block ? safeLinkUrl(block.href) : '';
 });
 
+const menuWrapStyle = computed<CSSProperties>(() => {
+  const block = menuBlock.value;
+  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+});
+
+const menuItems = computed(() => {
+  void props.state;
+  const block = menuBlock.value;
+  if (!block) return [];
+  return block.items.map((item, index) => ({
+    key: `${index}-${item.label}`,
+    label: item.label,
+    href: safeLinkUrl(item.href),
+  }));
+});
+
+const menuListStyle = computed<CSSProperties>(() => {
+  const block = menuBlock.value;
+  if (!block) return {};
+  return {
+    fontFamily: props.design.body.fontFamily,
+    fontSize: `${block.fontSize}px`,
+    fontWeight: String(block.fontWeight ?? 600),
+  };
+});
+
+const menuLinkStyle = computed<CSSProperties>(() => {
+  const block = menuBlock.value;
+  if (!block) return {};
+  return {
+    color: block.color,
+    textDecoration: 'none',
+    padding: '4px 8px',
+    display: 'inline-block',
+  };
+});
+
+const tableWrapStyle = computed<CSSProperties>(() => {
+  const block = tableBlock.value;
+  return block ? { padding: paddingCss(block.padding) } : {};
+});
+
+const tableStyle = computed<CSSProperties>(() => {
+  const block = tableBlock.value;
+  if (!block) return {};
+  return {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontFamily: props.design.body.fontFamily,
+    fontSize: `${block.fontSize}px`,
+  };
+});
+
+const tableHeaderCellStyle = computed<CSSProperties>(() => {
+  const block = tableBlock.value;
+  if (!block) return {};
+  return {
+    padding: '10px 12px',
+    textAlign: 'left',
+    backgroundColor: block.headerBackgroundColor,
+    color: block.headerColor,
+    border: `1px solid ${block.borderColor}`,
+    fontWeight: '700',
+  };
+});
+
+const tableCellStyle = computed<CSSProperties>(() => {
+  const block = tableBlock.value;
+  if (!block) return {};
+  return {
+    padding: '10px 12px',
+    color: block.cellColor,
+    border: `1px solid ${block.borderColor}`,
+  };
+});
+
 function customRenderer(block: CustomBlock): ((b: CustomBlock) => string) | undefined {
   for (const tool of props.editor.listTools()) {
     if (tool.name === block.name) return tool.render;
@@ -406,6 +484,34 @@ function commitEditing() {
         <span class="omb-video-play" aria-hidden="true">▶</span>
       </template>
     </div>
+  </div>
+
+  <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle">
+    <nav :style="menuListStyle" aria-label="Email menu" @click.prevent>
+      <template v-for="item in menuItems" :key="item.key">
+        <a v-if="item.href" :href="item.href" :style="menuLinkStyle" target="_blank" rel="noopener" draggable="false">
+          {{ item.label }}
+        </a>
+        <span v-else :style="menuLinkStyle">{{ item.label }}</span>
+      </template>
+    </nav>
+  </div>
+
+  <div v-else-if="tableBlock" class="omb-el omb-el-table" :style="tableWrapStyle">
+    <table v-if="tableBlock.headers.length || tableBlock.rows.length" :style="tableStyle">
+      <thead v-if="tableBlock.headers.length">
+        <tr>
+          <th v-for="(header, i) in tableBlock.headers" :key="`h-${i}`" :style="tableHeaderCellStyle">
+            {{ header }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(row, r) in tableBlock.rows" :key="`r-${r}`">
+          <td v-for="(cell, c) in row" :key="`c-${r}-${c}`" :style="tableCellStyle">{{ cell }}</td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 
   <div v-else-if="customBlock" class="omb-el omb-el-custom" v-html="safeCustom" />

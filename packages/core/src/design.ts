@@ -1,4 +1,10 @@
-import { createSocialBlock, createVideoBlock, isSocialNetwork } from './feature-blocks.js';
+import {
+  createMenuBlock,
+  createSocialBlock,
+  createTableBlock,
+  createVideoBlock,
+  isSocialNetwork,
+} from './feature-blocks.js';
 import {
   ZERO_PADDING,
   type Block,
@@ -188,6 +194,10 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
       return createSocialBlock(id);
     case 'video':
       return createVideoBlock(id);
+    case 'menu':
+      return createMenuBlock(id);
+    case 'table':
+      return createTableBlock(id);
     default: {
       const never: never = type;
       throw new Error(`Unknown block type: ${String(never)}`);
@@ -480,6 +490,42 @@ function assertBlock(value: unknown, path: string): void {
       assertAlign(value.align, `${path}.align`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'menu':
+      assertAlign(value.align, `${path}.align`);
+      assertString(value.color, `${path}.color`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      assertPadding(value.padding, `${path}.padding`);
+      if (!Array.isArray(value.items)) {
+        throw new DesignValidationError(`${path}.items must be an array`);
+      }
+      value.items.forEach((item, index) => {
+        const ipath = `${path}.items[${index}]`;
+        if (!isRecord(item)) throw new DesignValidationError(`${ipath} must be an object`);
+        assertString(item.label, `${ipath}.label`);
+        assertString(item.href, `${ipath}.href`);
+      });
+      break;
+    case 'table':
+      assertString(value.headerBackgroundColor, `${path}.headerBackgroundColor`);
+      assertString(value.headerColor, `${path}.headerColor`);
+      assertString(value.borderColor, `${path}.borderColor`);
+      assertString(value.cellColor, `${path}.cellColor`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      assertPadding(value.padding, `${path}.padding`);
+      if (!Array.isArray(value.headers)) {
+        throw new DesignValidationError(`${path}.headers must be an array`);
+      }
+      value.headers.forEach((header, index) => assertString(header, `${path}.headers[${index}]`));
+      if (!Array.isArray(value.rows)) {
+        throw new DesignValidationError(`${path}.rows must be an array`);
+      }
+      value.rows.forEach((row, rowIndex) => {
+        const rpath = `${path}.rows[${rowIndex}]`;
+        if (!Array.isArray(row)) throw new DesignValidationError(`${rpath} must be an array`);
+        row.forEach((cell, cellIndex) => assertString(cell, `${rpath}[${cellIndex}]`));
+      });
       break;
     case 'spacer':
       assertNumber(value.height, `${path}.height`);

@@ -13,7 +13,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 ## Features
 
 - **Sections, rows and columns** — 1, 2 or 3 column layouts, column width resizing (10–90% per column, always normalized to 100%), row reorder and delete.
-- **Content blocks** — Text, Image (with captions), Button (borders and font weight), Divider (solid/dashed/dotted), Spacer, Social links, Video thumbnails and raw HTML, all rendered in the same-document canvas.
+- **Content blocks** — Text (H1–H6 and rich text), Image (with captions), Button (borders and font weight), Divider (solid/dashed/dotted), Spacer, Menu (linked navigation), Table (editable headers/rows/cells), Social links, Video thumbnails and raw HTML, all rendered in the same-document canvas.
 - **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows with a visible row grip, drop indicators and pointer/touch support.
 - **Inline editing & rich text** — double-click a text block to edit in place, or use the properties panel formatting toolbar for bold, italic, underline, H1/H2, paragraphs and safe links.
 - **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.

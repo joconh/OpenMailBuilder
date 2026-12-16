@@ -35,7 +35,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 
 ### `@openmailbuilder/core` (zero runtime dependencies)
 
-- **Domain model (`src/types.ts`)** — `Design` → `Row[]` → `Column[]` → `Block[]`. `Block` is a discriminated union: `text`, `image`, `button`, `divider`, `spacer`, `html`, `social`, `video`, `custom`. All documents carry `schemaVersion: 1`.
+- **Domain model (`src/types.ts`)** — `Design` → `Row[]` → `Column[]` → `Block[]`. `Block` is a discriminated union: `text`, `image`, `button`, `divider`, `spacer`, `html`, `menu`, `table`, `social`, `video`, `custom`. All documents carry `schemaVersion: 1`.
 - **Pure operations (`src/design.ts`)** — `addRow`, `moveRow`, `updateRow`, `setColumnWidths`, `addBlock`, `updateBlock`, `moveBlock`, `duplicateBlock`, `removeBlock`, `setMergeTags`, etc. Every operation returns a new design and never mutates its input, which makes undo/redo snapshots cheap and safe.
 - **Validation (`parseDesign`, `parseDesignJson`)** — strict runtime validation with `DesignValidationError`, duplicate-ID detection and bounds checks. JSON import is untrusted input.
 - **Content audit (`audit.ts`)** — built-in checks for empty documents/blocks, missing image alt text, missing CTAs, incomplete video/social content and unsafe URLs, plus host-supplied `AuditValidator` functions. `Editor.audit()` runs the pipeline and the Vue Audit tab surfaces issues as clickable navigation.

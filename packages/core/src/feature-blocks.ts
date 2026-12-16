@@ -1,5 +1,5 @@
 import { escapeAttr } from './entities.js';
-import type { SocialBlock, SocialNetwork, VideoBlock } from './types.js';
+import type { MenuBlock, SocialBlock, SocialNetwork, TableBlock, VideoBlock } from './types.js';
 
 export const SOCIAL_NETWORKS: ReadonlyArray<{ id: SocialNetwork; label: string }> = [
   { id: 'website', label: 'Website' },
@@ -47,6 +47,41 @@ export function createVideoBlock(id: string): VideoBlock {
     width: 100,
     align: 'center',
     borderRadius: 0,
+    padding: { top: 8, right: 8, bottom: 8, left: 8 },
+  };
+}
+
+export function createMenuBlock(id: string): MenuBlock {
+  return {
+    id,
+    type: 'menu',
+    items: [
+      { label: 'Home', href: 'https://example.com' },
+      { label: 'About', href: 'https://example.com/about' },
+      { label: 'Contact', href: 'https://example.com/contact' },
+    ],
+    align: 'center',
+    color: '#0f766e',
+    fontSize: 14,
+    fontWeight: 600,
+    padding: { top: 8, right: 8, bottom: 8, left: 8 },
+  };
+}
+
+export function createTableBlock(id: string): TableBlock {
+  return {
+    id,
+    type: 'table',
+    headers: ['Plan', 'Price'],
+    rows: [
+      ['Starter', '$0'],
+      ['Pro', '$9'],
+    ],
+    headerBackgroundColor: '#0f766e',
+    headerColor: '#ffffff',
+    borderColor: '#cbd5e1',
+    cellColor: '#1e293b',
+    fontSize: 14,
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };
 }

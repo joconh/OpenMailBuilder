@@ -1,6 +1,6 @@
 import { decodeHtmlEntities, escapeAttr } from './entities.js';
 
-export type TextFormat = 'bold' | 'italic' | 'underline' | 'h1' | 'h2' | 'paragraph';
+export type TextFormat = 'bold' | 'italic' | 'underline' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'paragraph';
 
 export function applyTextFormat(html: string, format: TextFormat): string {
   switch (format) {
@@ -11,15 +11,18 @@ export function applyTextFormat(html: string, format: TextFormat): string {
     case 'underline':
       return `<u>${html}</u>`;
     case 'h1':
-      return wrapBlock(html, 'h1');
     case 'h2':
-      return wrapBlock(html, 'h2');
+    case 'h3':
+    case 'h4':
+    case 'h5':
+    case 'h6':
+      return wrapBlock(html, format);
     case 'paragraph':
       return wrapBlock(html, 'p');
   }
 }
 
-function wrapBlock(html: string, tag: 'h1' | 'h2' | 'p'): string {
+function wrapBlock(html: string, tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p'): string {
   const trimmed = html.trim();
   const outer = trimmed.match(/^<(p|h[1-6])\b[^>]*>([\s\S]*)<\/\1>$/i);
   if (outer) {

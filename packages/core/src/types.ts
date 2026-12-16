@@ -97,6 +97,35 @@ export interface VideoBlock {
   padding: Padding;
 }
 
+export interface MenuItem {
+  label: string;
+  href: string;
+}
+
+export interface MenuBlock {
+  id: string;
+  type: 'menu';
+  items: MenuItem[];
+  align: Align;
+  color: string;
+  fontSize: number;
+  fontWeight?: number;
+  padding: Padding;
+}
+
+export interface TableBlock {
+  id: string;
+  type: 'table';
+  headers: string[];
+  rows: string[][];
+  headerBackgroundColor: string;
+  headerColor: string;
+  borderColor: string;
+  cellColor: string;
+  fontSize: number;
+  padding: Padding;
+}
+
 export interface SpacerBlock {
   id: string;
   type: 'spacer';
@@ -129,6 +158,8 @@ export type Block =
   | HtmlBlock
   | SocialBlock
   | VideoBlock
+  | MenuBlock
+  | TableBlock
   | CustomBlock;
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;

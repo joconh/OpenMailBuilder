@@ -10,6 +10,7 @@ import {
   type Editor,
   type EditorState,
   type LinkType,
+  type MenuItem,
   type Padding,
   type SocialLink,
   type SocialNetwork,
@@ -41,6 +42,8 @@ const spacerBlock = computed(() => (block.value?.type === 'spacer' ? block.value
 const htmlBlock = computed(() => (block.value?.type === 'html' ? block.value : null));
 const socialBlock = computed(() => (block.value?.type === 'social' ? block.value : null));
 const videoBlock = computed(() => (block.value?.type === 'video' ? block.value : null));
+const menuBlock = computed(() => (block.value?.type === 'menu' ? block.value : null));
+const tableBlock = computed(() => (block.value?.type === 'table' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
 
 const panelTitle = computed(() => {
@@ -54,6 +57,8 @@ const panelTitle = computed(() => {
       divider: 'Divider',
       spacer: 'Spacer',
       html: 'HTML',
+      menu: 'Menu',
+      table: 'Table',
       social: 'Social',
       video: 'Video',
     };
@@ -177,6 +182,96 @@ function removeSocialLink(index: number) {
   if (!current) return;
   props.editor.updateBlock(current.id, {
     links: current.links.filter((_, i) => i !== index),
+  });
+}
+
+function updateMenuItem(index: number, patch: Partial<MenuItem>) {
+  const current = menuBlock.value;
+  if (!current) return;
+  const items = current.items.map((item, i) => (i === index ? { ...item, ...patch } : item));
+  props.editor.updateBlock(current.id, { items }, { coalesceKey: `${current.id}:items:${index}` });
+}
+
+function addMenuItem() {
+  const current = menuBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(current.id, {
+    items: [...current.items, { label: 'Item', href: 'https://' }],
+  });
+}
+
+function removeMenuItem(index: number) {
+  const current = menuBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(current.id, {
+    items: current.items.filter((_, i) => i !== index),
+  });
+}
+
+function updateTableHeader(index: number, value: string) {
+  const current = tableBlock.value;
+  if (!current) return;
+  const headers = current.headers.map((header, i) => (i === index ? value : header));
+  props.editor.updateBlock(current.id, { headers }, { coalesceKey: `${current.id}:headers:${index}` });
+}
+
+function updateTableCell(rowIndex: number, colIndex: number, value: string) {
+  const current = tableBlock.value;
+  if (!current) return;
+  const rows = current.rows.map((row, r) =>
+    r === rowIndex ? row.map((cell, c) => (c === colIndex ? value : cell)) : row,
+  );
+  props.editor.updateBlock(
+    current.id,
+    { rows },
+    { coalesceKey: `${current.id}:cell:${rowIndex}:${colIndex}` },
+  );
+}
+
+function tableColumnCount(current: { headers: string[]; rows: string[][] }): number {
+  return Math.max(current.headers.length, ...current.rows.map((row) => row.length), 1);
+}
+
+function addTableRow() {
+  const current = tableBlock.value;
+  if (!current) return;
+  const columns = tableColumnCount(current);
+  props.editor.updateBlock(current.id, {
+    rows: [...current.rows, Array.from({ length: columns }, () => '')],
+  });
+}
+
+function removeTableRow(rowIndex: number) {
+  const current = tableBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(current.id, {
+    rows: current.rows.filter((_, index) => index !== rowIndex),
+  });
+}
+
+function addTableColumn() {
+  const current = tableBlock.value;
+  if (!current) return;
+  const nextHeaderCount = current.headers.length + 1;
+  const columns = Math.max(nextHeaderCount, ...current.rows.map((row) => row.length));
+  props.editor.updateBlock(current.id, {
+    headers: [...current.headers, `Column ${current.headers.length + 1}`],
+    rows: current.rows.map((row) => {
+      const next = [...row];
+      while (next.length < columns) next.push('');
+      return next;
+    }),
+  });
+}
+
+function removeTableColumn(colIndex: number) {
+  const current = tableBlock.value;
+  if (!current) return;
+  const columns = tableColumnCount(current);
+  if (columns <= 1) return;
+  props.editor.updateBlock(current.id, {
+    headers: current.headers.filter((_, index) => index !== colIndex),
+    rows: current.rows.map((row) => row.filter((_, index) => index !== colIndex)),
   });
 }
 
@@ -403,6 +498,46 @@ async function onImageFile(event: Event) {
             @click="formatText('h2')"
           >
             H2
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 3"
+            aria-label="Heading 3"
+            data-testid="format-h3"
+            @click="formatText('h3')"
+          >
+            H3
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 4"
+            aria-label="Heading 4"
+            data-testid="format-h4"
+            @click="formatText('h4')"
+          >
+            H4
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 5"
+            aria-label="Heading 5"
+            data-testid="format-h5"
+            @click="formatText('h5')"
+          >
+            H5
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Heading 6"
+            aria-label="Heading 6"
+            data-testid="format-h6"
+            @click="formatText('h6')"
+          >
+            H6
           </button>
           <button
             type="button"
@@ -767,6 +902,198 @@ async function onImageFile(event: Event) {
           <option value="dashed">Dashed</option>
           <option value="dotted">Dotted</option>
         </select>
+      </label>
+    </template>
+
+    <!-- Menu block -->
+    <template v-else-if="menuBlock">
+      <div class="omb-field">
+        <span>Menu items</span>
+        <div v-for="(item, index) in menuBlock.items" :key="`${index}-${item.label}`" class="omb-menu-item-row">
+          <input
+            type="text"
+            :value="item.label"
+            aria-label="Menu label"
+            :data-testid="`prop-menu-label-${index}`"
+            @input="updateMenuItem(index, { label: inputValue($event) })"
+          />
+          <input
+            type="text"
+            :value="item.href"
+            placeholder="https://"
+            aria-label="Menu link"
+            :data-testid="`prop-menu-href-${index}`"
+            @input="updateMenuItem(index, { href: inputValue($event) })"
+          />
+          <button
+            type="button"
+            class="omb-icon-btn omb-danger"
+            title="Remove item"
+            aria-label="Remove item"
+            :data-testid="`menu-remove-item-${index}`"
+            @click="removeMenuItem(index)"
+          >
+            <AppIcon name="trash" :size="14" />
+          </button>
+        </div>
+        <button type="button" class="omb-btn omb-btn-small" data-testid="menu-add-item" @click="addMenuItem">
+          <AppIcon name="plus" :size="14" /> Add item
+        </button>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Font size</span>
+          <input
+            type="number"
+            min="8"
+            max="36"
+            :value="menuBlock.fontSize"
+            @input="updateBlockField('fontSize', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Font weight</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="menuBlock.fontWeight ?? 600"
+            @input="updateBlockField('fontWeight', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Link color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(menuBlock.color)"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+          <input type="text" :value="menuBlock.color" @input="updateBlockField('color', inputValue($event))" />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Alignment</span>
+        <select :value="menuBlock.align" @change="updateBlockField('align', inputValue($event))">
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+        </select>
+      </label>
+    </template>
+
+    <!-- Table block -->
+    <template v-else-if="tableBlock">
+      <div class="omb-field">
+        <span>Headers</span>
+        <div class="omb-table-header-grid">
+          <div
+            v-for="(header, index) in tableBlock.headers"
+            :key="`header-${index}`"
+            class="omb-table-editor-col"
+          >
+            <input
+              type="text"
+              :value="header"
+              :aria-label="`Header ${index + 1}`"
+              :data-testid="`prop-table-header-${index}`"
+              @input="updateTableHeader(index, inputValue($event))"
+            />
+            <button
+              v-if="tableBlock.headers.length > 1"
+              type="button"
+              class="omb-icon-btn omb-danger"
+              title="Remove column"
+              aria-label="Remove column"
+              :data-testid="`table-remove-column-${index}`"
+              @click="removeTableColumn(index)"
+            >
+              <AppIcon name="close" :size="12" />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="omb-field">
+        <span>Rows</span>
+        <div v-for="(tableRow, rowIndex) in tableBlock.rows" :key="`row-${rowIndex}`" class="omb-table-editor-row">
+          <div class="omb-table-editor-cells">
+            <input
+              v-for="(cell, colIndex) in tableRow"
+              :key="`cell-${rowIndex}-${colIndex}`"
+              type="text"
+              :value="cell"
+              :aria-label="`Row ${rowIndex + 1} column ${colIndex + 1}`"
+              :data-testid="`prop-table-cell-${rowIndex}-${colIndex}`"
+              @input="updateTableCell(rowIndex, colIndex, inputValue($event))"
+            />
+          </div>
+          <button
+            type="button"
+            class="omb-icon-btn omb-danger"
+            title="Remove row"
+            aria-label="Remove row"
+            :data-testid="`table-remove-row-${rowIndex}`"
+            @click="removeTableRow(rowIndex)"
+          >
+            <AppIcon name="trash" :size="13" />
+          </button>
+        </div>
+        <div class="omb-inline-form">
+          <button type="button" class="omb-btn omb-btn-small" data-testid="table-add-row" @click="addTableRow">
+            <AppIcon name="plus" :size="14" /> Row
+          </button>
+          <button type="button" class="omb-btn omb-btn-small" data-testid="table-add-column" @click="addTableColumn">
+            <AppIcon name="plus" :size="14" /> Column
+          </button>
+        </div>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Header background</span>
+          <input
+            type="color"
+            :value="colorValue(tableBlock.headerBackgroundColor)"
+            @input="updateBlockField('headerBackgroundColor', inputValue($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Header text</span>
+          <input
+            type="color"
+            :value="colorValue(tableBlock.headerColor)"
+            @input="updateBlockField('headerColor', inputValue($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Border color</span>
+          <input
+            type="color"
+            :value="colorValue(tableBlock.borderColor)"
+            @input="updateBlockField('borderColor', inputValue($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Cell text</span>
+          <input
+            type="color"
+            :value="colorValue(tableBlock.cellColor)"
+            @input="updateBlockField('cellColor', inputValue($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Font size</span>
+        <input
+          type="number"
+          min="8"
+          max="36"
+          :value="tableBlock.fontSize"
+          @input="updateBlockField('fontSize', inputNumber($event))"
+        />
       </label>
     </template>
 

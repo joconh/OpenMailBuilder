@@ -8,6 +8,8 @@ const paths: Record<string, string> = {
   divider: 'M4 12h16M4 7h6M14 17h6',
   spacer: 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4',
   html: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   social: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   video: 'M3 6h13v12H3zM16 10l5-3v10l-5-3z',
   custom: 'M12 3l2.2 5.3L20 9l-4 3.8 1.1 5.7L12 15.7 6.9 18.5 8 12.8 4 9l5.8-.7z',

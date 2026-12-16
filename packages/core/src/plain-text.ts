@@ -41,6 +41,16 @@ function blockText(block: Block, options: RenderEmailOptions): string {
       if (href) return `${alt || 'Video'} (${href})`;
       return alt || block.thumbnailSrc;
     }
+    case 'menu':
+      return block.items
+        .map((item) => (item.href.trim() ? `${item.label} (${item.href.trim()})` : item.label))
+        .join('  ·  ');
+    case 'table': {
+      const lines: string[] = [];
+      if (block.headers.length) lines.push(block.headers.join(' | '));
+      for (const row of block.rows) lines.push(row.join(' | '));
+      return lines.join('\n');
+    }
     case 'custom':
       return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
   }

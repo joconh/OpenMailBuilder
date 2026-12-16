@@ -81,6 +81,30 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
         }
       }
       break;
+    case 'menu':
+      if (block.items.length === 0) {
+        add({ code: 'menu-empty', severity: 'warning', message: 'Menu block has no items' });
+      }
+      for (const item of block.items) {
+        if (!item.href.trim()) {
+          add({ code: 'menu-missing-link', severity: 'warning', message: 'Menu item is missing a URL' });
+        } else if (isUnsafeUrl(item.href)) {
+          add({ code: 'unsafe-link', severity: 'error', message: 'Menu link uses an unsafe URL' });
+        }
+      }
+      break;
+    case 'table':
+      if (block.headers.length === 0 && block.rows.length === 0) {
+        add({ code: 'table-empty', severity: 'warning', message: 'Table block has no rows or headers' });
+      } else {
+        if (block.headers.length === 0) {
+          add({ code: 'table-empty', severity: 'warning', message: 'Table block has no header row' });
+        }
+        if (block.rows.length === 0) {
+          add({ code: 'table-empty', severity: 'info', message: 'Table block has no body rows' });
+        }
+      }
+      break;
     case 'html':
       if (!hasContent(block.content)) {
         add({ code: 'empty-html', severity: 'warning', message: 'HTML block is empty' });

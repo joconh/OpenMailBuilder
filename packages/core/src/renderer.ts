@@ -125,6 +125,64 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
   );
 }
 
+function renderMenu(block: Extract<Block, { type: 'menu' }>, body: Design['body']): string {
+  const fontWeight = block.fontWeight ?? 600;
+  const cells = block.items
+    .map((item) => {
+      const label = escapeHtml(item.label);
+      const href = safeLinkUrl(item.href);
+      const inner = href
+        ? `<a href="${escapeAttr(href)}" target="_blank" style="color:${escapeAttr(block.color)};text-decoration:none;">${label}</a>`
+        : `<span style="color:${escapeAttr(block.color)};">${label}</span>`;
+      return `<td style="padding:4px 8px;">${inner}</td>`;
+    })
+    .join('');
+  if (!cells) {
+    return `<div style="padding:${paddingCss(block.padding)};"></div>`;
+  }
+  return (
+    `<div style="padding:${paddingCss(block.padding)};text-align:${block.align};">` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
+    `style="display:inline-table;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
+    `font-size:${block.fontSize}px;line-height:1.4;font-weight:${fontWeight};">` +
+    `<tr>${cells}</tr></table></div>`
+  );
+}
+
+function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['body']): string {
+  const border = `border:1px solid ${escapeAttr(block.borderColor)};`;
+  const header = block.headers.length
+    ? `<tr>${block.headers
+        .map(
+          (cell) =>
+            `<th align="left" bgcolor="${escapeAttr(block.headerBackgroundColor)}" ` +
+            `style="padding:10px 12px;background-color:${escapeAttr(block.headerBackgroundColor)};` +
+            `color:${escapeAttr(block.headerColor)};font-size:${block.fontSize}px;font-weight:bold;${border}">` +
+            `${escapeHtml(cell)}</th>`,
+        )
+        .join('')}</tr>`
+    : '';
+  const rows = block.rows
+    .map(
+      (row) =>
+        `<tr>${row
+          .map(
+            (cell) =>
+              `<td style="padding:10px 12px;color:${escapeAttr(block.cellColor)};` +
+              `font-size:${block.fontSize}px;${border}">${escapeHtml(cell)}</td>`,
+          )
+          .join('')}</tr>`,
+    )
+    .join('');
+  const content =
+    header || rows
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ` +
+        `style="width:100%;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
+        `font-size:${block.fontSize}px;">${header}${rows}</table>`
+      : '';
+  return `<div style="padding:${paddingCss(block.padding)};">${content}</div>`;
+}
+
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
   return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;">&nbsp;</div>`;
 }
@@ -158,6 +216,10 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       return renderSocial(block, design.body);
     case 'video':
       return renderVideo(block);
+    case 'menu':
+      return renderMenu(block, design.body);
+    case 'table':
+      return renderTable(block, design.body);
     case 'custom':
       return renderCustom(block, options);
     default: {
