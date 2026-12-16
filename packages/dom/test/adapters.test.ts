@@ -6,6 +6,7 @@ import {
   LocalStorageSavedBlockStore,
   LocalStorageSavedRowStore,
   LocalStorageTemplateStore,
+  LocalStorageVersionHistoryStore,
   MemoryStorage,
 } from '../src/index.js';
 
@@ -63,6 +64,21 @@ describe('saved row and template stores', () => {
     });
     expect(await store.list()).toHaveLength(1);
     await store.remove('b1');
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('persists design versions', async () => {
+    const storage = new MemoryStorage();
+    const store = new LocalStorageVersionHistoryStore(storage);
+    expect(await store.list()).toEqual([]);
+    await store.save({
+      id: 'v1',
+      name: 'Launch',
+      design: createEmptyDesign(),
+      createdAt: 3,
+    });
+    expect(await store.list()).toHaveLength(1);
+    await store.remove('v1');
     expect(await store.list()).toEqual([]);
   });
 

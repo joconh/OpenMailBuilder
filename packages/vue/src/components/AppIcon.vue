@@ -36,6 +36,7 @@ const paths: Record<string, string> = {
   bookmark: 'M6 4h12v17l-6-4-6 4z',
   sparkles: 'M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.8 1.8L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   check: 'M5 12l5 5 9-10',
+  history: 'M4 12a8 8 0 108-8H7m0 0V1m0 3h3M12 7v5l3 2',
 };
 
 const d = (name: string) => paths[name] ?? paths.blocks;

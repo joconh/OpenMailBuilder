@@ -2,6 +2,7 @@ import {
   parseDesign,
   type Design,
   type DesignStorePort,
+  type DesignVersion,
   type ImageUploadPort,
   type SavedBlock,
   type SavedBlockStorePort,
@@ -9,6 +10,7 @@ import {
   type SavedRowStorePort,
   type Template,
   type TemplateStorePort,
+  type VersionHistoryStorePort,
   type UploadedImage,
 } from '@openmailbuilder/core';
 
@@ -121,6 +123,27 @@ export class LocalStorageSavedBlockStore
 
   async save(block: SavedBlock): Promise<void> {
     this.write([...this.read().filter((item) => item.id !== block.id), block]);
+  }
+
+  async remove(id: string): Promise<void> {
+    this.write(this.read().filter((item) => item.id !== id));
+  }
+}
+
+export class LocalStorageVersionHistoryStore
+  extends LocalStorageJsonStore<DesignVersion>
+  implements VersionHistoryStorePort
+{
+  constructor(storage: StorageLike | null = defaultStorage(), key = 'openmailbuilder:versions') {
+    super(storage, key);
+  }
+
+  async list(): Promise<DesignVersion[]> {
+    return this.read();
+  }
+
+  async save(version: DesignVersion): Promise<void> {
+    this.write([...this.read().filter((item) => item.id !== version.id), version]);
   }
 
   async remove(id: string): Promise<void> {

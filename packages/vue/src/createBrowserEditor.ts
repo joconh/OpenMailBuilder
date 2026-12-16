@@ -5,6 +5,7 @@ import {
   LocalStorageSavedBlockStore,
   LocalStorageSavedRowStore,
   LocalStorageTemplateStore,
+  LocalStorageVersionHistoryStore,
 } from '@openmailbuilder/dom';
 
 export function createBrowserEditor(options: EditorOptions = {}): Editor {
@@ -13,6 +14,7 @@ export function createBrowserEditor(options: EditorOptions = {}): Editor {
     savedRowStore: new LocalStorageSavedRowStore(),
     savedBlockStore: new LocalStorageSavedBlockStore(),
     templateStore: new LocalStorageTemplateStore(),
+    versionStore: new LocalStorageVersionHistoryStore(),
     imageUploader: new DataUrlImageUploader(),
     ...options,
   });

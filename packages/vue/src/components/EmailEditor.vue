@@ -6,6 +6,7 @@ import {
   findBlock,
   type AuditIssue,
   type CustomToolDefinition,
+  type DesignVersion,
   type Editor,
   type SavedBlock,
   type SavedRow,
@@ -59,7 +60,7 @@ const canAddRow = computed(() => {
   return max === undefined || design.value.rows.length < max;
 });
 
-type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit';
+type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit' | 'history';
 type ModalState =
   | { type: 'preview' }
   | { type: 'export-html' }
@@ -76,9 +77,11 @@ const status = ref('');
 const savedRows = ref<SavedRow[]>([]);
 const savedBlocks = ref<SavedBlock[]>([]);
 const templates = ref<Template[]>([]);
+const versions = ref<DesignVersion[]>([]);
 const rowName = ref('');
 const blockName = ref('');
 const templateName = ref('');
+const versionName = ref('');
 const importText = ref('');
 const importError = ref('');
 const previewDark = ref(false);
@@ -215,14 +218,22 @@ async function refreshTemplates() {
   }
 }
 
+async function refreshVersions() {
+  try {
+    versions.value = await editor.listVersions();
+  } catch {
+    versions.value = [];
+  }
+}
+
 function selectTab(tab: Tab) {
   activeTab.value = tab;
   if (tab === 'saved') {
     void refreshSavedRows();
-  void refreshSavedBlocks();
     void refreshSavedBlocks();
   }
   if (tab === 'templates') void refreshTemplates();
+  if (tab === 'history') void refreshVersions();
 }
 
 function clearAutosaveTimer() {
@@ -415,6 +426,43 @@ async function deleteTemplate(id: string) {
     await refreshTemplates();
   } catch (error) {
     setStatus(error instanceof Error ? error.message : 'Could not delete template');
+  }
+}
+
+async function saveVersion() {
+  try {
+    await editor.saveVersion(versionName.value || design.value.name);
+    versionName.value = '';
+    await refreshVersions();
+    setStatus('Version saved');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not save version');
+  }
+}
+
+async function restoreVersion(id: string) {
+  try {
+    await editor.restoreVersion(id);
+    setStatus('Version restored');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not restore version');
+  }
+}
+
+async function deleteVersion(id: string) {
+  try {
+    await editor.deleteVersion(id);
+    await refreshVersions();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not delete version');
+  }
+}
+
+function formatVersionDate(timestamp: number): string {
+  try {
+    return new Date(timestamp).toLocaleString();
+  } catch {
+    return String(timestamp);
   }
 }
 
@@ -724,6 +772,16 @@ onBeforeUnmount(() => {
             <AppIcon name="check" :size="16" /> {{ messages.audit }}
             <span v-if="auditErrorCount" class="omb-tab-badge">{{ auditErrorCount }}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'history'"
+            :class="{ active: activeTab === 'history' }"
+            data-testid="history-tab"
+            @click="selectTab('history')"
+          >
+            <AppIcon name="history" :size="16" /> {{ messages.history }}
+          </button>
         </nav>
 
         <div class="omb-sidebar-body">
@@ -995,6 +1053,67 @@ onBeforeUnmount(() => {
                   <span>{{ issue.code }}</span>
                 </span>
               </button>
+            </div>
+          </div>
+
+          <div v-else-if="activeTab === 'history'" class="omb-panel-section" data-testid="history-panel">
+            <div class="omb-panel-header-row">
+              <h3 class="omb-panel-title">{{ messages.historyTitle }}</h3>
+              <button type="button" class="omb-link-btn" @click="refreshVersions">Refresh</button>
+            </div>
+            <p class="omb-panel-hint">
+              Save snapshots of the current email and restore an earlier version at any time.
+            </p>
+            <form class="omb-inline-form" @submit.prevent="saveVersion">
+              <input
+                v-model="versionName"
+                type="text"
+                :placeholder="design.name || 'Version name'"
+                data-testid="version-name"
+              />
+              <button type="submit" class="omb-btn omb-btn-small" data-testid="save-version-btn">
+                Save version
+              </button>
+            </form>
+            <p
+              v-if="versions.length === 0"
+              class="omb-panel-hint omb-mt"
+              data-testid="history-empty"
+            >
+              No saved versions yet.
+            </p>
+            <div v-else class="omb-list omb-mt">
+              <div
+                v-for="(version, index) in versions"
+                :key="version.id"
+                class="omb-list-item"
+                :data-testid="`history-item-${index}`"
+              >
+                <div class="omb-list-main">
+                  <strong>{{ version.name }}</strong>
+                  <span>{{ formatVersionDate(version.createdAt) }}</span>
+                </div>
+                <div class="omb-list-actions">
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`restore-version-${index}`"
+                    @click="restoreVersion(version.id)"
+                  >
+                    Restore
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-icon-btn omb-danger"
+                    title="Delete version"
+                    aria-label="Delete version"
+                    :data-testid="`delete-version-${index}`"
+                    @click="deleteVersion(version.id)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

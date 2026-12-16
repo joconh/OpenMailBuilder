@@ -265,6 +265,13 @@ export interface Template {
   builtIn?: boolean;
 }
 
+export interface DesignVersion {
+  id: string;
+  name: string;
+  design: Design;
+  createdAt: number;
+}
+
 export type DisplayMode = 'email' | 'web';
 
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'color';
@@ -352,6 +359,12 @@ export interface TemplateStorePort {
   remove(id: string): Promise<void>;
 }
 
+export interface VersionHistoryStorePort {
+  list(): Promise<DesignVersion[]>;
+  save(version: DesignVersion): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
 export interface RenderEmailOptions {
   title?: string;
   lang?: string;
@@ -381,6 +394,25 @@ export interface AuditOptions {
   displayMode?: DisplayMode;
 }
 
+export interface EditorEventMap {
+  change: { design: Design; previousDesign: Design };
+  selectionChange: {
+    selected: Selection | null;
+    previousSelection: Selection | null;
+  };
+  save: { design: Design };
+  load: { design: Design };
+  versionCreate: { version: DesignVersion };
+  versionRestore: { version: DesignVersion };
+  versionDelete: { versionId: string };
+}
+
+export type EditorEventName = keyof EditorEventMap;
+
+export type EditorEventHandler<K extends EditorEventName> = (
+  payload: EditorEventMap[K],
+) => void;
+
 export type EditorTheme = 'light' | 'dark' | 'auto';
 
 export interface EditorBranding {
@@ -405,6 +437,7 @@ export type EditorFontInput = string | Partial<EditorFont> & { family: string };
 export interface EditorMessages {
   blocks: string;
   rows: string;
+  history: string;
   saved: string;
   templates: string;
   audit: string;
@@ -429,6 +462,7 @@ export interface EditorMessages {
   savedRowsTitle: string;
   templatesTitle: string;
   auditTitle: string;
+  historyTitle: string;
 }
 
 export interface EditorLocalization {
@@ -481,6 +515,7 @@ export interface EditorOptions {
   savedRowStore?: SavedRowStorePort;
   savedBlockStore?: SavedBlockStorePort;
   templateStore?: TemplateStorePort;
+  versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
   initialDesign?: Design;
   auditValidators?: AuditValidator[];

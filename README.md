@@ -26,9 +26,10 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
 - **Clean email export** — table-based HTML with inline styles and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
-- **Persistence ports** — save/load designs, saved rows, saved blocks and custom templates via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
+- **Persistence ports** — save/load designs, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
+- **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with unsubscribe, plus named design snapshots you can save, list, restore and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
 - **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
@@ -143,6 +144,7 @@ const editor = new Editor({
   savedRowStore: mySavedRowStore, // list() / save(row) / remove(id)
   savedBlockStore: mySavedBlockStore, // list() / save(block) / remove(id)
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
+  versionStore: myVersionStore,   // list() / save(version) / remove(id)
   imageUploader: myUploader,      // upload(file) -> { url }
   config: {
     theme: 'dark',
@@ -154,6 +156,21 @@ const editor = new Editor({
     defaults: { body: { backgroundColor: '#0b1220' }, blocks: { button: { text: 'Act now' } } },
   },
 });
+```
+
+### Workflow hooks & version history
+
+```ts
+const off = editor.on('change', ({ design, previousDesign }) => {
+  console.log('Design changed', previousDesign.rows.length, '->', design.rows.length);
+});
+editor.on('save', ({ design }) => console.log('Saved', design.name));
+
+await editor.saveVersion('Launch draft');
+const versions = await editor.listVersions();
+await editor.restoreVersion(versions[0]!.id);
+await editor.deleteVersion(versions[0]!.id);
+off(); // unsubscribe
 ```
 
 ### Framework-agnostic core
@@ -191,7 +208,7 @@ See [docs/architecture.md](docs/architecture.md) for the full write-up. In short
 
 - **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
-- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`.
+- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
 
 SOLID in practice: each use case module has one reason to change, new block renderers/tools are additive, tool and adapter registries depend on interfaces, and the UI talks to the `Editor` facade rather than mutating design state directly.

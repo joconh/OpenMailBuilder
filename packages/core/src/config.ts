@@ -27,6 +27,7 @@ export const DEFAULT_EDITOR_FONTS: EditorFont[] = [
 const MESSAGES_EN: EditorMessages = {
   blocks: 'Blocks',
   rows: 'Rows',
+  history: 'History',
   saved: 'Saved',
   templates: 'Templates',
   audit: 'Audit',
@@ -51,11 +52,13 @@ const MESSAGES_EN: EditorMessages = {
   savedRowsTitle: 'Saved rows',
   templatesTitle: 'Templates',
   auditTitle: 'Content audit',
+  historyTitle: 'Version history',
 };
 
 const MESSAGES_ES: Partial<EditorMessages> = {
   blocks: 'Bloques',
   rows: 'Filas',
+  history: 'Historial',
   saved: 'Guardados',
   templates: 'Plantillas',
   audit: 'Auditoría',
@@ -80,6 +83,7 @@ const MESSAGES_ES: Partial<EditorMessages> = {
   savedRowsTitle: 'Filas guardadas',
   templatesTitle: 'Plantillas',
   auditTitle: 'Auditoría de contenido',
+  historyTitle: 'Historial de versiones',
 };
 
 const BUILT_IN_MESSAGES: Record<string, Partial<EditorMessages>> = {

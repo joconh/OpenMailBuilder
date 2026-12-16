@@ -21,7 +21,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 │                templates.ts (starter designs)                            │
 │                                                                          │
 │  Ports:        DesignStorePort  SavedRowStorePort  SavedBlockStorePort  │
-│                TemplateStorePort  ImageUploadPort                        │
+│                TemplateStorePort  VersionHistoryStorePort  ImageUploadPort│
 └────────────────────────────────────┬─────────────────────────────────────┘
                                      │ implemented by
                  ┌───────────────────▼──────────────────────┐
@@ -55,16 +55,18 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
   - row/column/block commands
   - undo/redo stacks with keyed coalescing (rapid edits in the same field become one undo step)
   - JSON/HTML/plain-text serialization (`exportHtml`, `exportText`, `exportJson`) with optional render options
-  - persistence through ports (design store, saved rows, saved blocks, templates)
+  - persistence through ports (design store, saved rows, saved blocks, templates, version history)
+  - typed workflow events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with `on(event, handler)` returning an unsubscribe function
+  - named design versions (`saveVersion`, `listVersions`, `restoreVersion`, `deleteVersion`)
   - custom tool registry (schema groups/fields, defaults, display modes and audit validators)
   - configuration, branding, defaults, localization and content restrictions
-- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
+- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
 
 Concrete driven adapters:
 
-- `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
+- `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore`, `LocalStorageVersionHistoryStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
 - `DataUrlImageUploader` (validates image type and 2 MB max size, uses `FileReader` or a `Blob` fallback)
 - `downloadTextFile`, `copyToClipboard` helpers with fallbacks
 
@@ -72,7 +74,7 @@ Concrete driven adapters:
 
 Driving adapter. Components only call `Editor` methods and read `EditorState` snapshots through `useEditorState`.
 
-- `EmailEditor.vue` — shell, toolbar, ARIA tabs, keyboard shortcuts, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
+- `EmailEditor.vue` — shell, toolbar, ARIA tabs (including History version snapshots), keyboard shortcuts, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; double-click inline text editing; selected-image resize handles on canvas; sanitized `v-html`.
 - `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload (respects restrictions), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
@@ -92,14 +94,14 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - **Single responsibility** — domain rules, HTML rendering, validation, history, persistence adapters and UI components are separate modules.
 - **Open/closed** — new blocks are added via `CustomToolDefinition`; new storage/upload providers are added as adapters without touching `Editor`.
 - **Liskov substitution** — all stores satisfy the same async port contracts; `MemoryStorage` and `localStorage` are interchangeable.
-- **Interface segregation** — four small ports instead of one storage god-interface.
+- **Interface segregation** — small focused ports instead of one storage god-interface.
 - **Dependency inversion** — `Editor` receives ports through `EditorOptions`; core depends only on abstractions.
 
 ## Testing strategy (TDD)
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).
 - **Adapter tests** (`packages/dom/test`) verify storage, upload and error paths with in-memory fakes.
-- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools, custom inspector slot, configuration/branding/localization/restrictions, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
+- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools, custom inspector slot, configuration/branding/localization/restrictions, version history, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
 - **E2E tests** (`apps/demo/e2e`, Playwright) run against the built production demo: edit/undo, two-column layout + HTML export, preview/mobile/dark/merge data/plain text, custom tool + persistence across reload, drag/drop, image resize, autosave restore.
 - **CI** runs build, typecheck, lint, unit tests, core coverage gate, size budgets, pack contents check and Playwright on every push and PR.
 

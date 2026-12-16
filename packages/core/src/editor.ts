@@ -48,6 +48,10 @@ import {
   type CustomBlock,
   type CustomToolDefinition,
   type Design,
+  type DesignVersion,
+  type EditorEventHandler,
+  type EditorEventMap,
+  type EditorEventName,
   type EditorOptions,
   type EditorState,
   type DisplayMode,
@@ -72,6 +76,10 @@ export class Editor {
   private readonly options: EditorOptions;
   private readonly config: ResolvedEditorConfiguration;
   private readonly listeners = new Set<(state: EditorState) => void>();
+  private readonly eventListeners = new Map<
+    EditorEventName,
+    Set<(payload: EditorEventMap[EditorEventName]) => void>
+  >();
   private readonly tools = new Map<string, CustomToolDefinition>();
   private state: EditorState;
   private undoStack: Design[] = [];
@@ -122,6 +130,31 @@ export class Editor {
     };
   }
 
+  on<K extends EditorEventName>(event: K, handler: EditorEventHandler<K>): () => void {
+    let set = this.eventListeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.eventListeners.set(event, set);
+    }
+    const stored = handler as unknown as (
+      payload: EditorEventMap[EditorEventName],
+    ) => void;
+    set.add(stored);
+    return () => {
+      set.delete(stored);
+      if (set.size === 0) this.eventListeners.delete(event);
+    };
+  }
+
+  private emitEvent<K extends EditorEventName>(
+    event: K,
+    payload: EditorEventMap[K],
+  ): void {
+    const set = this.eventListeners.get(event);
+    if (!set) return;
+    for (const handler of [...set]) handler(payload);
+  }
+
   private emit(): void {
     this.state = {
       ...this.state,
@@ -129,6 +162,13 @@ export class Editor {
       canRedo: this.redoStack.length > 0,
     };
     for (const listener of this.listeners) listener(this.state);
+  }
+
+  private sameSelection(a: Selection | null, b: Selection | null): boolean {
+    if (a === b) return true;
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.kind === 'design' || b.kind === 'design') return true;
+    return a.id === b.id;
   }
 
   private resolveSelection(selection: Selection | null, design: Design): Selection | null {
@@ -165,6 +205,7 @@ export class Editor {
       this.lastCoalesce = null;
     }
 
+    const previousSelection = this.state.selected;
     const selection = opts.selected !== undefined ? opts.selected : this.state.selected;
     this.state = {
       ...this.state,
@@ -172,6 +213,15 @@ export class Editor {
       selected: this.resolveSelection(selection, nextDesign),
     };
     this.emit();
+    if (previous !== nextDesign) {
+      this.emitEvent('change', { design: nextDesign, previousDesign: previous });
+    }
+    if (!this.sameSelection(previousSelection, this.state.selected)) {
+      this.emitEvent('selectionChange', {
+        previousSelection,
+        selected: this.state.selected,
+      });
+    }
   }
 
   private requireDesignStore() {
@@ -197,11 +247,18 @@ export class Editor {
   // --- Selection & preview -------------------------------------------------
 
   select(selection: Selection | null): void {
+    const previousSelection = this.state.selected;
     this.state = {
       ...this.state,
       selected: this.resolveSelection(selection, this.state.design),
     };
     this.emit();
+    if (!this.sameSelection(previousSelection, this.state.selected)) {
+      this.emitEvent('selectionChange', {
+        previousSelection,
+        selected: this.state.selected,
+      });
+    }
   }
 
   setPreviewMode(mode: PreviewMode): void {
@@ -361,6 +418,8 @@ export class Editor {
   setDesign(design: Design): void {
     const parsed = parseDesign(design);
     this.assertDesignRestrictions(parsed);
+    const previousDesign = this.state.design;
+    const previousSelection = this.state.selected;
     this.undoStack = [];
     this.redoStack = [];
     this.lastCoalesce = null;
@@ -370,6 +429,12 @@ export class Editor {
       selected: null,
     };
     this.emit();
+    if (previousDesign !== parsed) {
+      this.emitEvent('change', { design: parsed, previousDesign });
+    }
+    if (!this.sameSelection(previousSelection, null)) {
+      this.emitEvent('selectionChange', { previousSelection, selected: null });
+    }
   }
 
   // --- History -------------------------------------------------------------
@@ -377,27 +442,45 @@ export class Editor {
   undo(): void {
     const previous = this.undoStack.pop();
     if (!previous) return;
-    this.redoStack.push(this.state.design);
+    const previousDesign = this.state.design;
+    const previousSelection = this.state.selected;
+    this.redoStack.push(previousDesign);
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
       design: previous,
-      selected: this.resolveSelection(this.state.selected, previous),
+      selected: this.resolveSelection(previousSelection, previous),
     };
     this.emit();
+    this.emitEvent('change', { design: previous, previousDesign });
+    if (!this.sameSelection(previousSelection, this.state.selected)) {
+      this.emitEvent('selectionChange', {
+        previousSelection,
+        selected: this.state.selected,
+      });
+    }
   }
 
   redo(): void {
     const next = this.redoStack.pop();
     if (!next) return;
-    this.undoStack.push(this.state.design);
+    const previousDesign = this.state.design;
+    const previousSelection = this.state.selected;
+    this.undoStack.push(previousDesign);
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
       design: next,
-      selected: this.resolveSelection(this.state.selected, next),
+      selected: this.resolveSelection(previousSelection, next),
     };
     this.emit();
+    this.emitEvent('change', { design: next, previousDesign });
+    if (!this.sameSelection(previousSelection, this.state.selected)) {
+      this.emitEvent('selectionChange', {
+        previousSelection,
+        selected: this.state.selected,
+      });
+    }
   }
 
   // --- Serialization -------------------------------------------------------
@@ -449,12 +532,14 @@ export class Editor {
 
   async saveDesign(): Promise<void> {
     await this.requireDesignStore().save(deepClone(this.state.design));
+    this.emitEvent('save', { design: deepClone(this.state.design) });
   }
 
   async loadDesign(): Promise<void> {
     const stored = await this.requireDesignStore().load();
     if (!stored) {
       this.setDesign(this.createDefaultDesign());
+      this.emitEvent('load', { design: deepClone(this.state.design) });
       return;
     }
     let design: Design;
@@ -466,10 +551,48 @@ export class Editor {
     }
     this.assertDesignRestrictions(design);
     this.commit(design, { selected: null });
+    this.emitEvent('load', { design: deepClone(this.state.design) });
   }
 
   async clearSavedDesign(): Promise<void> {
     await this.requireDesignStore().clear();
+  }
+
+  private requireVersionStore() {
+    if (!this.options.versionStore) throw new Error('No version store configured');
+    return this.options.versionStore;
+  }
+
+  async saveVersion(name = ''): Promise<DesignVersion> {
+    const store = this.requireVersionStore();
+    const version: DesignVersion = {
+      id: this.idGenerator('version'),
+      name: name.trim() || 'Untitled version',
+      design: deepClone(this.state.design),
+      createdAt: this.now(),
+    };
+    await store.save(deepClone(version));
+    this.emitEvent('versionCreate', { version });
+    return version;
+  }
+
+  async listVersions(): Promise<DesignVersion[]> {
+    return this.options.versionStore ? this.options.versionStore.list() : [];
+  }
+
+  async restoreVersion(versionId: string): Promise<DesignVersion> {
+    const store = this.requireVersionStore();
+    const versions = await store.list();
+    const version = versions.find((item) => item.id === versionId);
+    if (!version) throw new Error(`Version not found: ${versionId}`);
+    this.setDesign(deepClone(version.design));
+    this.emitEvent('versionRestore', { version });
+    return version;
+  }
+
+  async deleteVersion(versionId: string): Promise<void> {
+    await this.requireVersionStore().remove(versionId);
+    this.emitEvent('versionDelete', { versionId });
   }
 
   async saveRow(name: string, rowId?: string): Promise<SavedRow> {
