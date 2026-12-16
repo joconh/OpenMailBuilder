@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an idea or improvement for OpenMailBuilder.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do? What is missing or painful today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or API you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - Core / renderer API
+        - Vue editor UI
+        - New adapter / integration
+        - New block or custom tool
+        - Documentation / tooling
+        - Other
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, links or examples. Reminder that AI features, realtime collaboration and hosted accounts are out of scope for v1.

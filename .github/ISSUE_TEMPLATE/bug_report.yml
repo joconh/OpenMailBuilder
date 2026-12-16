@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a reproducible bug in OpenMailBuilder.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug! Please include as much detail as possible.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the demo
+        2. Add a text block
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version / commit
+      placeholder: e.g. 0.1.0 or f1be54b
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core domain / validation
+        - HTML renderer
+        - Editor use cases / history
+        - Vue UI
+        - Demo
+        - Persistence / adapters
+        - Other
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Browser, OS, Node/pnpm versions
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Screenshots, recordings, console output or exported design JSON. Please do not include sensitive data.

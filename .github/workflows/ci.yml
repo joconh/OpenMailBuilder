@@ -31,7 +31,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm coverage
       - run: pnpm size
+      - run: pnpm pack:check
 
   e2e:
     name: Playwright E2E

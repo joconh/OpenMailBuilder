@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live demo
+    url: https://joconh.github.io/OpenMailBuilder/
+    about: Try OpenMailBuilder in your browser.
+  - name: Questions and discussions
+    url: https://github.com/joconh/OpenMailBuilder/discussions
+    about: Ask questions or share ideas.
+  - name: Security vulnerability
+    url: https://github.com/joconh/OpenMailBuilder/security/advisories/new
+    about: Report a vulnerability privately (see SECURITY.md).

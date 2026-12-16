@@ -51,6 +51,6 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    ignores: ['**/dist/**', '**/playwright-report/**', '**/test-results/**'],
+    ignores: ['**/dist/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**'],
   },
 ];
