@@ -30,6 +30,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
+- **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore.
 
@@ -143,6 +144,15 @@ const editor = new Editor({
   savedBlockStore: mySavedBlockStore, // list() / save(block) / remove(id)
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
   imageUploader: myUploader,      // upload(file) -> { url }
+  config: {
+    theme: 'dark',
+    branding: { name: 'Acme Mail', accentColor: '#ef4444' },
+    fonts: [{ name: 'Brand Sans', family: '"Brand Sans", Arial, sans-serif' }],
+    colorGroups: [{ name: 'Brand', colors: ['#111111', '#ef4444'] }],
+    localization: { locale: 'es', messages: { preview: 'Vista previa' } },
+    restrictions: { allowedBlocks: ['text', 'image', 'button'], maxRows: 20 },
+    defaults: { body: { backgroundColor: '#0b1220' }, blocks: { button: { text: 'Act now' } } },
+  },
 });
 ```
 
@@ -162,7 +172,7 @@ const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
 const json = editor.exportJson(); // versioned design document
 ```
 
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 

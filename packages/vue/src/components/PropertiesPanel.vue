@@ -57,6 +57,9 @@ const videoBlock = computed(() => (block.value?.type === 'video' ? block.value :
 const menuBlock = computed(() => (block.value?.type === 'menu' ? block.value : null));
 const tableBlock = computed(() => (block.value?.type === 'table' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
+const config = computed(() => props.editor.getConfig());
+const messages = computed(() => config.value.messages);
+const allowImageUpload = computed(() => config.value.restrictions.allowImageUpload !== false);
 const customTool = computed(() => {
   const current = customBlock.value;
   if (!current) return null;
@@ -84,7 +87,7 @@ const panelTitle = computed(() => {
     };
     return `${labels[block.value.type] ?? 'Block'} settings`;
   }
-  return 'Email settings';
+  return messages.value.emailSettings;
 });
 
 const panelIcon = computed(() => {
@@ -93,14 +96,8 @@ const panelIcon = computed(() => {
   return 'sparkles';
 });
 
-const fontOptions = [
-  'Arial, Helvetica, sans-serif',
-  'Georgia, "Times New Roman", serif',
-  'Tahoma, Verdana, Segoe UI, sans-serif',
-  'Verdana, Geneva, sans-serif',
-  'Trebuchet MS, Helvetica, sans-serif',
-  '"Courier New", Courier, monospace',
-];
+const fontOptions = computed(() => config.value.fonts);
+const colorGroups = computed(() => config.value.colorGroups);
 
 const newTag = ref('');
 const linkUrl = ref('');
@@ -707,6 +704,24 @@ async function onImageFile(event: Event) {
           />
         </div>
       </label>
+      <div v-if="colorGroups.length" class="omb-color-groups">
+        <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
+          <span class="omb-color-group-name">{{ group.name }}</span>
+          <div class="omb-color-swatches">
+            <button
+              v-for="(color, index) in group.colors"
+              :key="`${group.name}-${index}`"
+              type="button"
+              class="omb-color-swatch"
+              :style="{ backgroundColor: color }"
+              :title="color"
+              :aria-label="`${group.name} ${color}`"
+              :data-testid="`color-swatch-${group.name}-${index}`"
+              @click="updateBlockField('color', color)"
+            />
+          </div>
+        </div>
+      </div>
       <label class="omb-field">
         <span>Alignment</span>
         <select
@@ -723,10 +738,13 @@ async function onImageFile(event: Event) {
         <span>Font family</span>
         <select
           :value="textBlock.fontFamily ?? ''"
+          data-testid="prop-text-font"
           @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
         >
           <option value="">Use email default</option>
-          <option v-for="font in fontOptions" :key="font" :value="font">{{ font }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
         </select>
       </label>
       <div v-if="design.mergeTags.length" class="omb-field">
@@ -756,7 +774,7 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('src', inputValue($event))"
         />
       </label>
-      <label class="omb-field">
+      <label v-if="allowImageUpload" class="omb-field">
         <span>Upload image</span>
         <input type="file" accept="image/*" data-testid="prop-image-file" @change="onImageFile" />
       </label>
@@ -1304,7 +1322,7 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('thumbnailSrc', inputValue($event))"
         />
       </label>
-      <label class="omb-field">
+      <label v-if="allowImageUpload" class="omb-field">
         <span>Upload thumbnail</span>
         <input
           type="file"
@@ -1655,9 +1673,12 @@ async function onImageFile(event: Event) {
         <span>Font family</span>
         <select
           :value="design.body.fontFamily"
+          data-testid="prop-body-font"
           @change="updateBodyField('fontFamily', inputValue($event))"
         >
-          <option v-for="font in fontOptions" :key="font" :value="font">{{ font }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
         </select>
       </label>
       <label class="omb-field">
@@ -1675,6 +1696,24 @@ async function onImageFile(event: Event) {
           />
         </div>
       </label>
+      <div v-if="colorGroups.length" class="omb-color-groups">
+        <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
+          <span class="omb-color-group-name">{{ group.name }}</span>
+          <div class="omb-color-swatches">
+            <button
+              v-for="(color, index) in group.colors"
+              :key="`${group.name}-${index}`"
+              type="button"
+              class="omb-color-swatch"
+              :style="{ backgroundColor: color }"
+              :title="color"
+              :aria-label="`${group.name} ${color}`"
+              :data-testid="`color-swatch-${group.name}-${index}`"
+              @click="updateBodyField('textColor', color)"
+            />
+          </div>
+        </div>
+      </div>
       <label class="omb-field">
         <span>Link color</span>
         <div class="omb-color-row">

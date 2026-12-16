@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import {
   collectConditionFields,
   collectMergeTags,
-  createEmptyDesign,
   findBlock,
   type AuditIssue,
   type CustomToolDefinition,
@@ -41,6 +40,24 @@ for (const tool of props.customTools ?? []) {
 
 const state = useEditorState(editor);
 emit('ready', editor);
+
+const config = editor.getConfig();
+const messages = config.messages;
+const brandName = computed(() => config.branding.name ?? 'OpenMailBuilder');
+const brandLogo = computed(() => config.branding.logoUrl ?? '');
+const showBrand = computed(() => config.branding.showBrand ?? props.brand);
+const themeMode = computed(() => {
+  if (config.theme !== 'auto') return config.theme;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+});
+const shellStyle = computed(() =>
+  config.branding.accentColor ? { '--omb-accent': config.branding.accentColor } : undefined,
+);
+const canAddRow = computed(() => {
+  const max = config.restrictions.maxRows;
+  return max === undefined || design.value.rows.length < max;
+});
 
 type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit';
 type ModalState =
@@ -251,7 +268,7 @@ async function loadDesign() {
 }
 
 function newDesign() {
-  editor.setDesign(createEmptyDesign());
+  editor.setDesign(editor.createDefaultDesign());
   setStatus('New blank email');
 }
 
@@ -549,11 +566,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="omb-shell" data-testid="email-editor">
+  <div
+    class="omb-shell"
+    :class="`is-theme-${themeMode}`"
+    :data-theme="config.theme"
+    :style="shellStyle"
+    data-testid="email-editor"
+  >
     <header class="omb-topbar">
       <div class="omb-brand">
-        <span class="omb-logo" aria-hidden="true"><AppIcon name="sparkles" :size="18" /></span>
-        <span v-if="brand" class="omb-brand-name">OpenMailBuilder</span>
+        <span v-if="brandLogo" class="omb-logo">
+          <img :src="brandLogo" alt="" class="omb-logo-img" data-testid="brand-logo" />
+        </span>
+        <span v-else class="omb-logo" aria-hidden="true"><AppIcon name="sparkles" :size="18" /></span>
+        <span v-if="showBrand" class="omb-brand-name" data-testid="brand-name">{{ brandName }}</span>
         <span class="omb-design-pill" :title="design.name">{{ design.name }}</span>
         <span
           v-if="autosave"
@@ -574,8 +600,8 @@ onBeforeUnmount(() => {
           type="button"
           class="omb-icon-btn"
           :disabled="!canUndo"
-          title="Undo (Ctrl+Z)"
-          aria-label="Undo"
+          :title="`${messages.undo} (Ctrl+Z)`"
+          :aria-label="messages.undo"
           data-testid="undo-btn"
           @click="editor.undo()"
         >
@@ -585,8 +611,8 @@ onBeforeUnmount(() => {
           type="button"
           class="omb-icon-btn"
           :disabled="!canRedo"
-          title="Redo (Ctrl+Shift+Z)"
-          aria-label="Redo"
+          :title="`${messages.redo} (Ctrl+Shift+Z)`"
+          :aria-label="messages.redo"
           data-testid="redo-btn"
           @click="editor.redo()"
         >
@@ -601,7 +627,7 @@ onBeforeUnmount(() => {
             data-testid="desktop-btn"
             @click="editor.setPreviewMode('desktop')"
           >
-            <AppIcon name="desktop" :size="16" /> Desktop
+            <AppIcon name="desktop" :size="16" /> {{ messages.desktop }}
           </button>
           <button
             type="button"
@@ -610,36 +636,36 @@ onBeforeUnmount(() => {
             data-testid="mobile-btn"
             @click="editor.setPreviewMode('mobile')"
           >
-            <AppIcon name="mobile" :size="16" /> Mobile
+            <AppIcon name="mobile" :size="16" /> {{ messages.mobile }}
           </button>
         </div>
       </div>
 
       <div class="omb-toolbar-group omb-toolbar-actions">
         <button type="button" class="omb-btn" data-testid="preview-btn" @click="openModal('preview')">
-          <AppIcon name="eye" :size="16" /> Preview
+          <AppIcon name="eye" :size="16" /> {{ messages.preview }}
         </button>
         <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
-          <AppIcon name="code" :size="16" /> Export HTML
+          <AppIcon name="code" :size="16" /> {{ messages.exportHtml }}
         </button>
         <button type="button" class="omb-btn" data-testid="export-text-btn" @click="openModal('export-text')">
-          Plain text
+          {{ messages.plainText }}
         </button>
         <button type="button" class="omb-btn" data-testid="export-json-btn" @click="openModal('export-json')">
-          JSON
+          {{ messages.json }}
         </button>
         <button type="button" class="omb-btn" data-testid="import-json-btn" @click="openModal('import-json')">
-          Import
+          {{ messages.import }}
         </button>
         <span class="omb-divider" />
         <button type="button" class="omb-btn" data-testid="save-btn" @click="saveDesign">
-          <AppIcon name="save" :size="16" /> Save
+          <AppIcon name="save" :size="16" /> {{ messages.save }}
         </button>
         <button type="button" class="omb-btn" data-testid="load-btn" @click="loadDesign">
-          <AppIcon name="folder" :size="16" /> Load
+          <AppIcon name="folder" :size="16" /> {{ messages.load }}
         </button>
         <button type="button" class="omb-btn omb-btn-ghost" data-testid="new-btn" @click="newDesign">
-          New
+          {{ messages.new }}
         </button>
       </div>
     </header>
@@ -655,7 +681,7 @@ onBeforeUnmount(() => {
             data-testid="blocks-tab"
             @click="selectTab('blocks')"
           >
-            <AppIcon name="blocks" :size="16" /> Blocks
+            <AppIcon name="blocks" :size="16" /> {{ messages.blocks }}
           </button>
           <button
             type="button"
@@ -665,7 +691,7 @@ onBeforeUnmount(() => {
             data-testid="rows-tab"
             @click="selectTab('rows')"
           >
-            <AppIcon name="rows" :size="16" /> Rows
+            <AppIcon name="rows" :size="16" /> {{ messages.rows }}
           </button>
           <button
             type="button"
@@ -675,7 +701,7 @@ onBeforeUnmount(() => {
             data-testid="saved-tab"
             @click="selectTab('saved')"
           >
-            <AppIcon name="bookmark" :size="16" /> Saved
+            <AppIcon name="bookmark" :size="16" /> {{ messages.saved }}
           </button>
           <button
             type="button"
@@ -685,7 +711,7 @@ onBeforeUnmount(() => {
             data-testid="templates-tab"
             @click="selectTab('templates')"
           >
-            <AppIcon name="templates" :size="16" /> Templates
+            <AppIcon name="templates" :size="16" /> {{ messages.templates }}
           </button>
           <button
             type="button"
@@ -695,7 +721,7 @@ onBeforeUnmount(() => {
             data-testid="audit-tab"
             @click="selectTab('audit')"
           >
-            <AppIcon name="check" :size="16" /> Audit
+            <AppIcon name="check" :size="16" /> {{ messages.audit }}
             <span v-if="auditErrorCount" class="omb-tab-badge">{{ auditErrorCount }}</span>
           </button>
         </nav>
@@ -712,6 +738,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="omb-layout-btn"
                 :data-testid="`rows-add-row-${columns}`"
+                :disabled="!canAddRow"
                 @click="editor.addRow(columns)"
               >
                 <span class="omb-layout-preview">
@@ -797,7 +824,7 @@ onBeforeUnmount(() => {
 
           <div v-else-if="activeTab === 'saved'" class="omb-panel-section" data-testid="saved-panel">
             <div class="omb-panel-header-row">
-              <h3 class="omb-panel-title">Saved blocks</h3>
+              <h3 class="omb-panel-title">{{ messages.savedBlocksTitle }}</h3>
               <button
                 type="button"
                 class="omb-link-btn"
@@ -864,7 +891,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <h3 class="omb-panel-title omb-mt">Saved rows</h3>
+            <h3 class="omb-panel-title omb-mt">{{ messages.savedRowsTitle }}</h3>
             <p v-if="savedRows.length === 0" class="omb-panel-hint">
               No saved rows yet. Save a row from the Rows tab to reuse it in any email.
             </p>
@@ -946,7 +973,7 @@ onBeforeUnmount(() => {
 
           <div v-else-if="activeTab === 'audit'" class="omb-panel-section" data-testid="audit-panel">
             <div class="omb-panel-header-row">
-              <h3 class="omb-panel-title">Content audit</h3>
+              <h3 class="omb-panel-title">{{ messages.auditTitle }}</h3>
               <span class="omb-panel-hint">{{ auditIssues.length }} issue{{ auditIssues.length === 1 ? '' : 's' }}</span>
             </div>
             <p v-if="auditIssues.length === 0" class="omb-panel-hint" data-testid="audit-empty">

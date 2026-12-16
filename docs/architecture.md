@@ -40,6 +40,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 - **Validation (`parseDesign`, `parseDesignJson`)** — strict runtime validation with `DesignValidationError`, duplicate-ID detection and bounds checks. JSON import is untrusted input.
 - **Content audit (`audit.ts`)** — built-in checks for empty documents/blocks, missing image alt text, missing CTAs, incomplete video/social content and unsafe URLs, plus schema/validator checks for custom tools and host-supplied `AuditValidator` functions. `Editor.audit()` runs the pipeline and the Vue Audit tab surfaces issues as clickable navigation.
 - **Custom tool schema (`custom-tools.ts`)** — pure helpers for property groups (sorted, collapsible), typed fields (text/textarea/number/boolean/select/color), option normalization, default application, registration validation, display-mode support and custom audit validation. Tool output is still sanitized and a custom tool never bypasses the domain model.
+- **Configuration (`config.ts`)** — `resolveEditorConfiguration` normalizes theme, branding, custom fonts (prepended to defaults), color groups, localization dictionaries/message overrides, defaults and content restrictions. `applyDesignDefaults` / `applyRowDefaults` / `applyBlockDefaults` seed new emails, rows and blocks; `validateDesignRestrictions` enforces allowed block types, row/column limits, custom-tool and image-upload policies on commands and imported designs.
 - **Link helpers (`links.ts`)** — pure `applyLinkType`, `validateLinkUrl`, `appendUtmParams` and `buildLinkUrl` utilities for web/email/phone/SMS/file/special links, with `safeLinkUrl` still applied at render time.
 - **Video helpers (`video.ts`)** — pure `parseVideoUrl`, `resolveVideoThumbnail` and `resolveVideoThumbnailForHref` for YouTube/Vimeo provider detection, embed URLs and automatic thumbnails.
 - **Personalization (`personalization.ts`, `merge-tags.ts`)** — pure `evaluateCondition`, `applyDisplayConditions` and `collectConditionFields` for row/column/block visibility; template rendering supports modifiers, conditional blocks, loops and `@index`/`@first`/`@last` helpers, with HTML escaping for rich output and unescaped output for plain text.
@@ -56,6 +57,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
   - JSON/HTML/plain-text serialization (`exportHtml`, `exportText`, `exportJson`) with optional render options
   - persistence through ports (design store, saved rows, saved blocks, templates)
   - custom tool registry (schema groups/fields, defaults, display modes and audit validators)
+  - configuration, branding, defaults, localization and content restrictions
 - **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
@@ -73,8 +75,8 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - `EmailEditor.vue` — shell, toolbar, ARIA tabs, keyboard shortcuts, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; double-click inline text editing; selected-image resize handles on canvas; sanitized `v-html`.
-- `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload, merge tags, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
-- `BlocksPanel.vue` — built-in and display-mode-filtered custom tools palette plus column layouts, with pointer/touch drag support.
+- `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload (respects restrictions), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
+- `BlocksPanel.vue` — built-in and display-mode/restriction-filtered custom tools palette plus restricted column layouts, with pointer/touch drag support.
 - `drag.ts` / `dnd.ts` — shared drag payload, pointer drag controller, drop-target resolution and drop application.
 - `resize.ts` — image width clamping and pointer-delta resize math.
 
@@ -97,7 +99,7 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).
 - **Adapter tests** (`packages/dom/test`) verify storage, upload and error paths with in-memory fakes.
-- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools and custom inspector slot, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
+- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools, custom inspector slot, configuration/branding/localization/restrictions, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
 - **E2E tests** (`apps/demo/e2e`, Playwright) run against the built production demo: edit/undo, two-column layout + HTML export, preview/mobile/dark/merge data/plain text, custom tool + persistence across reload, drag/drop, image resize, autosave restore.
 - **CI** runs build, typecheck, lint, unit tests, core coverage gate, size budgets, pack contents check and Playwright on every push and PR.
 

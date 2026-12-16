@@ -381,6 +381,99 @@ export interface AuditOptions {
   displayMode?: DisplayMode;
 }
 
+export type EditorTheme = 'light' | 'dark' | 'auto';
+
+export interface EditorBranding {
+  name?: string;
+  logoUrl?: string;
+  accentColor?: string;
+  showBrand?: boolean;
+}
+
+export interface ColorGroup {
+  name: string;
+  colors: string[];
+}
+
+export interface EditorFont {
+  name: string;
+  family: string;
+}
+
+export type EditorFontInput = string | Partial<EditorFont> & { family: string };
+
+export interface EditorMessages {
+  blocks: string;
+  rows: string;
+  saved: string;
+  templates: string;
+  audit: string;
+  undo: string;
+  redo: string;
+  desktop: string;
+  mobile: string;
+  preview: string;
+  exportHtml: string;
+  plainText: string;
+  json: string;
+  import: string;
+  save: string;
+  load: string;
+  new: string;
+  blocksTitle: string;
+  blocksHint: string;
+  layouts: string;
+  emailSettings: string;
+  savedTitle: string;
+  savedBlocksTitle: string;
+  savedRowsTitle: string;
+  templatesTitle: string;
+  auditTitle: string;
+}
+
+export interface EditorLocalization {
+  locale?: string;
+  messages?: Partial<EditorMessages>;
+  dictionaries?: Record<string, Partial<EditorMessages>>;
+}
+
+export interface EditorDefaults {
+  body?: Partial<BodySettings>;
+  row?: Partial<Pick<Row, 'backgroundColor' | 'padding'>>;
+  blocks?: {
+    [K in BuiltInBlockType]?: Partial<Extract<Block, { type: K }>>;
+  };
+}
+
+export interface EditorRestrictions {
+  allowedBlocks?: string[];
+  maxRows?: number;
+  maxBlocksPerColumn?: number;
+  allowCustomTools?: boolean;
+  allowImageUpload?: boolean;
+}
+
+export interface EditorConfiguration {
+  theme?: EditorTheme;
+  branding?: EditorBranding;
+  fonts?: EditorFontInput[];
+  colorGroups?: ColorGroup[];
+  localization?: EditorLocalization;
+  restrictions?: EditorRestrictions;
+  defaults?: EditorDefaults;
+}
+
+export interface ResolvedEditorConfiguration {
+  theme: EditorTheme;
+  branding: EditorBranding;
+  fonts: EditorFont[];
+  colorGroups: ColorGroup[];
+  locale: string;
+  messages: EditorMessages;
+  restrictions: EditorRestrictions;
+  defaults: EditorDefaults;
+}
+
 export interface EditorOptions {
   idGenerator?: (prefix: string) => string;
   now?: () => number;
@@ -392,4 +485,5 @@ export interface EditorOptions {
   initialDesign?: Design;
   auditValidators?: AuditValidator[];
   displayMode?: DisplayMode;
+  config?: EditorConfiguration;
 }

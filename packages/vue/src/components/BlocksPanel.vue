@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import {
   customToolSupportsDisplayMode,
+  isBlockTypeAllowed,
   type BuiltInBlockType,
   type Editor,
   type EditorState,
@@ -31,12 +32,28 @@ const layouts = [
   { columns: 3, label: '3 columns' },
 ];
 
+const config = props.editor.getConfig();
+const messages = config.messages;
+const availableBuiltInBlocks = computed(() => {
+  void props.state;
+  return builtInBlocks.filter((item) =>
+    isBlockTypeAllowed(config.restrictions, item.type),
+  );
+});
 const tools = computed(() => {
   void props.state;
   const mode = props.editor.getDisplayMode();
   return props.editor
     .listTools()
-    .filter((tool) => customToolSupportsDisplayMode(tool, mode));
+    .filter(
+      (tool) =>
+        customToolSupportsDisplayMode(tool, mode) &&
+        isBlockTypeAllowed(config.restrictions, `custom:${tool.name}`),
+    );
+});
+const canAddRow = computed(() => {
+  const max = config.restrictions.maxRows;
+  return max === undefined || props.state.design.rows.length < max;
 });
 
 function addBlock(type: string) {
@@ -63,11 +80,11 @@ function pointerDragBlock(event: PointerEvent, blockType: string) {
 
 <template>
   <div class="omb-panel-section">
-    <h3 class="omb-panel-title">Blocks</h3>
-    <p class="omb-panel-hint">Click to insert or drag onto the canvas.</p>
+    <h3 class="omb-panel-title">{{ messages.blocksTitle }}</h3>
+    <p class="omb-panel-hint">{{ messages.blocksHint }}</p>
     <div class="omb-block-grid">
       <button
-        v-for="item in builtInBlocks"
+        v-for="item in availableBuiltInBlocks"
         :key="item.type"
         type="button"
         class="omb-palette-item"
@@ -98,7 +115,7 @@ function pointerDragBlock(event: PointerEvent, blockType: string) {
       </button>
     </div>
 
-    <h3 class="omb-panel-title omb-mt">Layouts</h3>
+    <h3 class="omb-panel-title omb-mt">{{ messages.layouts }}</h3>
     <div class="omb-layout-list">
       <button
         v-for="layout in layouts"
@@ -107,6 +124,7 @@ function pointerDragBlock(event: PointerEvent, blockType: string) {
         class="omb-layout-btn"
         :data-testid="`add-row-${layout.columns}`"
         :aria-label="`Add ${layout.label} row`"
+        :disabled="!canAddRow"
         @click="editor.addRow(layout.columns)"
       >
         <span class="omb-layout-preview">

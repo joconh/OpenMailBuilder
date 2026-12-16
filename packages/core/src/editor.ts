@@ -1,4 +1,12 @@
 import { auditDesign } from './audit.js';
+import {
+  applyBlockDefaults,
+  applyDesignDefaults,
+  applyRowDefaults,
+  isBlockTypeAllowed,
+  resolveEditorConfiguration,
+  validateDesignRestrictions,
+} from './config.js';
 import { applyCustomFieldDefaults, validateCustomToolDefinition } from './custom-tools.js';
 import {
   DesignValidationError,
@@ -43,6 +51,7 @@ import {
   type EditorOptions,
   type EditorState,
   type DisplayMode,
+  type ResolvedEditorConfiguration,
   type PreviewMode,
   type RenderEmailOptions,
   type Row,
@@ -61,6 +70,7 @@ export class Editor {
   private readonly idGenerator: (prefix: string) => string;
   private readonly now: () => number;
   private readonly options: EditorOptions;
+  private readonly config: ResolvedEditorConfiguration;
   private readonly listeners = new Set<(state: EditorState) => void>();
   private readonly tools = new Map<string, CustomToolDefinition>();
   private state: EditorState;
@@ -70,10 +80,13 @@ export class Editor {
 
   constructor(options: EditorOptions = {}) {
     this.options = options;
+    this.config = resolveEditorConfiguration(options.config);
     this.idGenerator = options.idGenerator ?? defaultId;
     this.now = options.now ?? (() => Date.now());
+    const initial = options.initialDesign ? parseDesign(options.initialDesign) : this.createDefaultDesign();
+    this.assertDesignRestrictions(initial);
     this.state = {
-      design: options.initialDesign ? parseDesign(options.initialDesign) : createEmptyDesign(),
+      design: initial,
       selected: null,
       previewMode: 'desktop',
       canUndo: false,
@@ -83,6 +96,19 @@ export class Editor {
 
   getState(): EditorState {
     return this.state;
+  }
+
+  getConfig(): ResolvedEditorConfiguration {
+    return this.config;
+  }
+
+  createDefaultDesign(): Design {
+    return applyDesignDefaults(createEmptyDesign(), this.config.defaults);
+  }
+
+  private assertDesignRestrictions(design: Design): void {
+    const issues = validateDesignRestrictions(design, this.config.restrictions);
+    if (issues.length > 0) throw new Error(issues[0]);
   }
 
   getDisplayMode(): DisplayMode {
@@ -186,8 +212,10 @@ export class Editor {
   // --- Rows & columns ------------------------------------------------------
 
   addRow(columnCount = 1, index?: number): Row {
-    const row = createRow(this.idGenerator('row'), columnCount);
-    this.commit(addRowToDesign(this.state.design, row, index), { selected: { kind: 'row', id: row.id } });
+    const row = applyRowDefaults(createRow(this.idGenerator('row'), columnCount), this.config.defaults);
+    const next = addRowToDesign(this.state.design, row, index);
+    this.assertDesignRestrictions(next);
+    this.commit(next, { selected: { kind: 'row', id: row.id } });
     return row;
   }
 
@@ -230,6 +258,12 @@ export class Editor {
   // --- Blocks --------------------------------------------------------------
 
   addBlock(type: BuiltInBlockType | `custom:${string}` | string, target?: BlockTarget, index?: number): Block {
+    if (type.startsWith('custom:') && this.config.restrictions.allowCustomTools === false) {
+      throw new Error('Custom tools are not allowed');
+    }
+    if (!isBlockTypeAllowed(this.config.restrictions, type)) {
+      throw new Error(`Block type not allowed: ${type}`);
+    }
     const id = this.idGenerator('block');
     let block: Block;
     if (type.startsWith('custom:')) {
@@ -244,6 +278,7 @@ export class Editor {
     } else {
       block = createBlock(type as BuiltInBlockType, id);
     }
+    block = applyBlockDefaults(block, this.config.defaults);
 
     const design = this.state.design;
     let resolved: BlockTarget | undefined = target;
@@ -267,21 +302,25 @@ export class Editor {
     }
 
     if (!resolved) {
-      const row = createRow(this.idGenerator('row'), 1);
+      const row = applyRowDefaults(createRow(this.idGenerator('row'), 1), this.config.defaults);
       let next = addRowToDesign(design, row);
       const col = row.columns[0]!;
       next = addBlockToDesign(next, { rowId: row.id, columnId: col.id }, block, 0);
+      this.assertDesignRestrictions(next);
       this.commit(next, { selected: { kind: 'block', id: block.id } });
       return block;
     }
 
     const next = addBlockToDesign(design, resolved, block, index);
+    this.assertDesignRestrictions(next);
     this.commit(next, { selected: { kind: 'block', id: block.id } });
     return block;
   }
 
   updateBlock(blockId: string, patch: Partial<Block> | Record<string, unknown>, opts?: DetailsPatchOptions): void {
-    this.commit(updateBlockInDesign(this.state.design, blockId, patch), { coalesceKey: opts?.coalesceKey });
+    const next = updateBlockInDesign(this.state.design, blockId, patch);
+    this.assertDesignRestrictions(next);
+    this.commit(next, { coalesceKey: opts?.coalesceKey });
   }
 
   removeBlock(blockId: string): void {
@@ -289,7 +328,9 @@ export class Editor {
   }
 
   moveBlock(blockId: string, target: BlockTarget): void {
-    this.commit(moveBlockInDesign(this.state.design, blockId, target));
+    const next = moveBlockInDesign(this.state.design, blockId, target);
+    this.assertDesignRestrictions(next);
+    this.commit(next);
   }
 
   duplicateBlock(blockId: string): Block | null {
@@ -297,6 +338,7 @@ export class Editor {
     if (!source) return null;
     const newId = this.idGenerator('block');
     const next = duplicateBlockInDesign(this.state.design, blockId, newId);
+    this.assertDesignRestrictions(next);
     const copy = findBlock(next, newId)?.block ?? null;
     this.commit(next, { selected: { kind: 'block', id: newId } });
     return copy;
@@ -318,6 +360,7 @@ export class Editor {
 
   setDesign(design: Design): void {
     const parsed = parseDesign(design);
+    this.assertDesignRestrictions(parsed);
     this.undoStack = [];
     this.redoStack = [];
     this.lastCoalesce = null;
@@ -411,7 +454,7 @@ export class Editor {
   async loadDesign(): Promise<void> {
     const stored = await this.requireDesignStore().load();
     if (!stored) {
-      this.setDesign(createEmptyDesign());
+      this.setDesign(this.createDefaultDesign());
       return;
     }
     let design: Design;
@@ -421,6 +464,7 @@ export class Editor {
       if (error instanceof DesignValidationError) throw error;
       throw new DesignValidationError(String(error));
     }
+    this.assertDesignRestrictions(design);
     this.commit(design, { selected: null });
   }
 
@@ -456,7 +500,9 @@ export class Editor {
     const saved = rows.find((r) => r.id === savedRowId);
     if (!saved) throw new Error(`Saved row not found: ${savedRowId}`);
     const row = cloneRowWithNewIds(saved.row, this.idGenerator);
-    this.commit(addRowToDesign(this.state.design, row, index), { selected: { kind: 'row', id: row.id } });
+    const next = addRowToDesign(this.state.design, row, index);
+    this.assertDesignRestrictions(next);
+    this.commit(next, { selected: { kind: 'row', id: row.id } });
     return row;
   }
 
@@ -513,14 +559,16 @@ export class Editor {
         index: column.blocks.length,
       };
     } else {
-      const row = createRow(this.idGenerator('row'), 1);
+      const row = applyRowDefaults(createRow(this.idGenerator('row'), 1), this.config.defaults);
       const base = addRowToDesign(this.state.design, row);
       destination = { rowId: row.id, columnId: row.columns[0]!.id, index: 0 };
       const next = addBlockToDesign(base, destination, copy);
+      this.assertDesignRestrictions(next);
       this.commit(next, { selected: { kind: 'block', id: copy.id } });
       return copy;
     }
     const next = addBlockToDesign(this.state.design, destination, copy);
+    this.assertDesignRestrictions(next);
     this.commit(next, { selected: { kind: 'block', id: copy.id } });
     return copy;
   }
@@ -566,6 +614,9 @@ export class Editor {
   }
 
   async uploadImage(file: Blob): Promise<UploadedImage> {
+    if (this.config.restrictions.allowImageUpload === false) {
+      throw new Error('Image uploads are disabled');
+    }
     if (!this.options.imageUploader) throw new Error('No image uploader configured');
     return this.options.imageUploader.upload(file);
   }
