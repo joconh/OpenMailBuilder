@@ -1,3 +1,5 @@
+import './style.css';
+
 export { default as EmailEditor } from './components/EmailEditor.vue';
 export { default as EmailCanvas } from './components/EmailCanvas.vue';
 export { default as BlocksPanel } from './components/BlocksPanel.vue';

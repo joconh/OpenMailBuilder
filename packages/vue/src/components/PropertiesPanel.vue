@@ -1,0 +1,693 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import {
+  findBlock,
+  type Editor,
+  type EditorState,
+  type Padding,
+} from '@openmailbuilder/core';
+import AppIcon from './AppIcon.vue';
+
+const props = defineProps<{ editor: Editor; state: EditorState }>();
+
+const design = computed(() => props.state.design);
+const selection = computed(() => props.state.selected ?? { kind: 'design' as const });
+
+const row = computed(() => {
+  const selected = props.state.selected;
+  if (selected?.kind !== 'row') return null;
+  return props.state.design.rows.find((r) => r.id === selected.id) ?? null;
+});
+
+const block = computed(() => {
+  const selected = props.state.selected;
+  if (selected?.kind !== 'block') return null;
+  return findBlock(props.state.design, selected.id)?.block ?? null;
+});
+
+const textBlock = computed(() => (block.value?.type === 'text' ? block.value : null));
+const imageBlock = computed(() => (block.value?.type === 'image' ? block.value : null));
+const buttonBlock = computed(() => (block.value?.type === 'button' ? block.value : null));
+const dividerBlock = computed(() => (block.value?.type === 'divider' ? block.value : null));
+const spacerBlock = computed(() => (block.value?.type === 'spacer' ? block.value : null));
+const htmlBlock = computed(() => (block.value?.type === 'html' ? block.value : null));
+const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
+
+const panelTitle = computed(() => {
+  if (row.value) return 'Row settings';
+  if (block.value) {
+    if (block.value.type === 'custom') return block.value.label;
+    const labels: Record<string, string> = {
+      text: 'Text',
+      image: 'Image',
+      button: 'Button',
+      divider: 'Divider',
+      spacer: 'Spacer',
+      html: 'HTML',
+    };
+    return `${labels[block.value.type] ?? 'Block'} settings`;
+  }
+  return 'Email settings';
+});
+
+const panelIcon = computed(() => {
+  if (row.value) return 'rows';
+  if (block.value) return block.value.type === 'custom' ? 'sparkles' : block.value.type;
+  return 'sparkles';
+});
+
+const fontOptions = [
+  'Arial, Helvetica, sans-serif',
+  'Georgia, "Times New Roman", serif',
+  'Tahoma, Verdana, Segoe UI, sans-serif',
+  'Verdana, Geneva, sans-serif',
+  'Trebuchet MS, Helvetica, sans-serif',
+  '"Courier New", Courier, monospace',
+];
+
+const newTag = ref('');
+const uploadError = ref('');
+
+const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
+
+function inputValue(event: Event): string {
+  return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+}
+
+function inputNumber(event: Event): number {
+  const value = Number(inputValue(event));
+  return Number.isFinite(value) ? value : 0;
+}
+
+function colorValue(color: string | undefined): string {
+  if (color && /^#[0-9a-f]{6}$/i.test(color)) return color;
+  return '#ffffff';
+}
+
+function updateBodyField(field: string, value: unknown) {
+  props.editor.updateBody({ [field]: value }, { coalesceKey: `body:${field}` });
+}
+
+function updateRowField(field: string, value: unknown) {
+  const current = row.value;
+  if (!current) return;
+  props.editor.updateRow(current.id, { [field]: value }, { coalesceKey: `${current.id}:${field}` });
+}
+
+function updateRowPadding(side: keyof Padding, value: number) {
+  const current = row.value;
+  if (!current) return;
+  props.editor.updateRow(
+    current.id,
+    { padding: { ...current.padding, [side]: value } },
+    { coalesceKey: `${current.id}:padding:${side}` },
+  );
+}
+
+function updateBlockField(field: string, value: unknown) {
+  const current = block.value;
+  if (!current) return;
+  props.editor.updateBlock(
+    current.id,
+    { [field]: value },
+    { coalesceKey: `${current.id}:${field}` },
+  );
+}
+
+function updateBlockPadding(side: keyof Padding, value: number) {
+  const current = block.value;
+  if (!current || !('padding' in current) || !current.padding) return;
+  props.editor.updateBlock(
+    current.id,
+    { padding: { ...current.padding, [side]: value } },
+    { coalesceKey: `${current.id}:padding:${side}` },
+  );
+}
+
+function updateCustomData(key: string, value: string) {
+  const current = customBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(
+    current.id,
+    { data: { ...current.data, [key]: value } },
+    { coalesceKey: `${current.id}:data:${key}` },
+  );
+}
+
+function resizeColumn(index: number, value: number) {
+  const current = row.value;
+  if (!current) return;
+  props.editor.resizeColumn(current.id, index, value, {
+    coalesceKey: `${current.id}:width:${index}`,
+  });
+}
+
+function addMergeTag() {
+  const tag = newTag.value.trim();
+  if (!tag) return;
+  props.editor.setMergeTags([...design.value.mergeTags, tag]);
+  newTag.value = '';
+}
+
+function removeMergeTag(tag: string) {
+  props.editor.setMergeTags(design.value.mergeTags.filter((t) => t !== tag));
+}
+
+function appendMergeTag(tag: string) {
+  const current = textBlock.value ?? htmlBlock.value;
+  if (!current) return;
+  props.editor.updateBlock(current.id, { content: `${current.content}{{${tag}}}` });
+}
+
+async function onImageFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || !imageBlock.value) return;
+  uploadError.value = '';
+  try {
+    const uploaded = await props.editor.uploadImage(file);
+    updateBlockField('src', uploaded.url);
+  } catch (error) {
+    uploadError.value = error instanceof Error ? error.message : 'Upload failed';
+  } finally {
+    input.value = '';
+  }
+}
+</script>
+
+<template>
+  <div class="omb-props" data-testid="properties-panel">
+    <div class="omb-props-head">
+      <span class="omb-props-icon"><AppIcon :name="panelIcon" :size="16" /></span>
+      <h3>{{ panelTitle }}</h3>
+      <button
+        v-if="row || block"
+        type="button"
+        class="omb-link-btn"
+        @click="editor.select({ kind: 'design' })"
+      >
+        Email
+      </button>
+    </div>
+
+    <!-- Row settings -->
+    <template v-if="row">
+      <label class="omb-field">
+        <span>Background</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(row.backgroundColor)"
+            @input="updateRowField('backgroundColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="row.backgroundColor"
+            data-testid="row-bg"
+            @input="updateRowField('backgroundColor', inputValue($event))"
+          />
+        </div>
+      </label>
+
+      <div class="omb-field">
+        <span>Padding</span>
+        <div class="omb-padding-grid">
+          <label v-for="side in paddingSides" :key="side">
+            <span>{{ side }}</span>
+            <input
+              type="number"
+              min="0"
+              :value="row.padding[side]"
+              :data-testid="`row-padding-${side}`"
+              @input="updateRowPadding(side, inputNumber($event))"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div v-if="row.columns.length > 1" class="omb-field">
+        <span>Column widths</span>
+        <div v-for="(column, index) in row.columns" :key="column.id" class="omb-column-width">
+          <div class="omb-column-width-head">
+            <span>Column {{ index + 1 }}</span>
+            <strong>{{ column.width }}%</strong>
+          </div>
+          <input
+            type="range"
+            min="10"
+            max="90"
+            step="1"
+            :value="column.width"
+            :data-testid="`column-width-${index}`"
+            @input="resizeColumn(index, inputNumber($event))"
+          />
+        </div>
+      </div>
+    </template>
+
+    <!-- Text block -->
+    <template v-else-if="textBlock">
+      <label class="omb-field">
+        <span>Content (HTML supported)</span>
+        <textarea
+          rows="5"
+          data-testid="prop-content"
+          :value="textBlock.content"
+          @input="updateBlockField('content', inputValue($event))"
+        />
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Font size</span>
+          <input
+            type="number"
+            min="8"
+            max="72"
+            :value="textBlock.fontSize"
+            data-testid="prop-font-size"
+            @input="updateBlockField('fontSize', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Line height</span>
+          <input
+            type="number"
+            min="8"
+            max="120"
+            :value="textBlock.lineHeight"
+            @input="updateBlockField('lineHeight', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Text color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(textBlock.color)"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="textBlock.color"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Alignment</span>
+        <select
+          :value="textBlock.align"
+          data-testid="prop-align"
+          @change="updateBlockField('align', inputValue($event))"
+        >
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+        </select>
+      </label>
+      <label class="omb-field">
+        <span>Font family</span>
+        <select
+          :value="textBlock.fontFamily ?? ''"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">Use email default</option>
+          <option v-for="font in fontOptions" :key="font" :value="font">{{ font }}</option>
+        </select>
+      </label>
+      <div v-if="design.mergeTags.length" class="omb-field">
+        <span>Insert merge tag</span>
+        <div class="omb-tag-list">
+          <button
+            v-for="tag in design.mergeTags"
+            :key="tag"
+            type="button"
+            class="omb-tag omb-tag-btn"
+            @click="appendMergeTag(tag)"
+          >
+            {{ tag }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Image block -->
+    <template v-else-if="imageBlock">
+      <label class="omb-field">
+        <span>Image URL</span>
+        <input
+          type="text"
+          :value="imageBlock.src"
+          data-testid="prop-image-src"
+          @input="updateBlockField('src', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Upload image</span>
+        <input type="file" accept="image/*" data-testid="prop-image-file" @change="onImageFile" />
+      </label>
+      <p v-if="uploadError" class="omb-error">{{ uploadError }}</p>
+      <label class="omb-field">
+        <span>Alt text</span>
+        <input
+          type="text"
+          :value="imageBlock.alt"
+          @input="updateBlockField('alt', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Link URL</span>
+        <input
+          type="text"
+          :value="imageBlock.href"
+          placeholder="https://"
+          @input="updateBlockField('href', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Width: {{ imageBlock.width }}%</span>
+        <input
+          type="range"
+          min="10"
+          max="100"
+          :value="imageBlock.width"
+          @input="updateBlockField('width', inputNumber($event))"
+        />
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Corner radius</span>
+          <input
+            type="number"
+            min="0"
+            :value="imageBlock.borderRadius"
+            @input="updateBlockField('borderRadius', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Alignment</span>
+          <select :value="imageBlock.align" @change="updateBlockField('align', inputValue($event))">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+      </div>
+    </template>
+
+    <!-- Button block -->
+    <template v-else-if="buttonBlock">
+      <label class="omb-field">
+        <span>Label</span>
+        <input
+          type="text"
+          :value="buttonBlock.text"
+          data-testid="prop-button-text"
+          @input="updateBlockField('text', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Link URL</span>
+        <input
+          type="text"
+          :value="buttonBlock.href"
+          data-testid="prop-button-href"
+          @input="updateBlockField('href', inputValue($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Background color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(buttonBlock.backgroundColor)"
+            @input="updateBlockField('backgroundColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="buttonBlock.backgroundColor"
+            @input="updateBlockField('backgroundColor', inputValue($event))"
+          />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Text color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(buttonBlock.color)"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="buttonBlock.color"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+        </div>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Font size</span>
+          <input
+            type="number"
+            min="8"
+            :value="buttonBlock.fontSize"
+            @input="updateBlockField('fontSize', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Corner radius</span>
+          <input
+            type="number"
+            min="0"
+            :value="buttonBlock.borderRadius"
+            @input="updateBlockField('borderRadius', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Alignment</span>
+        <select :value="buttonBlock.align" @change="updateBlockField('align', inputValue($event))">
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+        </select>
+      </label>
+    </template>
+
+    <!-- Divider block -->
+    <template v-else-if="dividerBlock">
+      <label class="omb-field">
+        <span>Color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(dividerBlock.color)"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="dividerBlock.color"
+            @input="updateBlockField('color', inputValue($event))"
+          />
+        </div>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Thickness</span>
+          <input
+            type="number"
+            min="1"
+            max="20"
+            :value="dividerBlock.thickness"
+            @input="updateBlockField('thickness', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Width: {{ dividerBlock.width }}%</span>
+          <input
+            type="range"
+            min="10"
+            max="100"
+            :value="dividerBlock.width"
+            @input="updateBlockField('width', inputNumber($event))"
+          />
+        </label>
+      </div>
+    </template>
+
+    <!-- Spacer block -->
+    <template v-else-if="spacerBlock">
+      <label class="omb-field">
+        <span>Height: {{ spacerBlock.height }}px</span>
+        <input
+          type="range"
+          min="4"
+          max="200"
+          :value="spacerBlock.height"
+          data-testid="prop-spacer-height"
+          @input="updateBlockField('height', inputNumber($event))"
+        />
+      </label>
+    </template>
+
+    <!-- HTML block -->
+    <template v-else-if="htmlBlock">
+      <label class="omb-field">
+        <span>Raw HTML</span>
+        <textarea
+          rows="8"
+          class="omb-code-input"
+          data-testid="prop-html-content"
+          :value="htmlBlock.content"
+          @input="updateBlockField('content', inputValue($event))"
+        />
+      </label>
+      <div v-if="design.mergeTags.length" class="omb-field">
+        <span>Insert merge tag</span>
+        <div class="omb-tag-list">
+          <button
+            v-for="tag in design.mergeTags"
+            :key="tag"
+            type="button"
+            class="omb-tag omb-tag-btn"
+            @click="appendMergeTag(tag)"
+          >
+            {{ tag }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Custom block -->
+    <template v-else-if="customBlock">
+      <p class="omb-panel-hint">{{ customBlock.label }} (custom block)</p>
+      <label v-for="(value, key) in customBlock.data" :key="key" class="omb-field">
+        <span>{{ key }}</span>
+        <input
+          type="text"
+          :value="String(value ?? '')"
+          :data-testid="`prop-custom-${key}`"
+          @input="updateCustomData(key, inputValue($event))"
+        />
+      </label>
+    </template>
+
+    <!-- Padding for blocks with padding -->
+    <div
+      v-if="block && 'padding' in block && block.padding"
+      class="omb-field omb-padding-section"
+    >
+      <span>Padding</span>
+      <div class="omb-padding-grid">
+        <label v-for="side in paddingSides" :key="side">
+          <span>{{ side }}</span>
+          <input
+            type="number"
+            min="0"
+            :value="block.padding[side]"
+            @input="updateBlockPadding(side, inputNumber($event))"
+          />
+        </label>
+      </div>
+    </div>
+
+    <!-- Design settings -->
+    <template v-if="!row && !block">
+      <label class="omb-field">
+        <span>Email name</span>
+        <input
+          type="text"
+          :value="design.name"
+          data-testid="prop-email-name"
+          @input="editor.setDesignName(inputValue($event), { coalesceKey: 'design:name' })"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Background</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(design.body.backgroundColor)"
+            @input="updateBodyField('backgroundColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="design.body.backgroundColor"
+            data-testid="prop-body-bg"
+            @input="updateBodyField('backgroundColor', inputValue($event))"
+          />
+        </div>
+      </label>
+      <label class="omb-field">
+        <span>Content width: {{ design.body.contentWidth }}px</span>
+        <input
+          type="range"
+          min="320"
+          max="900"
+          step="10"
+          :value="design.body.contentWidth"
+          data-testid="prop-content-width"
+          @input="updateBodyField('contentWidth', inputNumber($event))"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Font family</span>
+        <select
+          :value="design.body.fontFamily"
+          @change="updateBodyField('fontFamily', inputValue($event))"
+        >
+          <option v-for="font in fontOptions" :key="font" :value="font">{{ font }}</option>
+        </select>
+      </label>
+      <label class="omb-field">
+        <span>Default text color</span>
+        <div class="omb-color-row">
+          <input
+            type="color"
+            :value="colorValue(design.body.textColor)"
+            @input="updateBodyField('textColor', inputValue($event))"
+          />
+          <input
+            type="text"
+            :value="design.body.textColor"
+            @input="updateBodyField('textColor', inputValue($event))"
+          />
+        </div>
+      </label>
+
+      <div class="omb-field">
+        <span>Merge tags</span>
+        <div v-if="design.mergeTags.length" class="omb-tag-list">
+          <span v-for="tag in design.mergeTags" :key="tag" class="omb-tag">
+            {{ tag }}
+            <button type="button" aria-label="Remove tag" @click="removeMergeTag(tag)">
+              <AppIcon name="close" :size="11" />
+            </button>
+          </span>
+        </div>
+        <form class="omb-inline-form" @submit.prevent="addMergeTag">
+          <input
+            v-model="newTag"
+            type="text"
+            placeholder="e.g. first_name"
+            data-testid="merge-tag-input"
+          />
+          <button type="submit" class="omb-btn omb-btn-small" data-testid="merge-tag-add">Add</button>
+        </form>
+      </div>
+
+      <div class="omb-stats">
+        <div>
+          <strong>{{ design.rows.length }}</strong>
+          <span>Rows</span>
+        </div>
+        <div>
+          <strong>{{ design.rows.reduce((sum, r) => sum + r.columns.reduce((s, c) => s + c.blocks.length, 0), 0) }}</strong>
+          <span>Blocks</span>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

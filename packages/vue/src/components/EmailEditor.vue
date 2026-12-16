@@ -1,0 +1,711 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  createEmptyDesign,
+  findBlock,
+  type CustomToolDefinition,
+  type Editor,
+  type SavedRow,
+  type Template,
+} from '@openmailbuilder/core';
+import { copyToClipboard, downloadTextFile } from '@openmailbuilder/dom';
+import AppIcon from './AppIcon.vue';
+import BlocksPanel from './BlocksPanel.vue';
+import EmailCanvas from './EmailCanvas.vue';
+import PropertiesPanel from './PropertiesPanel.vue';
+import { createBrowserEditor } from '../createBrowserEditor.js';
+import { useEditorState } from '../useEditorState.js';
+
+const props = withDefaults(
+  defineProps<{ editor?: Editor; customTools?: CustomToolDefinition[]; brand?: boolean }>(),
+  { brand: true },
+);
+const emit = defineEmits<{ (e: 'ready', editor: Editor): void }>();
+
+const editor = props.editor ?? createBrowserEditor();
+for (const tool of props.customTools ?? []) {
+  if (!editor.listTools().some((registered) => registered.name === tool.name)) {
+    editor.registerTool(tool);
+  }
+}
+
+const state = useEditorState(editor);
+emit('ready', editor);
+
+type Tab = 'blocks' | 'rows' | 'saved' | 'templates';
+type ModalState =
+  | { type: 'preview' }
+  | { type: 'export-html' }
+  | { type: 'export-json' }
+  | { type: 'import-json' }
+  | null;
+
+const activeTab = ref<Tab>('blocks');
+const modal = ref<ModalState>(null);
+const status = ref('');
+const savedRows = ref<SavedRow[]>([]);
+const templates = ref<Template[]>([]);
+const rowName = ref('');
+const templateName = ref('');
+const importText = ref('');
+const importError = ref('');
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+const design = computed(() => state.value.design);
+const canUndo = computed(() => state.value.canUndo);
+const canRedo = computed(() => state.value.canRedo);
+const isMobile = computed(() => state.value.previewMode === 'mobile');
+
+const exportHtml = computed(() => editor.exportHtml());
+const exportJson = computed(() => editor.exportJson());
+const safeFilename = computed(() => {
+  const slug = design.value.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'email';
+});
+
+const selectedRowForSave = computed(() => {
+  const selected = state.value.selected;
+  if (selected?.kind === 'row') return selected.id;
+  if (selected?.kind === 'block') return findBlock(state.value.design, selected.id)?.row.id ?? null;
+  return null;
+});
+
+function setStatus(message: string) {
+  status.value = message;
+  if (statusTimer) clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => {
+    if (status.value === message) status.value = '';
+  }, 2600);
+}
+
+async function refreshSavedRows() {
+  try {
+    savedRows.value = await editor.listSavedRows();
+  } catch {
+    savedRows.value = [];
+  }
+}
+
+async function refreshTemplates() {
+  try {
+    templates.value = await editor.listTemplates();
+  } catch {
+    templates.value = [];
+  }
+}
+
+function selectTab(tab: Tab) {
+  activeTab.value = tab;
+  if (tab === 'saved') void refreshSavedRows();
+  if (tab === 'templates') void refreshTemplates();
+}
+
+async function saveDesign() {
+  try {
+    await editor.saveDesign();
+    setStatus('Design saved');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not save design');
+  }
+}
+
+async function loadDesign() {
+  try {
+    await editor.loadDesign();
+    setStatus('Saved design loaded');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not load design');
+  }
+}
+
+function newDesign() {
+  editor.setDesign(createEmptyDesign());
+  setStatus('New blank email');
+}
+
+function openModal(type: Exclude<ModalState, null>['type']) {
+  if (type === 'import-json') {
+    importText.value = '';
+    importError.value = '';
+  }
+  modal.value = { type } as ModalState;
+}
+
+function closeModal() {
+  modal.value = null;
+}
+
+function applyImport() {
+  try {
+    editor.importJson(importText.value);
+    importError.value = '';
+    modal.value = null;
+    setStatus('Design imported');
+  } catch (error) {
+    importError.value = error instanceof Error ? error.message : 'Invalid design JSON';
+  }
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    importText.value = await file.text();
+    importError.value = '';
+  } catch {
+    importError.value = 'Could not read file';
+  } finally {
+    input.value = '';
+  }
+}
+
+async function copyCode(content: string) {
+  const ok = await copyToClipboard(content);
+  setStatus(ok ? 'Copied to clipboard' : 'Copy failed — select the code and copy manually');
+}
+
+function downloadHtml() {
+  downloadTextFile(`${safeFilename.value}.html`, exportHtml.value, 'text/html');
+}
+
+function downloadJson() {
+  downloadTextFile(`${safeFilename.value}.json`, exportJson.value, 'application/json');
+}
+
+async function saveSelectedRow() {
+  const rowId = selectedRowForSave.value;
+  if (!rowId) return;
+  try {
+    await editor.saveRow(rowName.value || 'Saved row', rowId);
+    rowName.value = '';
+    await refreshSavedRows();
+    setStatus('Row saved');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not save row');
+  }
+}
+
+async function insertSavedRow(id: string) {
+  try {
+    await editor.insertSavedRow(id);
+    setStatus('Row inserted');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not insert row');
+  }
+}
+
+async function deleteSavedRow(id: string) {
+  try {
+    await editor.deleteSavedRow(id);
+    await refreshSavedRows();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not delete row');
+  }
+}
+
+async function useTemplate(template: Template) {
+  try {
+    await editor.loadTemplate(template.id);
+    activeTab.value = 'blocks';
+    setStatus(`Template applied: ${template.name}`);
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not load template');
+  }
+}
+
+async function saveTemplate() {
+  try {
+    await editor.saveTemplate(templateName.value || design.value.name);
+    templateName.value = '';
+    await refreshTemplates();
+    setStatus('Template saved');
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not save template');
+  }
+}
+
+async function deleteTemplate(id: string) {
+  try {
+    await editor.deleteTemplate(id);
+    await refreshTemplates();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : 'Could not delete template');
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null;
+  const editable =
+    !!target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable);
+
+  if (event.key === 'Escape' && modal.value) {
+    closeModal();
+    return;
+  }
+
+  const mod = event.metaKey || event.ctrlKey;
+  const key = event.key.toLowerCase();
+
+  if (mod && key === 's') {
+    event.preventDefault();
+    void saveDesign();
+    return;
+  }
+  if (editable) return;
+
+  if (mod && key === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) editor.redo();
+    else editor.undo();
+    return;
+  }
+  if (mod && key === 'y') {
+    event.preventDefault();
+    editor.redo();
+    return;
+  }
+  if (mod && key === 'd') {
+    const selected = editor.getState().selected;
+    if (selected?.kind === 'block') {
+      event.preventDefault();
+      editor.duplicateBlock(selected.id);
+    }
+    return;
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    const selected = editor.getState().selected;
+    if (selected?.kind === 'block') {
+      event.preventDefault();
+      editor.removeBlock(selected.id);
+    } else if (selected?.kind === 'row') {
+      event.preventDefault();
+      editor.removeRow(selected.id);
+    }
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'templates' && templates.value.length === 0) void refreshTemplates();
+});
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown);
+  void refreshSavedRows();
+  void refreshTemplates();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+  if (statusTimer) clearTimeout(statusTimer);
+});
+</script>
+
+<template>
+  <div class="omb-shell" data-testid="email-editor">
+    <header class="omb-topbar">
+      <div class="omb-brand">
+        <span class="omb-logo" aria-hidden="true"><AppIcon name="sparkles" :size="18" /></span>
+        <span v-if="brand" class="omb-brand-name">OpenMailBuilder</span>
+        <span class="omb-design-pill" :title="design.name">{{ design.name }}</span>
+      </div>
+
+      <div class="omb-toolbar-group">
+        <button
+          type="button"
+          class="omb-icon-btn"
+          :disabled="!canUndo"
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo"
+          data-testid="undo-btn"
+          @click="editor.undo()"
+        >
+          <AppIcon name="undo" />
+        </button>
+        <button
+          type="button"
+          class="omb-icon-btn"
+          :disabled="!canRedo"
+          title="Redo (Ctrl+Shift+Z)"
+          aria-label="Redo"
+          data-testid="redo-btn"
+          @click="editor.redo()"
+        >
+          <AppIcon name="redo" />
+        </button>
+        <span class="omb-divider" />
+        <div class="omb-segmented" role="group" aria-label="Preview width">
+          <button
+            type="button"
+            :class="{ active: !isMobile }"
+            title="Desktop width"
+            data-testid="desktop-btn"
+            @click="editor.setPreviewMode('desktop')"
+          >
+            <AppIcon name="desktop" :size="16" /> Desktop
+          </button>
+          <button
+            type="button"
+            :class="{ active: isMobile }"
+            title="Mobile width"
+            data-testid="mobile-btn"
+            @click="editor.setPreviewMode('mobile')"
+          >
+            <AppIcon name="mobile" :size="16" /> Mobile
+          </button>
+        </div>
+      </div>
+
+      <div class="omb-toolbar-group omb-toolbar-actions">
+        <button type="button" class="omb-btn" data-testid="preview-btn" @click="openModal('preview')">
+          <AppIcon name="eye" :size="16" /> Preview
+        </button>
+        <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
+          <AppIcon name="code" :size="16" /> Export HTML
+        </button>
+        <button type="button" class="omb-btn" data-testid="export-json-btn" @click="openModal('export-json')">
+          JSON
+        </button>
+        <button type="button" class="omb-btn" data-testid="import-json-btn" @click="openModal('import-json')">
+          Import
+        </button>
+        <span class="omb-divider" />
+        <button type="button" class="omb-btn" data-testid="save-btn" @click="saveDesign">
+          <AppIcon name="save" :size="16" /> Save
+        </button>
+        <button type="button" class="omb-btn" data-testid="load-btn" @click="loadDesign">
+          <AppIcon name="folder" :size="16" /> Load
+        </button>
+        <button type="button" class="omb-btn omb-btn-ghost" data-testid="new-btn" @click="newDesign">
+          New
+        </button>
+      </div>
+    </header>
+
+    <div class="omb-workspace">
+      <aside class="omb-sidebar omb-sidebar-left">
+        <nav class="omb-tabs" aria-label="Builder panels">
+          <button
+            type="button"
+            :class="{ active: activeTab === 'blocks' }"
+            data-testid="blocks-tab"
+            @click="selectTab('blocks')"
+          >
+            <AppIcon name="blocks" :size="16" /> Blocks
+          </button>
+          <button
+            type="button"
+            :class="{ active: activeTab === 'rows' }"
+            data-testid="rows-tab"
+            @click="selectTab('rows')"
+          >
+            <AppIcon name="rows" :size="16" /> Rows
+          </button>
+          <button
+            type="button"
+            :class="{ active: activeTab === 'saved' }"
+            data-testid="saved-tab"
+            @click="selectTab('saved')"
+          >
+            <AppIcon name="bookmark" :size="16" /> Saved
+          </button>
+          <button
+            type="button"
+            :class="{ active: activeTab === 'templates' }"
+            data-testid="templates-tab"
+            @click="selectTab('templates')"
+          >
+            <AppIcon name="templates" :size="16" /> Templates
+          </button>
+        </nav>
+
+        <div class="omb-sidebar-body">
+          <BlocksPanel v-if="activeTab === 'blocks'" :editor="editor" :state="state" />
+
+          <div v-else-if="activeTab === 'rows'" class="omb-panel-section" data-testid="rows-panel">
+            <h3 class="omb-panel-title">Add a row</h3>
+            <div class="omb-layout-list">
+              <button
+                v-for="columns in [1, 2, 3]"
+                :key="columns"
+                type="button"
+                class="omb-layout-btn"
+                :data-testid="`rows-add-row-${columns}`"
+                @click="editor.addRow(columns)"
+              >
+                <span class="omb-layout-preview">
+                  <span v-for="i in columns" :key="i" class="omb-layout-cell" />
+                </span>
+                <span>{{ columns }} column{{ columns > 1 ? 's' : '' }}</span>
+              </button>
+            </div>
+
+            <h3 class="omb-panel-title omb-mt">Rows in this email</h3>
+            <p v-if="design.rows.length === 0" class="omb-panel-hint">No rows yet.</p>
+            <div v-else class="omb-list">
+              <div
+                v-for="(row, index) in design.rows"
+                :key="row.id"
+                class="omb-list-item"
+                :class="{ active: state.selected?.kind === 'row' && state.selected.id === row.id }"
+              >
+                <button
+                  type="button"
+                  class="omb-list-main"
+                  @click="editor.select({ kind: 'row', id: row.id })"
+                >
+                  <strong>Row {{ index + 1 }}</strong>
+                  <span>{{ row.columns.length }} col · {{ row.columns.reduce((s, c) => s + c.blocks.length, 0) }} blocks</span>
+                </button>
+                <div class="omb-list-actions">
+                  <button
+                    v-if="index > 0"
+                    type="button"
+                    class="omb-icon-btn"
+                    title="Move up"
+                    aria-label="Move row up"
+                    @click="editor.moveRow(row.id, index - 1)"
+                  >
+                    <AppIcon name="chevronUp" :size="14" />
+                  </button>
+                  <button
+                    v-if="index < design.rows.length - 1"
+                    type="button"
+                    class="omb-icon-btn"
+                    title="Move down"
+                    aria-label="Move row down"
+                    @click="editor.moveRow(row.id, index + 1)"
+                  >
+                    <AppIcon name="chevronDown" :size="14" />
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-icon-btn omb-danger"
+                    title="Delete row"
+                    aria-label="Delete row"
+                    @click="editor.removeRow(row.id)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <h3 class="omb-panel-title omb-mt">Save selected row</h3>
+            <p v-if="!selectedRowForSave" class="omb-panel-hint">
+              Select a row or a block on the canvas to save its row for reuse.
+            </p>
+            <form class="omb-inline-form" @submit.prevent="saveSelectedRow">
+              <input
+                v-model="rowName"
+                type="text"
+                placeholder="Row name"
+                data-testid="save-row-name"
+                :disabled="!selectedRowForSave"
+              />
+              <button
+                type="submit"
+                class="omb-btn omb-btn-small"
+                data-testid="save-row-btn"
+                :disabled="!selectedRowForSave"
+              >
+                Save
+              </button>
+            </form>
+          </div>
+
+          <div v-else-if="activeTab === 'saved'" class="omb-panel-section" data-testid="saved-panel">
+            <div class="omb-panel-header-row">
+              <h3 class="omb-panel-title">Saved rows</h3>
+              <button type="button" class="omb-link-btn" @click="refreshSavedRows">Refresh</button>
+            </div>
+            <p v-if="savedRows.length === 0" class="omb-panel-hint">
+              No saved rows yet. Save a row from the Rows tab to reuse it in any email.
+            </p>
+            <div v-else class="omb-list">
+              <div v-for="(saved, index) in savedRows" :key="saved.id" class="omb-list-item">
+                <div class="omb-list-main">
+                  <strong>{{ saved.name }}</strong>
+                  <span>{{ saved.row.columns.length }} column{{ saved.row.columns.length > 1 ? 's' : '' }}</span>
+                </div>
+                <div class="omb-list-actions">
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`insert-saved-row-${index}`"
+                    @click="insertSavedRow(saved.id)"
+                  >
+                    Insert
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-icon-btn omb-danger"
+                    title="Delete saved row"
+                    aria-label="Delete saved row"
+                    @click="deleteSavedRow(saved.id)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else-if="activeTab === 'templates'" class="omb-panel-section" data-testid="templates-panel">
+            <h3 class="omb-panel-title">Templates</h3>
+            <p class="omb-panel-hint">Start from a ready-made layout or reuse your own.</p>
+            <div class="omb-template-list">
+              <div v-for="(template, index) in templates" :key="template.id" class="omb-template-card">
+                <div class="omb-template-info">
+                  <strong>{{ template.name }}</strong>
+                  <span v-if="template.builtIn" class="omb-badge">Starter</span>
+                  <p v-if="template.description">{{ template.description }}</p>
+                </div>
+                <div class="omb-template-actions">
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small omb-btn-primary"
+                    :data-testid="`use-template-${index}`"
+                    @click="useTemplate(template)"
+                  >
+                    Use
+                  </button>
+                  <button
+                    v-if="!template.builtIn"
+                    type="button"
+                    class="omb-icon-btn omb-danger"
+                    title="Delete template"
+                    aria-label="Delete template"
+                    @click="deleteTemplate(template.id)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <h3 class="omb-panel-title omb-mt">Save current email</h3>
+            <form class="omb-inline-form" @submit.prevent="saveTemplate">
+              <input
+                v-model="templateName"
+                type="text"
+                :placeholder="design.name"
+                data-testid="save-template-name"
+              />
+              <button type="submit" class="omb-btn omb-btn-small" data-testid="save-template-btn">
+                Save
+              </button>
+            </form>
+          </div>
+        </div>
+      </aside>
+
+      <main class="omb-stage">
+        <div class="omb-stage-bar">
+          <span class="omb-stage-title">Canvas</span>
+          <span class="omb-stage-meta">
+            {{ isMobile ? 'Mobile · 375px' : `Desktop · ${design.body.contentWidth}px` }}
+          </span>
+        </div>
+        <EmailCanvas :editor="editor" :state="state" @open-templates="selectTab('templates')" />
+      </main>
+
+      <aside class="omb-sidebar omb-sidebar-right">
+        <PropertiesPanel :editor="editor" :state="state" />
+      </aside>
+    </div>
+
+    <div v-if="status" class="omb-toast" role="status" data-testid="toast">{{ status }}</div>
+
+    <div v-if="modal" class="omb-modal-backdrop" @click.self="closeModal">
+      <div
+        class="omb-modal"
+        :class="{ 'omb-modal-wide': modal.type === 'preview' }"
+        role="dialog"
+        aria-modal="true"
+        data-testid="modal"
+      >
+        <header class="omb-modal-head">
+          <h2 v-if="modal.type === 'preview'">Email preview</h2>
+          <h2 v-else-if="modal.type === 'export-html'">Export HTML</h2>
+          <h2 v-else-if="modal.type === 'export-json'">Design JSON</h2>
+          <h2 v-else>Import design JSON</h2>
+          <button type="button" class="omb-icon-btn" aria-label="Close" data-testid="modal-close" @click="closeModal">
+            <AppIcon name="close" />
+          </button>
+        </header>
+
+        <div v-if="modal.type === 'preview'" class="omb-modal-body">
+          <iframe
+            class="omb-preview-frame"
+            title="Email preview"
+            sandbox=""
+            data-testid="preview-frame"
+            :srcdoc="exportHtml"
+          />
+        </div>
+
+        <div v-else-if="modal.type === 'export-html'" class="omb-modal-body">
+          <p class="omb-panel-hint">
+            Table-based, inline-styled HTML ready for your email provider. Merge tags are preserved.
+          </p>
+          <textarea class="omb-code-box" readonly data-testid="export-html-code" :value="exportHtml" />
+        </div>
+
+        <div v-else-if="modal.type === 'export-json'" class="omb-modal-body">
+          <textarea class="omb-code-box" readonly data-testid="export-json-code" :value="exportJson" />
+        </div>
+
+        <div v-else class="omb-modal-body">
+          <p class="omb-panel-hint">Paste a design JSON document or choose a file.</p>
+          <input type="file" accept="application/json,.json" data-testid="import-file" @change="onImportFile" />
+          <textarea
+            v-model="importText"
+            class="omb-code-box"
+            placeholder='{ "schemaVersion": 1, ... }'
+            data-testid="import-json-input"
+          />
+          <p v-if="importError" class="omb-error" data-testid="import-error">{{ importError }}</p>
+        </div>
+
+        <footer class="omb-modal-foot">
+          <template v-if="modal.type === 'export-html'">
+            <button type="button" class="omb-btn" @click="copyCode(exportHtml)">
+              <AppIcon name="copy" :size="16" /> Copy HTML
+            </button>
+            <button type="button" class="omb-btn omb-btn-primary" data-testid="download-html" @click="downloadHtml">
+              <AppIcon name="download" :size="16" /> Download .html
+            </button>
+            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+          </template>
+          <template v-else-if="modal.type === 'export-json'">
+            <button type="button" class="omb-btn" @click="copyCode(exportJson)">
+              <AppIcon name="copy" :size="16" /> Copy JSON
+            </button>
+            <button type="button" class="omb-btn omb-btn-primary" @click="downloadJson">
+              <AppIcon name="download" :size="16" /> Download .json
+            </button>
+            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+          </template>
+          <template v-else-if="modal.type === 'import-json'">
+            <button type="button" class="omb-btn omb-btn-primary" data-testid="import-apply" @click="applyImport">
+              Import design
+            </button>
+            <button type="button" class="omb-btn" @click="closeModal">Cancel</button>
+          </template>
+          <template v-else>
+            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+          </template>
+        </footer>
+      </div>
+    </div>
+  </div>
+</template>
