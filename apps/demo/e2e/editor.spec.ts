@@ -85,3 +85,61 @@ test('drags a block into the second column', async ({ page }) => {
   await expect(columns.nth(0).locator('[data-block-type="text"]')).toHaveCount(0);
   await expect(columns.nth(1).locator('[data-block-type="text"]')).toHaveCount(1);
 });
+
+test('formats text, previews merge data in dark mobile mode and exports plain text', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('Hello {{first_name}}');
+  await page.getByTestId('format-bold').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<strong>Hello {{first_name}}</strong>');
+
+  await page.getByTestId('preview-btn').click();
+  await page.getByTestId('preview-data-first_name').fill('Ada & Co');
+  const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
+  expect(srcdoc).toContain('Hello Ada &amp; Co');
+  expect(srcdoc).not.toContain('{{first_name}}');
+
+  await page.getByTestId('preview-dark-toggle').check();
+  await expect(page.getByTestId('preview-stage')).toHaveClass(/is-dark/);
+  await page.getByTestId('preview-mobile-btn').click();
+  await expect(page.getByTestId('preview-stage')).toHaveClass(/is-mobile/);
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-text-btn').click();
+  const text = await page.getByTestId('export-text-code').inputValue();
+  expect(text).toContain('Hello {{first_name}}');
+  expect(text).not.toContain('<strong>');
+  await page.getByTestId('download-text').waitFor();
+});
+
+test('resizes an image with canvas handles', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-image').click();
+  await page
+    .getByTestId('prop-image-src')
+    .fill(
+      'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22300%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%230f766e%22/%3E%3C/svg%3E',
+    );
+  const frame = page.locator('.omb-image-frame');
+  const handle = page.getByTestId('image-resize-handle');
+  await expect(handle).toBeVisible();
+  const before = await frame.evaluate((element) => element.getBoundingClientRect().width);
+  const box = await handle.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x - 80, box!.y + box!.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const after = await frame.evaluate((element) => element.getBoundingClientRect().width);
+  expect(after).toBeLessThan(before);
+});
+
+test('autosaves edits and restores them after reload', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Autosaved copy</p>');
+  await expect(page.getByTestId('autosave-status')).toContainText('Saved', { timeout: 4000 });
+  await page.reload();
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  await expect(page.locator('[data-block-type="text"]')).toContainText('Autosaved copy');
+});
