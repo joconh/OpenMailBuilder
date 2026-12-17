@@ -27,6 +27,7 @@ import {
   removeBlock as removeBlockFromDesign,
   removeRow as removeRowFromDesign,
   setColumnWidths,
+  setRowColumnCount as setRowColumnCountInDesign,
   setDesignName,
   setMergeTags as setMergeTagsInDesign,
   updateBlock as updateBlockInDesign,
@@ -177,6 +178,11 @@ export class Editor {
     if (selection.kind === 'row') {
       return design.rows.some((r) => r.id === selection.id) ? selection : null;
     }
+    if (selection.kind === 'column') {
+      return design.rows.some((r) => r.columns.some((c) => c.id === selection.id))
+        ? selection
+        : null;
+    }
     return findBlock(design, selection.id) ? selection : null;
   }
 
@@ -288,11 +294,40 @@ export class Editor {
     this.commit(updateRowInDesign(this.state.design, rowId, patch), { coalesceKey: opts?.coalesceKey });
   }
 
-  updateColumn(rowId: string, columnId: string, patch: Partial<Omit<Column, 'id' | 'blocks'>>): void {
+  updateColumn(
+    rowId: string,
+    columnId: string,
+    patch: Partial<Omit<Column, 'id' | 'blocks'>>,
+    opts?: DetailsPatchOptions,
+  ): void {
     const design = deepClone(this.state.design);
     const column = design.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
     if (column) Object.assign(column, deepClone(patch));
-    this.commit(design);
+    this.commit(design, { coalesceKey: opts?.coalesceKey });
+  }
+
+  setRowColumnCount(
+    rowId: string,
+    columnCount: number,
+    widths?: number[],
+    opts?: DetailsPatchOptions,
+  ): void {
+    const current = this.state.design.rows.find((row) => row.id === rowId);
+    if (!current) throw new Error(`Row not found: ${rowId}`);
+    const count = Math.max(1, Math.min(4, Math.floor(columnCount)));
+    if (current.columns.length === count && (!widths || widths.length !== count)) return;
+    const columnIds = Array.from({ length: count }, (_, index) =>
+      index < current.columns.length ? current.columns[index]!.id : this.idGenerator('col'),
+    );
+    const next = setRowColumnCountInDesign(this.state.design, rowId, count, widths, columnIds);
+    this.assertDesignRestrictions(next);
+    const currentSelection = this.state.selected;
+    const selected =
+      currentSelection?.kind === 'column' &&
+      !next.rows.some((row) => row.columns.some((column) => column.id === currentSelection.id))
+        ? { kind: 'row' as const, id: rowId }
+        : undefined;
+    this.commit(next, { coalesceKey: opts?.coalesceKey, ...(selected ? { selected } : {}) });
   }
 
   resizeColumn(rowId: string, columnIndex: number, width: number, opts?: DetailsPatchOptions): void {
@@ -350,6 +385,15 @@ export class Editor {
         const row = design.rows.find((r) => r.id === selectedRowId);
         const col = row?.columns[0];
         if (row && col) resolved = { rowId: row.id, columnId: col.id };
+      } else if (this.state.selected?.kind === 'column') {
+        const columnId = this.state.selected.id;
+        for (const row of design.rows) {
+          const column = row.columns.find((c) => c.id === columnId);
+          if (column) {
+            resolved = { rowId: row.id, columnId: column.id };
+            break;
+          }
+        }
       }
       if (!resolved) {
         const lastRow = design.rows[design.rows.length - 1];

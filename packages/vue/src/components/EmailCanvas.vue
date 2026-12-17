@@ -33,6 +33,9 @@ const selectedBlockId = computed(() =>
 const selectedRowId = computed(() =>
   props.state.selected?.kind === 'row' ? props.state.selected.id : null,
 );
+const selectedColumnId = computed(() =>
+  props.state.selected?.kind === 'column' ? props.state.selected.id : null,
+);
 
 const emailStyle = computed(() => ({
   width: isMobile.value ? '375px' : `${design.value.body.contentWidth}px`,
@@ -51,10 +54,16 @@ function rowStyle(row: Row) {
 }
 
 function columnStyle(column: Column) {
+  const border =
+    column.borderWidth && column.borderWidth > 0
+      ? `${column.borderWidth}px ${column.borderStyle ?? 'solid'} ${column.borderColor || '#cbd5e1'}`
+      : undefined;
   return {
     width: `${column.width}%`,
     padding: paddingCss(column.padding),
     backgroundColor: column.backgroundColor === 'transparent' ? 'transparent' : column.backgroundColor,
+    ...(border ? { border } : {}),
+    ...(column.borderRadius ? { borderRadius: `${column.borderRadius}px` } : {}),
   };
 }
 
@@ -65,6 +74,11 @@ function selectDesign() {
 function selectRow(id: string, event: MouseEvent) {
   event.stopPropagation();
   props.editor.select({ kind: 'row', id });
+}
+
+function selectColumn(id: string, event: MouseEvent) {
+  event.stopPropagation();
+  props.editor.select({ kind: 'column', id });
 }
 
 function selectBlock(id: string, event: MouseEvent) {
@@ -314,6 +328,9 @@ function addRow() {
             :key="column.id"
             class="omb-col"
             :class="{
+              'is-selected': selectedColumnId === column.id,
+              'is-hide-desktop': column.hideOnDesktop,
+              'is-hide-mobile': column.hideOnMobile,
               'is-drop-column': dropHint?.kind === 'column' && dropHint.columnId === column.id,
               'is-drop-blocks': dropHint?.kind === 'block' && dropHint.columnId === column.id,
             }"
@@ -322,6 +339,7 @@ function addRow() {
             :data-drop-row-id="row.id"
             :data-drop-row-index="rowIndex"
             :data-drop-column-id="column.id"
+            @click="selectColumn(column.id, $event)"
             @dragover="onColumnDragOver(row, column, rowIndex, $event)"
             @drop.stop="onColumnDrop(row, column, rowIndex, $event)"
           >

@@ -259,9 +259,17 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
         .filter((block) => isBlockAllowedInDisplayMode(block, options))
         .map((block) => renderBlockHtml(block, design, options))
         .join('\n');
+      const classes =
+        `omb-col${column.hideOnDesktop ? ' omb-col-hide-desktop' : ''}` +
+        `${column.hideOnMobile ? ' omb-col-hide-mobile' : ''}`;
+      const border =
+        column.borderWidth && column.borderWidth > 0
+          ? `border:${column.borderWidth}px ${column.borderStyle ?? 'solid'} ${column.borderColor || '#cbd5e1'};`
+          : '';
+      const radius = column.borderRadius ? `border-radius:${column.borderRadius}px;` : '';
       return (
-        `<td class="omb-col" width="${column.width}%" valign="top" ` +
-        `style="width:${column.width}%;padding:${pad(column.padding)};${bg(column.backgroundColor)}">` +
+        `<td class="${classes}" width="${column.width}%" valign="top" ` +
+        `style="width:${column.width}%;padding:${pad(column.padding)};${bg(column.backgroundColor)}${border}${radius}">` +
         `${blocks}</td>`
       );
     })
@@ -303,6 +311,8 @@ body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%;-ms-t
 table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}
 img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col{display:block!important;width:100%!important;}}
+@media (min-width: 601px){.omb-col-hide-desktop{display:none!important;}}
+@media (max-width: 600px){.omb-col-hide-mobile{display:none!important;}}
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:${body.backgroundColor};word-break:break-word;">

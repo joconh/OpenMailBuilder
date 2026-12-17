@@ -30,6 +30,7 @@ const layouts = [
   { columns: 1, label: '1 column' },
   { columns: 2, label: '2 columns' },
   { columns: 3, label: '3 columns' },
+  { columns: 4, label: '4 columns' },
 ];
 
 const config = props.editor.getConfig();

@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
             <h3 class="omb-panel-title">Add a row</h3>
             <div class="omb-layout-list">
               <button
-                v-for="columns in [1, 2, 3]"
+                v-for="columns in [1, 2, 3, 4]"
                 :key="columns"
                 type="button"
                 class="omb-layout-btn"

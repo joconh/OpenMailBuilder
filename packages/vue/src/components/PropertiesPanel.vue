@@ -23,6 +23,8 @@ import {
   type TextFormat,
 } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
+import ColorField from './ColorField.vue';
+import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
@@ -33,6 +35,16 @@ const row = computed(() => {
   return props.state.design.rows.find((r) => r.id === selected.id) ?? null;
 });
 
+const selectedColumn = computed(() => {
+  const selected = props.state.selected;
+  if (selected?.kind !== 'column') return null;
+  for (const candidate of props.state.design.rows) {
+    const index = candidate.columns.findIndex((column) => column.id === selected.id);
+    if (index !== -1) return { row: candidate, column: candidate.columns[index]!, index };
+  }
+  return null;
+});
+
 const block = computed(() => {
   const selected = props.state.selected;
   if (selected?.kind !== 'block') return null;
@@ -40,7 +52,7 @@ const block = computed(() => {
 });
 
 const condition = computed<DisplayCondition | null>(() =>
-  row.value?.condition ?? block.value?.condition ?? null,
+  row.value?.condition ?? selectedColumn.value?.column.condition ?? block.value?.condition ?? null,
 );
 const isUnaryCondition = computed(
   () => condition.value?.operator === 'exists' || condition.value?.operator === 'notExists',
@@ -71,6 +83,7 @@ const customGroups = computed(() =>
 
 const panelTitle = computed(() => {
   if (row.value) return 'Row settings';
+  if (selectedColumn.value) return 'Column settings';
   if (block.value) {
     if (block.value.type === 'custom') return block.value.label;
     const labels: Record<string, string> = {
@@ -92,6 +105,7 @@ const panelTitle = computed(() => {
 
 const panelIcon = computed(() => {
   if (row.value) return 'rows';
+  if (selectedColumn.value) return 'columns';
   if (block.value) return block.value.type === 'custom' ? 'sparkles' : block.value.type;
   return 'sparkles';
 });
@@ -122,11 +136,6 @@ function inputChecked(event: Event): boolean {
   return (event.target as HTMLInputElement).checked;
 }
 
-function colorValue(color: string | undefined): string {
-  if (color && /^#[0-9a-f]{6}$/i.test(color)) return color;
-  return '#ffffff';
-}
-
 function updateBodyField(field: string, value: unknown) {
   props.editor.updateBody({ [field]: value }, { coalesceKey: `body:${field}` });
 }
@@ -147,6 +156,52 @@ function updateRowPadding(side: keyof Padding, value: number) {
   );
 }
 
+function updateColumnField(field: string, value: unknown) {
+  const current = selectedColumn.value;
+  if (!current) return;
+  props.editor.updateColumn(
+    current.row.id,
+    current.column.id,
+    { [field]: value },
+    { coalesceKey: `${current.column.id}:${field}` },
+  );
+}
+
+function updateColumnPadding(side: keyof Padding, value: number) {
+  const current = selectedColumn.value;
+  if (!current) return;
+  props.editor.updateColumn(
+    current.row.id,
+    current.column.id,
+    { padding: { ...current.column.padding, [side]: value } },
+    { coalesceKey: `${current.column.id}:padding:${side}` },
+  );
+}
+
+function resizeSelectedColumn(value: number) {
+  const current = selectedColumn.value;
+  if (!current) return;
+  props.editor.resizeColumn(current.row.id, current.index, value, {
+    coalesceKey: `${current.row.id}:width:${current.index}`,
+  });
+}
+
+function setRowColumnCount(count: number) {
+  const current = row.value;
+  if (!current) return;
+  props.editor.setRowColumnCount(current.id, count, undefined, {
+    coalesceKey: `${current.id}:columns`,
+  });
+}
+
+function applyRowPreset(widths: number[]) {
+  const current = row.value;
+  if (!current) return;
+  props.editor.setRowColumnCount(current.id, widths.length, widths, {
+    coalesceKey: `${current.id}:columns`,
+  });
+}
+
 function updateBlockField(field: string, value: unknown) {
   const current = block.value;
   if (!current) return;
@@ -164,6 +219,16 @@ function updateCondition(next: DisplayCondition | undefined) {
       currentRow.id,
       { condition: next },
       { coalesceKey: `${currentRow.id}:condition` },
+    );
+    return;
+  }
+  const currentColumn = selectedColumn.value;
+  if (currentColumn) {
+    props.editor.updateColumn(
+      currentColumn.row.id,
+      currentColumn.column.id,
+      { condition: next },
+      { coalesceKey: `${currentColumn.column.id}:condition` },
     );
     return;
   }
@@ -456,7 +521,16 @@ async function onImageFile(event: Event) {
       <span class="omb-props-icon"><AppIcon :name="panelIcon" :size="16" /></span>
       <h3>{{ panelTitle }}</h3>
       <button
-        v-if="row || block"
+        v-if="selectedColumn"
+        type="button"
+        class="omb-link-btn"
+        data-testid="column-back-to-row"
+        @click="editor.select({ kind: 'row', id: selectedColumn.row.id })"
+      >
+        Row
+      </button>
+      <button
+        v-if="row || block || selectedColumn"
         type="button"
         class="omb-link-btn"
         @click="editor.select({ kind: 'design' })"
@@ -469,19 +543,12 @@ async function onImageFile(event: Event) {
     <template v-if="row">
       <label class="omb-field">
         <span>Background</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(row.backgroundColor)"
-            @input="updateRowField('backgroundColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="row.backgroundColor"
-            data-testid="row-bg"
-            @input="updateRowField('backgroundColor', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="row.backgroundColor"
+          label="Row background"
+          test-id="row-bg"
+          @update:model-value="updateRowField('backgroundColor', $event)"
+        />
       </label>
 
       <div class="omb-field">
@@ -500,8 +567,71 @@ async function onImageFile(event: Event) {
         </div>
       </div>
 
+      <div class="omb-field" data-testid="row-columns-editor">
+        <span>Columns</span>
+        <div class="omb-column-count" role="group" aria-label="Column count">
+          <button
+            v-for="count in COLUMN_COUNTS"
+            :key="count"
+            type="button"
+            class="omb-count-btn"
+            :class="{ active: row.columns.length === count }"
+            :data-testid="`row-column-count-${count}`"
+            @click="setRowColumnCount(count)"
+          >
+            {{ count }}
+          </button>
+        </div>
+      </div>
+
+      <div class="omb-field">
+        <span>Preset widths</span>
+        <div class="omb-preset-list">
+          <button
+            v-for="preset in COLUMN_PRESETS[row.columns.length] ?? []"
+            :key="preset.id"
+            type="button"
+            class="omb-layout-btn omb-preset-btn"
+            :class="{ active: activeColumnPreset(row.columns.map((column) => column.width)) === preset.id }"
+            :data-testid="`row-preset-${preset.id}`"
+            @click="applyRowPreset(preset.widths)"
+          >
+            <span class="omb-layout-preview">
+              <span
+                v-for="(width, index) in preset.widths"
+                :key="index"
+                class="omb-layout-cell"
+                :style="{ flexGrow: width, flexBasis: 0 }"
+              />
+            </span>
+            <span>{{ preset.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="omb-field">
+        <span>Edit columns</span>
+        <div class="omb-column-list">
+          <button
+            v-for="(column, index) in row.columns"
+            :key="column.id"
+            type="button"
+            class="omb-column-item"
+            :data-testid="`row-column-${index}`"
+            @click="editor.select({ kind: 'column', id: column.id })"
+          >
+            <span>Column {{ index + 1 }}</span>
+            <span class="omb-column-meta">
+              {{ column.width }}%
+              <template v-if="column.hideOnDesktop"> · Desktop hidden</template>
+              <template v-if="column.hideOnMobile"> · Mobile hidden</template>
+            </span>
+          </button>
+        </div>
+      </div>
+
       <div v-if="row.columns.length > 1" class="omb-field">
-        <span>Column widths</span>
+        <span>Custom widths</span>
         <div v-for="(column, index) in row.columns" :key="column.id" class="omb-column-width">
           <div class="omb-column-width-head">
             <span>Column {{ index + 1 }}</span>
@@ -517,6 +647,120 @@ async function onImageFile(event: Event) {
             @input="resizeColumn(index, inputNumber($event))"
           />
         </div>
+      </div>
+    </template>
+
+    <!-- Column settings -->
+    <template v-else-if="selectedColumn">
+      <label class="omb-field">
+        <span>Background</span>
+        <ColorField
+          :model-value="selectedColumn.column.backgroundColor"
+          label="Column background"
+          test-id="column-bg"
+          @update:model-value="updateColumnField('backgroundColor', $event)"
+        />
+      </label>
+
+      <div class="omb-field">
+        <span>Padding</span>
+        <div class="omb-padding-grid">
+          <label v-for="side in paddingSides" :key="side">
+            <span>{{ side }}</span>
+            <input
+              type="number"
+              min="0"
+              :value="selectedColumn.column.padding[side]"
+              :data-testid="`column-padding-${side}`"
+              @input="updateColumnPadding(side, inputNumber($event))"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Border width</span>
+          <input
+            type="number"
+            min="0"
+            max="20"
+            :value="selectedColumn.column.borderWidth ?? 0"
+            data-testid="column-border-width"
+            @input="updateColumnField('borderWidth', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Border style</span>
+          <select
+            :value="selectedColumn.column.borderStyle ?? 'solid'"
+            data-testid="column-border-style"
+            @change="updateColumnField('borderStyle', inputValue($event))"
+          >
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+            <option value="dotted">Dotted</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="omb-field">
+        <span>Border color</span>
+        <ColorField
+          :model-value="selectedColumn.column.borderColor ?? ''"
+          label="Column border color"
+          placeholder="None"
+          test-id="column-border-color"
+          @update:model-value="updateColumnField('borderColor', $event || undefined)"
+        />
+      </label>
+
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Corner radius</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            :value="selectedColumn.column.borderRadius ?? 0"
+            data-testid="column-border-radius"
+            @input="updateColumnField('borderRadius', inputNumber($event))"
+          />
+        </label>
+        <label v-if="selectedColumn.row.columns.length > 1" class="omb-field">
+          <span>Width: {{ selectedColumn.column.width }}%</span>
+          <input
+            type="range"
+            min="10"
+            max="90"
+            step="1"
+            :value="selectedColumn.column.width"
+            data-testid="column-selected-width"
+            @input="resizeSelectedColumn(inputNumber($event))"
+          />
+        </label>
+      </div>
+
+      <div class="omb-field">
+        <span>Visibility</span>
+        <label class="omb-toggle">
+          <input
+            type="checkbox"
+            :checked="selectedColumn.column.hideOnDesktop ?? false"
+            data-testid="column-hide-desktop"
+            @change="updateColumnField('hideOnDesktop', inputChecked($event))"
+          />
+          <span>Hide on desktop</span>
+        </label>
+        <label class="omb-toggle">
+          <input
+            type="checkbox"
+            :checked="selectedColumn.column.hideOnMobile ?? false"
+            data-testid="column-hide-mobile"
+            @change="updateColumnField('hideOnMobile', inputChecked($event))"
+          />
+          <span>Hide on mobile</span>
+        </label>
       </div>
     </template>
 
@@ -691,18 +935,12 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Text color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(textBlock.color)"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="textBlock.color"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="textBlock.color"
+          label="Text color"
+          test-id="prop-text-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
       </label>
       <div v-if="colorGroups.length" class="omb-color-groups">
         <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
@@ -859,33 +1097,21 @@ async function onImageFile(event: Event) {
       </label>
       <label class="omb-field">
         <span>Background color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(buttonBlock.backgroundColor)"
-            @input="updateBlockField('backgroundColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="buttonBlock.backgroundColor"
-            @input="updateBlockField('backgroundColor', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="buttonBlock.backgroundColor"
+          label="Button background color"
+          test-id="prop-button-bg"
+          @update:model-value="updateBlockField('backgroundColor', $event)"
+        />
       </label>
       <label class="omb-field">
         <span>Text color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(buttonBlock.color)"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="buttonBlock.color"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="buttonBlock.color"
+          label="Button text color"
+          test-id="prop-button-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
@@ -934,20 +1160,13 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Border color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(buttonBlock.borderColor)"
-            @input="updateBlockField('borderColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="buttonBlock.borderColor ?? ''"
-            placeholder="None"
-            data-testid="prop-button-border-color"
-            @input="updateBlockField('borderColor', inputValue($event) || undefined)"
-          />
-        </div>
+        <ColorField
+          :model-value="buttonBlock.borderColor ?? ''"
+          label="Button border color"
+          placeholder="None"
+          test-id="prop-button-border-color"
+          @update:model-value="updateBlockField('borderColor', $event || undefined)"
+        />
       </label>
       <label class="omb-field">
         <span>Alignment</span>
@@ -963,18 +1182,12 @@ async function onImageFile(event: Event) {
     <template v-else-if="dividerBlock">
       <label class="omb-field">
         <span>Color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(dividerBlock.color)"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="dividerBlock.color"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="dividerBlock.color"
+          label="Divider color"
+          test-id="prop-divider-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
@@ -1072,14 +1285,12 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Link color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(menuBlock.color)"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-          <input type="text" :value="menuBlock.color" @input="updateBlockField('color', inputValue($event))" />
-        </div>
+        <ColorField
+          :model-value="menuBlock.color"
+          label="Menu link color"
+          test-id="prop-menu-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
       </label>
       <label class="omb-field">
         <span>Alignment</span>
@@ -1156,42 +1367,42 @@ async function onImageFile(event: Event) {
           </button>
         </div>
       </div>
-      <div class="omb-field-grid">
-        <label class="omb-field">
-          <span>Header background</span>
-          <input
-            type="color"
-            :value="colorValue(tableBlock.headerBackgroundColor)"
-            @input="updateBlockField('headerBackgroundColor', inputValue($event))"
-          />
-        </label>
-        <label class="omb-field">
-          <span>Header text</span>
-          <input
-            type="color"
-            :value="colorValue(tableBlock.headerColor)"
-            @input="updateBlockField('headerColor', inputValue($event))"
-          />
-        </label>
-      </div>
-      <div class="omb-field-grid">
-        <label class="omb-field">
-          <span>Border color</span>
-          <input
-            type="color"
-            :value="colorValue(tableBlock.borderColor)"
-            @input="updateBlockField('borderColor', inputValue($event))"
-          />
-        </label>
-        <label class="omb-field">
-          <span>Cell text</span>
-          <input
-            type="color"
-            :value="colorValue(tableBlock.cellColor)"
-            @input="updateBlockField('cellColor', inputValue($event))"
-          />
-        </label>
-      </div>
+      <label class="omb-field">
+        <span>Header background</span>
+        <ColorField
+          :model-value="tableBlock.headerBackgroundColor"
+          label="Table header background"
+          test-id="prop-table-header-bg"
+          @update:model-value="updateBlockField('headerBackgroundColor', $event)"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Header text</span>
+        <ColorField
+          :model-value="tableBlock.headerColor"
+          label="Table header text"
+          test-id="prop-table-header-color"
+          @update:model-value="updateBlockField('headerColor', $event)"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Border color</span>
+        <ColorField
+          :model-value="tableBlock.borderColor"
+          label="Table border color"
+          test-id="prop-table-border-color"
+          @update:model-value="updateBlockField('borderColor', $event)"
+        />
+      </label>
+      <label class="omb-field">
+        <span>Cell text</span>
+        <ColorField
+          :model-value="tableBlock.cellColor"
+          label="Table cell text"
+          test-id="prop-table-cell-color"
+          @update:model-value="updateBlockField('cellColor', $event)"
+        />
+      </label>
       <label class="omb-field">
         <span>Font size</span>
         <input
@@ -1261,33 +1472,21 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Text color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(socialBlock.color)"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="socialBlock.color"
-            @input="updateBlockField('color', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="socialBlock.color"
+          label="Social text color"
+          test-id="prop-social-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
       </label>
       <label class="omb-field">
         <span>Background color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(socialBlock.backgroundColor)"
-            @input="updateBlockField('backgroundColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="socialBlock.backgroundColor"
-            @input="updateBlockField('backgroundColor', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="socialBlock.backgroundColor"
+          label="Social background color"
+          test-id="prop-social-bg"
+          @update:model-value="updateBlockField('backgroundColor', $event)"
+        />
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
@@ -1471,12 +1670,12 @@ async function onImageFile(event: Event) {
               :data-testid="`prop-custom-${field.key}`"
               @input="updateCustomData(field.key, inputValue($event))"
             />
-            <input
+            <ColorField
               v-else-if="field.type === 'color'"
-              type="color"
-              :value="String(customBlock.data[field.key] ?? '#000000')"
-              :data-testid="`prop-custom-${field.key}`"
-              @input="updateCustomData(field.key, inputValue($event))"
+              :model-value="String(customBlock.data[field.key] ?? '#000000')"
+              :label="field.label"
+              :test-id="`prop-custom-${field.key}`"
+              @update:model-value="updateCustomData(field.key, $event)"
             />
             <input
               v-else-if="field.type === 'number'"
@@ -1525,8 +1724,8 @@ async function onImageFile(event: Event) {
       />
     </template>
 
-    <!-- Display conditions for rows and blocks -->
-    <div v-if="row || block" class="omb-field omb-condition-editor" data-testid="condition-editor">
+    <!-- Display conditions for rows, columns and blocks -->
+    <div v-if="row || selectedColumn || block" class="omb-field omb-condition-editor" data-testid="condition-editor">
       <span>Display condition</span>
       <template v-if="condition">
         <div class="omb-condition-grid">
@@ -1643,19 +1842,12 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Background</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(design.body.backgroundColor)"
-            @input="updateBodyField('backgroundColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="design.body.backgroundColor"
-            data-testid="prop-body-bg"
-            @input="updateBodyField('backgroundColor', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="design.body.backgroundColor"
+          label="Email background"
+          test-id="prop-body-bg"
+          @update:model-value="updateBodyField('backgroundColor', $event)"
+        />
       </label>
       <label class="omb-field">
         <span>Content width: {{ design.body.contentWidth }}px</span>
@@ -1683,18 +1875,12 @@ async function onImageFile(event: Event) {
       </label>
       <label class="omb-field">
         <span>Default text color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(design.body.textColor)"
-            @input="updateBodyField('textColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="design.body.textColor"
-            @input="updateBodyField('textColor', inputValue($event))"
-          />
-        </div>
+        <ColorField
+          :model-value="design.body.textColor"
+          label="Default text color"
+          test-id="prop-body-text-color"
+          @update:model-value="updateBodyField('textColor', $event)"
+        />
       </label>
       <div v-if="colorGroups.length" class="omb-color-groups">
         <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
@@ -1716,20 +1902,13 @@ async function onImageFile(event: Event) {
       </div>
       <label class="omb-field">
         <span>Link color</span>
-        <div class="omb-color-row">
-          <input
-            type="color"
-            :value="colorValue(design.body.linkColor ?? '#0f766e')"
-            @input="updateBodyField('linkColor', inputValue($event))"
-          />
-          <input
-            type="text"
-            :value="design.body.linkColor ?? ''"
-            placeholder="Default"
-            data-testid="prop-body-link-color"
-            @input="updateBodyField('linkColor', inputValue($event) || undefined)"
-          />
-        </div>
+        <ColorField
+          :model-value="design.body.linkColor ?? ''"
+          label="Link color"
+          placeholder="Default"
+          test-id="prop-body-link-color"
+          @update:model-value="updateBodyField('linkColor', $event || undefined)"
+        />
       </label>
 
       <div class="omb-field">

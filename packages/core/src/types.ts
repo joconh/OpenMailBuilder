@@ -193,6 +193,12 @@ export interface Column extends ConditionalElement {
   width: number;
   backgroundColor: string;
   padding: Padding;
+  borderWidth?: number;
+  borderColor?: string;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  borderRadius?: number;
+  hideOnDesktop?: boolean;
+  hideOnMobile?: boolean;
   blocks: Block[];
 }
 
@@ -225,6 +231,7 @@ export interface Design {
 export type Selection =
   | { kind: 'design' }
   | { kind: 'row'; id: string }
+  | { kind: 'column'; id: string }
   | { kind: 'block'; id: string };
 
 export type PreviewMode = 'desktop' | 'mobile';

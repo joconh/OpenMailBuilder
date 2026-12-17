@@ -16,6 +16,8 @@ body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%;-ms-t
 table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}
 img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col{display:block!important;width:100%!important;}}
+@media (min-width: 601px){.omb-col-hide-desktop{display:none!important;}}
+@media (max-width: 600px){.omb-col-hide-mobile{display:none!important;}}
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:#f1f5f9;word-break:break-word;">

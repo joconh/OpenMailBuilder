@@ -31,6 +31,7 @@ const paths: Record<string, string> = {
   chevronDown: 'M6 9l6 6 6-6',
   drag: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   rows: 'M4 5h16v5H4zM4 14h16v5H4z',
+  columns: 'M4 5h16v14H4zM10 5v14M15 5v14',
   blocks: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   templates: 'M4 5h16v4H4zM4 12h7v7H4zM13 12h7v7h-7z',
   bookmark: 'M6 4h12v17l-6-4-6 4z',

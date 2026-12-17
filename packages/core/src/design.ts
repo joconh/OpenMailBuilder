@@ -262,6 +262,41 @@ export function setColumnWidths(design: Design, rowId: string, widths: number[])
   return next;
 }
 
+export function setRowColumnCount(
+  design: Design,
+  rowId: string,
+  columnCount: number,
+  widths?: number[],
+  columnIds?: string[],
+): Design {
+  const next = deepClone(design);
+  const row = next.rows.find((r) => r.id === rowId);
+  if (!row) throw new Error(`Row not found: ${rowId}`);
+  const count = Math.max(1, Math.min(4, Math.floor(columnCount)));
+  const previousCount = row.columns.length;
+  if (previousCount > count) {
+    const removed = row.columns.splice(count);
+    const target = row.columns[count - 1]!;
+    for (const column of removed) target.blocks.push(...column.blocks);
+  }
+  while (row.columns.length < count) {
+    const index = row.columns.length;
+    const id = columnIds?.[index] || `${rowId}-col-${index + 1}`;
+    row.columns.push(createColumn(id, 100));
+  }
+  const sourceWidths =
+    widths && widths.length === count
+      ? widths
+      : previousCount === count
+        ? row.columns.map((column) => column.width)
+        : equalWidths(count);
+  const normalized = normalizeWidths(sourceWidths);
+  row.columns.forEach((column, index) => {
+    column.width = normalized[index]!;
+  });
+  return next;
+}
+
 export function findBlock(
   design: Design,
   blockId: string,
@@ -413,6 +448,12 @@ function assertOptionalString(value: unknown, path: string): void {
 
 function assertOptionalNumber(value: unknown, path: string): void {
   if (value !== undefined) assertNumber(value, path);
+}
+
+function assertOptionalBoolean(value: unknown, path: string): void {
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new DesignValidationError(`${path} must be a boolean`);
+  }
 }
 
 function assertOptionalCondition(value: unknown, path: string): void {
@@ -609,6 +650,29 @@ export function parseDesign(input: unknown): Design {
       }
       assertString(column.backgroundColor, `${cpath}.backgroundColor`);
       assertPadding(column.padding, `${cpath}.padding`);
+      if (column.borderWidth !== undefined) {
+        assertNumber(column.borderWidth, `${cpath}.borderWidth`);
+        if (column.borderWidth < 0) {
+          throw new DesignValidationError(`${cpath}.borderWidth must be non-negative`);
+        }
+      }
+      assertOptionalString(column.borderColor, `${cpath}.borderColor`);
+      if (
+        column.borderStyle !== undefined &&
+        column.borderStyle !== 'solid' &&
+        column.borderStyle !== 'dashed' &&
+        column.borderStyle !== 'dotted'
+      ) {
+        throw new DesignValidationError(`${cpath}.borderStyle must be solid, dashed or dotted`);
+      }
+      if (column.borderRadius !== undefined) {
+        assertNumber(column.borderRadius, `${cpath}.borderRadius`);
+        if (column.borderRadius < 0) {
+          throw new DesignValidationError(`${cpath}.borderRadius must be non-negative`);
+        }
+      }
+      assertOptionalBoolean(column.hideOnDesktop, `${cpath}.hideOnDesktop`);
+      assertOptionalBoolean(column.hideOnMobile, `${cpath}.hideOnMobile`);
       assertOptionalCondition(column.condition, `${cpath}.condition`);
       if (!Array.isArray(column.blocks)) throw new DesignValidationError(`${cpath}.blocks must be an array`);
       column.blocks.forEach((block, blockIndex) => {

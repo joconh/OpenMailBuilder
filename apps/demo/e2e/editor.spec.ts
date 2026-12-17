@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -229,4 +229,158 @@ test('autosaves edits and restores them after reload', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('email-editor')).toBeVisible();
   await expect(page.locator('[data-block-type="text"]')).toContainText('Autosaved copy');
+});
+
+
+async function setRange(locator: Locator, value: number) {
+  await locator.evaluate((element, next) => {
+    const input = element as HTMLInputElement;
+    input.value = String(next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+}
+
+test('uses vertical sidebar tabs and 1-4 column layouts with presets and custom widths', async ({ page }) => {
+  await expect(page.locator('.omb-tabs')).toHaveCSS('flex-direction', 'column');
+  const tabBoxes = await page
+    .locator('.omb-tabs [role="tab"]')
+    .evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect()));
+  expect(tabBoxes).toHaveLength(6);
+  for (let index = 1; index < tabBoxes.length; index++) {
+    expect(tabBoxes[index]!.y).toBeGreaterThan(tabBoxes[index - 1]!.y);
+  }
+
+  await page.getByTestId('new-btn').click();
+  await expect(page.getByTestId('rows-add-row-4')).toHaveCount(0);
+  for (const count of [1, 2, 3, 4]) {
+    await expect(page.getByTestId(`add-row-${count}`)).toBeVisible();
+  }
+  await page.getByTestId('add-row-4').click();
+  await expect(page.locator('.omb-col')).toHaveCount(4);
+
+  await page.getByTestId('rows-tab').click();
+  await expect(page.getByTestId('rows-add-row-4')).toBeVisible();
+  await expect(page.getByTestId('properties-panel')).toContainText('Row settings');
+
+  await page.getByTestId('row-column-count-2').click();
+  await expect(page.locator('.omb-col')).toHaveCount(2);
+  await page.getByTestId('row-preset-2-33-67').click();
+  await expect(page.locator('.omb-col').nth(0)).toHaveAttribute('style', /width: 33%/);
+  await expect(page.locator('.omb-col').nth(1)).toHaveAttribute('style', /width: 67%/);
+  await expect(page.getByTestId('row-preset-2-33-67')).toHaveClass(/active/);
+
+  await page.getByTestId('row-column-count-3').click();
+  await expect(page.locator('.omb-col')).toHaveCount(3);
+  await page.getByTestId('row-preset-3-25-50-25').click();
+  await expect(page.locator('.omb-col').nth(0)).toHaveAttribute('style', /width: 25%/);
+  await expect(page.locator('.omb-col').nth(1)).toHaveAttribute('style', /width: 50%/);
+  await expect(page.locator('.omb-col').nth(2)).toHaveAttribute('style', /width: 25%/);
+
+  await page.getByTestId('row-column-count-4').click();
+  await expect(page.locator('.omb-col')).toHaveCount(4);
+  await page.getByTestId('row-preset-4-20-20-30-30').click();
+  await expect(page.locator('.omb-col').nth(0)).toHaveAttribute('style', /width: 20%/);
+  await expect(page.locator('.omb-col').nth(1)).toHaveAttribute('style', /width: 20%/);
+  await expect(page.locator('.omb-col').nth(2)).toHaveAttribute('style', /width: 30%/);
+  await expect(page.locator('.omb-col').nth(3)).toHaveAttribute('style', /width: 30%/);
+
+  await page.getByTestId('row-column-count-2').click();
+  await setRange(page.getByTestId('column-width-0'), 70);
+  await expect(page.locator('.omb-col').nth(0)).toHaveAttribute('style', /width: 70%/);
+  await expect(page.locator('.omb-col').nth(1)).toHaveAttribute('style', /width: 30%/);
+});
+
+test('preserves blocks when reducing column count and supports undo and redo', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('add-row-4').click();
+  const columns = page.locator('.omb-col');
+  await expect(columns).toHaveCount(4);
+  await page.getByTestId('rows-tab').click();
+  for (let index = 0; index < 4; index++) {
+    await page.locator('.omb-list-main').first().click();
+    await page.getByTestId(`row-column-${index}`).click();
+    await page.getByTestId('blocks-tab').click();
+    await page.getByTestId('palette-text').click();
+    await page.getByTestId('rows-tab').click();
+  }
+  await expect(page.locator('[data-block-type="text"]')).toHaveCount(4);
+
+  await page.locator('.omb-list-main').first().click();
+  await expect(page.getByTestId('properties-panel')).toContainText('Row settings');
+  await page.getByTestId('row-column-count-2').click();
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(0).locator('[data-block-type="text"]')).toHaveCount(1);
+  await expect(columns.nth(1).locator('[data-block-type="text"]')).toHaveCount(3);
+
+  await page.getByTestId('undo-btn').click();
+  await expect(columns).toHaveCount(4);
+  for (let index = 0; index < 4; index++) {
+    await expect(columns.nth(index).locator('[data-block-type="text"]')).toHaveCount(1);
+  }
+  await page.getByTestId('redo-btn').click();
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(1).locator('[data-block-type="text"]')).toHaveCount(3);
+});
+
+test('edits column styling, transparency and responsive visibility and exports HTML', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('add-row-2').click();
+  const second = page.locator('.omb-col').nth(1);
+  await second.click({ position: { x: 6, y: 6 } });
+  await expect(page.getByTestId('properties-panel')).toContainText('Column settings');
+  await expect(second).toHaveClass(/is-selected/);
+  await expect(page.getByTestId('condition-editor')).toBeVisible();
+
+  await page.getByTestId('column-bg').fill('#0f766e');
+  await setRange(page.getByTestId('column-bg-alpha'), 50);
+  await expect(page.getByTestId('column-bg')).toHaveValue('rgba(15, 118, 110, 0.5)');
+  await expect(second).toHaveCSS('background-color', 'rgba(15, 118, 110, 0.5)');
+  await setRange(page.getByTestId('column-bg-alpha'), 100);
+  await expect(page.getByTestId('column-bg')).toHaveValue('#0f766e');
+  await expect(second).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  await setRange(page.getByTestId('column-bg-alpha'), 50);
+
+  await page.getByTestId('column-padding-top').fill('18');
+  await page.getByTestId('column-border-width').fill('2');
+  await page.getByTestId('column-border-style').selectOption('dashed');
+  await page.getByTestId('column-border-color').fill('#0f172a');
+  await page.getByTestId('column-border-radius').fill('12');
+  await expect(second).toHaveCSS('padding-top', '18px');
+  await expect(second).toHaveCSS('border-top-width', '2px');
+  await expect(second).toHaveCSS('border-top-style', 'dashed');
+  await expect(second).toHaveCSS('border-top-color', 'rgb(15, 23, 42)');
+  await expect(second).toHaveCSS('border-top-left-radius', '12px');
+
+  await page.getByTestId('column-hide-desktop').check();
+  await expect(second).toHaveClass(/is-hide-desktop/);
+  await expect(second).not.toBeVisible();
+  await page.getByTestId('mobile-btn').click();
+  await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+  await expect(second).toBeVisible();
+  await page.getByTestId('column-hide-mobile').check();
+  await expect(second).toHaveClass(/is-hide-mobile/);
+  await expect(second).not.toBeVisible();
+  await page.getByTestId('column-hide-desktop').uncheck();
+  await expect(second).not.toBeVisible();
+  await page.getByTestId('desktop-btn').click();
+  await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
+  await expect(second).toBeVisible();
+  await page.getByTestId('column-hide-desktop').check();
+  await expect(second).not.toBeVisible();
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await page.getByTestId('export-html-code').inputValue();
+  expect(html).toContain('class="omb-col omb-col-hide-desktop omb-col-hide-mobile"');
+  expect(html).toContain('background-color:rgba(15, 118, 110, 0.5);');
+  expect(html).toContain('border:2px dashed #0f172a;');
+  expect(html).toContain('border-radius:12px;');
+  expect(html).toContain('@media (min-width: 601px){.omb-col-hide-desktop{display:none!important;}}');
+  expect(html).toContain('@media (max-width: 600px){.omb-col-hide-mobile{display:none!important;}}');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('preview-btn').click();
+  const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
+  expect(srcdoc).toContain('rgba(15, 118, 110, 0.5)');
+  expect(srcdoc).toContain('omb-col-hide-desktop');
+  await page.getByTestId('modal-close').click();
 });

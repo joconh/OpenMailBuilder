@@ -12,11 +12,11 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 
 ## Features
 
-- **Sections, rows and columns** — 1, 2 or 3 column layouts, column width resizing (10–90% per column, always normalized to 100%), row reorder and delete.
+- **Sections, rows and columns** — 1–4 column layouts with editable column count, presets and custom widths (always normalized to 100%), per-column background, padding, border, radius and desktop/mobile visibility, row reorder and delete.
 - **Content blocks** — Text (H1–H6 and rich text), Image (with captions), Button (borders and font weight), Divider (solid/dashed/dotted), Spacer, Menu (linked navigation), Table (editable headers/rows/cells), Social links, Video thumbnails and raw HTML, all rendered in the same-document canvas.
 - **Drag and drop** — drag from the palette into any column, move blocks within or across columns, reorder rows with a visible row grip, drop indicators and pointer/touch support.
 - **Inline editing & rich text** — double-click a text block to edit in place, or use the properties panel formatting toolbar for bold, italic, underline, H1/H2, paragraphs and safe links.
-- **Properties panel** — typography, colors, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.
+- **Properties panel** — typography, colors with an alpha/transparency slider, alignment, links, spacing, border radius, image upload, merge tags; selected images also show resize handles directly on the canvas.
 - **Content audit** — pure `auditDesign()` checks missing image alt text, empty content, missing CTAs, broken video/social content and unsafe URLs; custom validators can be registered via `auditValidators`, and the editor's Audit tab lists issues and selects the offending block.
 - **Merge tags** — manage design-level tags, insert `{{tag}}` tokens into text/HTML blocks and preview personalization with sample values.
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
