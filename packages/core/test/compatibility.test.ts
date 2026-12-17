@@ -38,7 +38,7 @@ describe('email client compatibility constraints', () => {
     expect(html).toContain('name="color-scheme" content="light dark"');
     expect(html).toContain('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"');
     expect(html).toContain('width="640"');
-    expect(html).toContain('style="width:640px;max-width:100%;');
+    expect(html).toContain('style="width:100%;max-width:640px;');
   });
 
   it('avoids modern layout features that email clients do not support', () => {

@@ -700,6 +700,10 @@
   min-height: 36px;
 }
 
+.omb-canvas.is-mobile .omb-email {
+  max-width: 100%;
+}
+
 .omb-canvas.is-mobile .omb-col {
   width: 100% !important;
 }

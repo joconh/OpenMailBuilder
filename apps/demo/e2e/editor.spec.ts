@@ -49,7 +49,11 @@ test('automatically switches to mobile preview when the window narrows', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
   await expect(page.locator('.omb-stage-meta')).toHaveText('Mobile · 375px');
-  await expect(page.getByTestId('email-canvas')).toHaveCSS('width', '375px');
+  const mobileWidth = await page
+    .getByTestId('email-canvas')
+    .evaluate((element) => element.getBoundingClientRect().width);
+  expect(mobileWidth).toBeGreaterThan(300);
+  expect(mobileWidth).toBeLessThanOrEqual(375);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
@@ -59,6 +63,44 @@ test('automatically switches to mobile preview when the window narrows', async (
   // on a tablet-width window, so it should still switch to mobile.
   await page.setViewportSize({ width: 1000, height: 900 });
   await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+});
+
+test('mobile canvas and preview fit without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('preview-btn').click();
+  await page.getByTestId('preview-mobile-btn').click();
+  await expect(page.getByTestId('preview-stage')).toHaveClass(/is-mobile/);
+  const desktopViewportPreview = page.frameLocator('[data-testid="preview-frame"]');
+  await desktopViewportPreview.locator('h1').waitFor();
+  const desktopPreview = await desktopViewportPreview.locator('html').evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(desktopPreview.clientWidth).toBeGreaterThan(0);
+  expect(desktopPreview.scrollWidth).toBeLessThanOrEqual(desktopPreview.clientWidth);
+  await page.getByTestId('modal-close').click();
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+    const canvas = await page.getByTestId('canvas').evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(canvas.scrollWidth).toBeLessThanOrEqual(canvas.clientWidth);
+
+    await page.getByTestId('preview-btn').click();
+    await expect(page.getByTestId('preview-stage')).toHaveClass(/is-mobile/);
+    const narrowViewportPreview = page.frameLocator('[data-testid="preview-frame"]');
+    await narrowViewportPreview.locator('h1').waitFor();
+    const narrowPreview = await narrowViewportPreview.locator('html').evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(narrowPreview.clientWidth).toBeGreaterThan(0);
+    expect(narrowPreview.scrollWidth).toBeLessThanOrEqual(narrowPreview.clientWidth);
+    await page.getByTestId('modal-close').click();
+  }
 });
 
 test('previews and toggles mobile width', async ({ page }) => {

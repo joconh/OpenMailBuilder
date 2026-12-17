@@ -41,6 +41,14 @@ describe('email HTML renderer', () => {
     expect(html).toContain('class="omb-col"');
   });
 
+  it('uses a fluid container capped at the configured content width', () => {
+    const html = renderEmailHtml(buildDesign());
+    expect(html).toContain('width="640"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:#ffffff;"');
+    expect(html).not.toContain('style="width:640px;max-width:100%;');
+    expect(html).toContain('word-break:break-word;');
+  });
+
   it('renders text with merge tags and inline typography', () => {
     const html = renderEmailHtml(buildDesign());
     expect(html).toContain('Hi {{first_name}}');
