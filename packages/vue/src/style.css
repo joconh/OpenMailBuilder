@@ -1457,12 +1457,16 @@
 }
 
 .omb-modal {
+  --omb-ink: #0f172a;
+  --omb-muted: #64748b;
+  --omb-border: #e2e8f0;
   display: flex;
   flex-direction: column;
   width: min(700px, 100%);
   max-height: min(82vh, 760px);
   border-radius: 14px;
   background: #ffffff;
+  color: var(--omb-ink);
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.35);
   overflow: hidden;
 }
@@ -1499,8 +1503,8 @@
   margin-bottom: 2px;
 }
 
-.omb-code-box,
-.omb-code-input {
+.omb-shell .omb-code-box,
+.omb-shell .omb-code-input {
   width: 100%;
   min-height: 300px;
   resize: vertical;
@@ -1513,6 +1517,11 @@
   font-size: 11.5px;
   line-height: 1.55;
   outline: none;
+}
+
+.omb-shell .omb-code-box::placeholder,
+.omb-shell .omb-code-input::placeholder {
+  color: #94a3b8;
 }
 
 .omb-code-input {

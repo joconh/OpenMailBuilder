@@ -103,6 +103,32 @@ test('mobile canvas and preview fit without horizontal scrolling', async ({ page
   }
 });
 
+test('export and import modals keep code readable with contrast', async ({ page }) => {
+  const modals = [
+    ['export-html-btn', 'export-html-code'],
+    ['export-text-btn', 'export-text-code'],
+    ['export-json-btn', 'export-json-code'],
+    ['import-json-btn', 'import-json-input'],
+  ];
+  for (const [open, code] of modals) {
+    await page.getByTestId(open).click();
+    const box = page.getByTestId(code);
+    await expect(box).toBeVisible();
+    await expect(box).toHaveCSS('color', 'rgb(226, 232, 240)');
+    await expect(box).toHaveCSS('background-color', 'rgb(15, 23, 42)');
+    await page.getByTestId('modal-close').click();
+  }
+
+  await page.evaluate(() => {
+    document.querySelector('.omb-shell')?.classList.replace('is-theme-light', 'is-theme-dark');
+  });
+  await page.getByTestId('export-html-btn').click();
+  await expect(page.getByTestId('modal')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.getByTestId('modal').locator('h2')).toHaveCSS('color', 'rgb(15, 23, 42)');
+  await expect(page.getByTestId('export-html-code')).toHaveCSS('color', 'rgb(226, 232, 240)');
+  await page.getByTestId('modal-close').click();
+});
+
 test('previews and toggles mobile width', async ({ page }) => {
   await page.getByTestId('new-btn').click();
   await page.getByTestId('palette-text').click();
