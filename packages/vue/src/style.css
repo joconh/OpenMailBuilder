@@ -298,7 +298,7 @@
 
 .omb-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-bottom: 1px solid var(--omb-border);
   background: #ffffff;
 }
@@ -1589,6 +1589,12 @@
   }
   .omb-sidebar-right {
     width: 260px;
+  }
+}
+
+@media (max-width: 600px) {
+  .omb-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

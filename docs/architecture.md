@@ -74,7 +74,7 @@ Concrete driven adapters:
 
 Driving adapter. Components only call `Editor` methods and read `EditorState` snapshots through `useEditorState`.
 
-- `EmailEditor.vue` — shell, toolbar, ARIA tabs (including History version snapshots), keyboard shortcuts, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
+- `EmailEditor.vue` — shell, toolbar, ARIA tabs (including History version snapshots), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; double-click inline text editing; selected-image resize handles on canvas; sanitized `v-html`.
 - `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload (respects restrictions), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.

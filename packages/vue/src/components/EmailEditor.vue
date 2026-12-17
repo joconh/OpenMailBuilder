@@ -72,6 +72,7 @@ type ModalState =
 const activeTab = ref<Tab>('blocks');
 const modal = ref<ModalState>(null);
 const modalEl = ref<HTMLElement | null>(null);
+const stageEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
 const savedRows = ref<SavedRow[]>([]);
@@ -109,9 +110,23 @@ const autosaveLabel = computed(() => {
 });
 
 const design = computed(() => state.value.design);
+const MOBILE_PREVIEW_GUTTER = 48;
+let lastResponsivePreviewMode: 'mobile' | 'desktop' | null = null;
 const canUndo = computed(() => state.value.canUndo);
 const canRedo = computed(() => state.value.canRedo);
 const isMobile = computed(() => state.value.previewMode === 'mobile');
+
+function syncPreviewModeToViewport() {
+  if (typeof window === 'undefined') return;
+  const stageWidth = stageEl.value?.clientWidth ?? 0;
+  const availableWidth = stageWidth > 0 ? stageWidth : window.innerWidth;
+  const contentWidth = editor.getState().design.body.contentWidth;
+  const target =
+    availableWidth < contentWidth + MOBILE_PREVIEW_GUTTER ? 'mobile' : 'desktop';
+  if (target === lastResponsivePreviewMode) return;
+  lastResponsivePreviewMode = target;
+  if (editor.getState().previewMode !== target) editor.setPreviewMode(target);
+}
 
 const exportHtml = computed(() => editor.exportHtml());
 const exportText = computed(() => editor.exportText());
@@ -577,6 +592,11 @@ watch(modal, async (next, previous) => {
 });
 
 watch(
+  () => state.value.design.body.contentWidth,
+  () => syncPreviewModeToViewport(),
+);
+
+watch(
   () => state.value.design,
   () => {
     if (!props.autosave) return;
@@ -602,12 +622,15 @@ watch(
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('resize', syncPreviewModeToViewport);
+  syncPreviewModeToViewport();
   void refreshSavedRows();
   void refreshTemplates();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('resize', syncPreviewModeToViewport);
   if (statusTimer) clearTimeout(statusTimer);
   clearAutosaveTimer();
 });
@@ -1119,7 +1142,7 @@ onBeforeUnmount(() => {
         </div>
       </aside>
 
-      <main class="omb-stage">
+      <main ref="stageEl" class="omb-stage">
         <div class="omb-stage-bar">
           <span class="omb-stage-title">Canvas</span>
           <span class="omb-stage-meta">

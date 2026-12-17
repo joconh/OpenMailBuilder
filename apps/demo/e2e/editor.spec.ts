@@ -42,6 +42,25 @@ test('builds a two-column layout and exports HTML', async ({ page }) => {
   await page.getByTestId('modal-close').click();
 });
 
+test('automatically switches to mobile preview when the window narrows', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+  await expect(page.locator('.omb-stage-meta')).toHaveText('Mobile · 375px');
+  await expect(page.getByTestId('email-canvas')).toHaveCSS('width', '375px');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
+  await expect(page.locator('.omb-stage-meta')).toContainText('Desktop');
+
+  // With both sidebars visible, the canvas can be narrower than the email even
+  // on a tablet-width window, so it should still switch to mobile.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+});
+
 test('previews and toggles mobile width', async ({ page }) => {
   await page.getByTestId('new-btn').click();
   await page.getByTestId('palette-text').click();

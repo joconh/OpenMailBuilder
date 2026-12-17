@@ -124,6 +124,50 @@ describe('EmailEditor component', () => {
     expect(wrapper.find('[data-testid="modal"]').exists()).toBe(false);
   });
 
+  it('switches preview to mobile automatically when the viewport narrows', async () => {
+    const originalWidth = window.innerWidth;
+    const setWidth = (width: number) => {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: width,
+      });
+      window.dispatchEvent(new Event('resize'));
+    };
+    try {
+      setWidth(390);
+      const { wrapper, editor } = setup();
+      await nextTick();
+      expect(editor.getState().previewMode).toBe('mobile');
+      expect(wrapper.find('[data-testid="canvas"]').classes()).toContain('is-mobile');
+      expect(wrapper.find('.omb-stage-meta').text()).toContain('Mobile');
+
+      await wrapper.find('[data-testid="desktop-btn"]').trigger('click');
+      expect(editor.getState().previewMode).toBe('desktop');
+      setWidth(420);
+      await nextTick();
+      expect(editor.getState().previewMode).toBe('desktop');
+
+      setWidth(900);
+      await nextTick();
+      expect(editor.getState().previewMode).toBe('desktop');
+      expect(wrapper.find('[data-testid="canvas"]').classes()).not.toContain('is-mobile');
+
+      setWidth(600);
+      await nextTick();
+      expect(editor.getState().previewMode).toBe('mobile');
+      expect(wrapper.find('[data-testid="canvas"]').classes()).toContain('is-mobile');
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalWidth,
+      });
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
+
   it('previews the exported email in a sandboxed iframe', async () => {
     const { wrapper } = setup();
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
