@@ -138,6 +138,27 @@
   background: var(--omb-danger);
 }
 
+.omb-autosave-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: #fef2f2;
+  border-bottom: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 9;
+}
+
+.omb-autosave-banner .omb-btn {
+  background: #ffffff;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
 @keyframes omb-pulse {
   0%,
   100% {
@@ -1789,6 +1810,9 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 160;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 8px 16px;
   border-radius: 999px;
   background: #0f172a;
@@ -1796,6 +1820,20 @@
   font-size: 12px;
   font-weight: 550;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+}
+
+.omb-toast-action {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #5eead4;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.omb-toast-action:hover {
+  color: #99f6e4;
 }
 
 /* Modal */

@@ -21,6 +21,7 @@ import EmailCanvas from './EmailCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
 import { createBrowserEditor } from '../createBrowserEditor.js';
 import { designHasWork, type ConfirmActionHandler, type ConfirmActionRequest } from '../confirm.js';
+import type { AutosaveState, AutosaveStatus } from '../autosave.js';
 import { useEditorState } from '../useEditorState.js';
 
 const props = withDefaults(
@@ -31,10 +32,14 @@ const props = withDefaults(
     autosave?: boolean;
     autosaveDelay?: number;
     confirmAction?: ConfirmActionHandler;
+    closeOnBackdrop?: boolean;
   }>(),
-  { brand: true, autosave: true, autosaveDelay: 800 },
+  { brand: true, autosave: true, autosaveDelay: 800, closeOnBackdrop: true },
 );
-const emit = defineEmits<{ (e: 'ready', editor: Editor): void }>();
+const emit = defineEmits<{
+  (e: 'ready', editor: Editor): void;
+  (e: 'autosave-change', status: AutosaveStatus): void;
+}>();
 
 const editor = props.editor ?? createBrowserEditor();
 for (const tool of props.customTools ?? []) {
@@ -83,6 +88,7 @@ const pendingConfirm = ref<{
 const stageEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
+const statusAction = ref<{ label: string; run: () => void } | null>(null);
 const savedRows = ref<SavedRow[]>([]);
 const savedBlocks = ref<SavedBlock[]>([]);
 const templates = ref<Template[]>([]);
@@ -97,10 +103,18 @@ const previewDark = ref(false);
 const sampleData = reactive<Record<string, string>>({});
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
-type AutosaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 const autosaveState = ref<AutosaveState>('idle');
 const autosaveError = ref('');
+const dirty = ref(false);
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(
+  [autosaveState, autosaveError],
+  ([state, error]) => {
+    emit('autosave-change', { state, error: error || null });
+  },
+  { immediate: true },
+);
 
 const autosaveLabel = computed(() => {
   switch (autosaveState.value) {
@@ -209,12 +223,24 @@ const selectedBlockForSave = computed(() => {
   return findBlock(state.value.design, selected.id)?.block.id ?? null;
 });
 
-function setStatus(message: string) {
+function setStatus(message: string, action?: { label: string; run: () => void }) {
   status.value = message;
+  statusAction.value = action ?? null;
   if (statusTimer) clearTimeout(statusTimer);
   statusTimer = setTimeout(() => {
-    if (status.value === message) status.value = '';
-  }, 2600);
+    if (status.value === message) {
+      status.value = '';
+      statusAction.value = null;
+    }
+  }, action ? 5000 : 2600);
+}
+
+function runStatusAction() {
+  const action = statusAction.value;
+  if (statusTimer) clearTimeout(statusTimer);
+  status.value = '';
+  statusAction.value = null;
+  action?.run();
 }
 
 async function refreshSavedRows() {
@@ -272,6 +298,7 @@ async function runAutosave() {
   try {
     await editor.saveDesign();
     autosaveState.value = 'saved';
+    dirty.value = false;
   } catch (error) {
     autosaveState.value = 'error';
     autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
@@ -284,6 +311,7 @@ async function saveDesign() {
     await editor.saveDesign();
     autosaveState.value = 'saved';
     autosaveError.value = '';
+    dirty.value = false;
     setStatus('Design saved');
   } catch (error) {
     autosaveState.value = 'error';
@@ -295,6 +323,8 @@ async function saveDesign() {
 async function loadDesign() {
   try {
     await editor.loadDesign();
+    await nextTick();
+    dirty.value = false;
     setStatus('Saved design loaded');
   } catch (error) {
     setStatus(error instanceof Error ? error.message : 'Could not load design');
@@ -339,8 +369,22 @@ function openModal(type: Exclude<ModalState, null>['type']) {
   modal.value = { type } as ModalState;
 }
 
-function closeModal() {
+async function closeModal() {
+  if (modal.value?.type === 'import-json' && importText.value.trim()) {
+    const confirmed = await confirmDestructive({
+      title: 'Discard pasted JSON?',
+      message: 'The JSON you pasted has not been imported yet and will be lost.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+  }
   modal.value = null;
+}
+
+function onBackdropClick() {
+  if (props.closeOnBackdrop) void closeModal();
 }
 
 async function applyImport() {
@@ -419,6 +463,14 @@ async function insertSavedRow(id: string) {
 }
 
 async function deleteSavedRow(id: string) {
+  const confirmed = await confirmDestructive({
+    title: 'Delete saved row?',
+    message: 'This saved row will be permanently removed.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+  });
+  if (!confirmed) return;
   try {
     await editor.deleteSavedRow(id);
     await refreshSavedRows();
@@ -450,6 +502,14 @@ async function insertSavedBlock(id: string) {
 }
 
 async function deleteSavedBlock(id: string) {
+  const confirmed = await confirmDestructive({
+    title: 'Delete saved block?',
+    message: 'This saved block will be permanently removed.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+  });
+  if (!confirmed) return;
   try {
     await editor.deleteSavedBlock(id);
     await refreshSavedBlocks();
@@ -490,6 +550,14 @@ async function saveTemplate() {
 }
 
 async function deleteTemplate(id: string) {
+  const confirmed = await confirmDestructive({
+    title: 'Delete template?',
+    message: 'This saved template will be permanently removed.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+  });
+  if (!confirmed) return;
   try {
     await editor.deleteTemplate(id);
     await refreshTemplates();
@@ -529,12 +597,37 @@ async function restoreVersion(id: string) {
 }
 
 async function deleteVersion(id: string) {
+  const confirmed = await confirmDestructive({
+    title: 'Delete version?',
+    message: 'This saved version will be permanently removed.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+  });
+  if (!confirmed) return;
   try {
     await editor.deleteVersion(id);
     await refreshVersions();
   } catch (error) {
     setStatus(error instanceof Error ? error.message : 'Could not delete version');
   }
+}
+
+function removeRowWithUndo(rowId: string) {
+  editor.removeRow(rowId);
+  setStatus('Row deleted', { label: 'Undo', run: () => editor.undo() });
+}
+
+function removeBlockWithUndo(blockId: string) {
+  editor.removeBlock(blockId);
+  setStatus('Block deleted', { label: 'Undo', run: () => editor.undo() });
+}
+
+function onCanvasDeleted(kind: 'row' | 'block') {
+  setStatus(kind === 'row' ? 'Row deleted' : 'Block deleted', {
+    label: 'Undo',
+    run: () => editor.undo(),
+  });
 }
 
 function formatVersionDate(timestamp: number): string {
@@ -628,10 +721,10 @@ function onKeydown(event: KeyboardEvent) {
     const selected = editor.getState().selected;
     if (selected?.kind === 'block') {
       event.preventDefault();
-      editor.removeBlock(selected.id);
+      removeBlockWithUndo(selected.id);
     } else if (selected?.kind === 'row') {
       event.preventDefault();
-      editor.removeRow(selected.id);
+      removeRowWithUndo(selected.id);
     }
   }
 }
@@ -665,6 +758,7 @@ watch(
 watch(
   () => state.value.design,
   () => {
+    dirty.value = true;
     if (!props.autosave) return;
     clearAutosaveTimer();
     autosaveState.value = 'pending';
@@ -682,13 +776,32 @@ watch(
       clearAutosaveTimer();
       autosaveState.value = 'idle';
       autosaveError.value = '';
+      dirty.value = editor.getState().design.rows.length > 0;
+    } else if (dirty.value) {
+      autosaveState.value = 'pending';
+      autosaveTimer = setTimeout(() => {
+        autosaveTimer = undefined;
+        void runAutosave();
+      }, props.autosaveDelay);
     }
   },
 );
 
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  const unsaved =
+    autosaveState.value === 'pending' ||
+    autosaveState.value === 'saving' ||
+    autosaveState.value === 'error' ||
+    (!props.autosave && dirty.value);
+  if (!unsaved) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('resize', syncPreviewModeToViewport);
+  window.addEventListener('beforeunload', onBeforeUnload);
   syncPreviewModeToViewport();
   void refreshSavedRows();
   void refreshTemplates();
@@ -697,6 +810,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('resize', syncPreviewModeToViewport);
+  window.removeEventListener('beforeunload', onBeforeUnload);
   if (statusTimer) clearTimeout(statusTimer);
   clearAutosaveTimer();
 });
@@ -729,6 +843,18 @@ onBeforeUnmount(() => {
         >
           <span class="omb-autosave-dot" aria-hidden="true" />
           {{ autosaveLabel }}
+        </span>
+        <span
+          v-else
+          class="omb-autosave"
+          :class="{ 'is-pending': dirty }"
+          :title="dirty ? 'Autosave is off. Save manually to keep your changes.' : 'Autosave is off'"
+          role="status"
+          aria-live="polite"
+          data-testid="autosave-off"
+        >
+          <span class="omb-autosave-dot" aria-hidden="true" />
+          {{ dirty ? 'Unsaved changes' : 'Manual save' }}
         </span>
       </div>
 
@@ -806,6 +932,23 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </header>
+
+    <div
+      v-if="autosave && autosaveState === 'error'"
+      class="omb-autosave-banner"
+      role="alert"
+      data-testid="autosave-error"
+    >
+      <span>Autosave failed: {{ autosaveError || 'Could not save design' }}</span>
+      <button
+        type="button"
+        class="omb-btn omb-btn-small"
+        data-testid="autosave-retry"
+        @click="runAutosave"
+      >
+        Retry
+      </button>
+    </div>
 
     <div class="omb-workspace">
       <aside class="omb-sidebar omb-sidebar-left">
@@ -938,7 +1081,7 @@ onBeforeUnmount(() => {
                     class="omb-icon-btn omb-danger"
                     title="Delete row"
                     aria-label="Delete row"
-                    @click="editor.removeRow(row.id)"
+                    @click="removeRowWithUndo(row.id)"
                   >
                     <AppIcon name="trash" :size="14" />
                   </button>
@@ -1215,7 +1358,12 @@ onBeforeUnmount(() => {
             {{ isMobile ? 'Mobile · 375px' : `Desktop · ${design.body.contentWidth}px` }}
           </span>
         </div>
-        <EmailCanvas :editor="editor" :state="state" @open-templates="selectTab('templates')" />
+        <EmailCanvas
+          :editor="editor"
+          :state="state"
+          @open-templates="selectTab('templates')"
+          @deleted="onCanvasDeleted"
+        />
       </main>
 
       <aside class="omb-sidebar omb-sidebar-right">
@@ -1227,9 +1375,20 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <div v-if="status" class="omb-toast" role="status" data-testid="toast">{{ status }}</div>
+    <div v-if="status" class="omb-toast" role="status" data-testid="toast">
+      <span>{{ status }}</span>
+      <button
+        v-if="statusAction"
+        type="button"
+        class="omb-toast-action"
+        data-testid="toast-action"
+        @click="runStatusAction"
+      >
+        {{ statusAction.label }}
+      </button>
+    </div>
 
-    <div v-if="modal" class="omb-modal-backdrop" @click.self="closeModal">
+    <div v-if="modal" class="omb-modal-backdrop" @click.self="onBackdropClick">
       <div
         ref="modalEl"
         class="omb-modal"

@@ -16,7 +16,7 @@ import {
 } from '../drag.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
-const emit = defineEmits<{ (e: 'open-templates'): void }>();
+const emit = defineEmits<{ (e: 'open-templates'): void; (e: 'deleted', kind: 'row' | 'block'): void }>();
 
 const design = computed(() => props.state.design);
 const rows = computed(() => props.state.design.rows);
@@ -190,6 +190,16 @@ function addTextTo(row: Row, column: Column) {
 function addRow() {
   props.editor.addRow(1);
 }
+
+function removeRow(rowId: string) {
+  props.editor.removeRow(rowId);
+  emit('deleted', 'row');
+}
+
+function removeBlock(blockId: string) {
+  props.editor.removeBlock(blockId);
+  emit('deleted', 'block');
+}
 </script>
 
 <template>
@@ -283,7 +293,7 @@ function addRow() {
             title="Delete row"
             aria-label="Delete row"
             :data-testid="`delete-row-${rowIndex}`"
-            @click.stop="editor.removeRow(row.id)"
+            @click.stop="removeRow(row.id)"
           >
             <AppIcon name="trash" :size="15" />
           </button>
@@ -372,7 +382,7 @@ function addRow() {
                   title="Delete block"
                   aria-label="Delete block"
                   :data-testid="`delete-block-${block.id}`"
-                  @click.stop="editor.removeBlock(block.id)"
+                  @click.stop="removeBlock(block.id)"
                 >
                   <AppIcon name="trash" :size="15" />
                 </button>
