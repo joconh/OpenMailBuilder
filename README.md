@@ -97,6 +97,27 @@ The component emits `ready` with the `Editor` instance and accepts `customTools`
 
 User-initiated replacements (New, template Use, version Restore, JSON Import) ask for confirmation when the design contains content and use `editor.replaceDesign()`, which keeps the previous design and selection on the undo stack. Programmatic `editor.setDesign()` still resets history.
 
+### Composable chrome
+
+`<EmailEditor>` is the batteries-included shell. Hosts that own their toolbar or panels can replace `topbar`, `sidebar-left`, and `sidebar-right` with scoped slots while keeping editor state, persistence, dialogs, and modal flows:
+
+```vue
+<EmailEditor :editor="editor" autosave>
+  <template #topbar="{ actions, messages, design }">
+    <header>
+      <strong>{{ design.name }}</strong>
+      <button @click="actions.openModal('preview')">{{ messages.preview }}</button>
+      <button @click="actions.save()">{{ messages.save }}</button>
+    </header>
+  </template>
+  <template #sidebar-right="{ editor, state }">
+    <PropertiesPanel :editor="editor" :state="state" />
+  </template>
+</EmailEditor>
+```
+
+The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
+
 ### Custom tools
 
 ```ts
