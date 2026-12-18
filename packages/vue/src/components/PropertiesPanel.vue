@@ -4,7 +4,6 @@ import {
   CONDITION_OPERATORS,
   LINK_TYPES,
   SOCIAL_NETWORKS,
-  applyTextFormat,
   buildLinkUrl,
   customFieldOptions,
   customToolGroups,
@@ -20,22 +19,14 @@ import {
   type Padding,
   type SocialLink,
   type SocialNetwork,
-  type TextFormat,
 } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
-  activeTextBlockId,
-  applyClearFormattingCommand,
-  applyTextAlignCommand,
   applyTextColorCommand,
-  applyTextFontSizeCommand,
-  applyTextFormatCommand,
   applyTextLinkCommand,
   clearTextSelection,
-  clearTextFormattingHtml,
-  textFormatState,
 } from '../textEditing.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
@@ -97,9 +88,6 @@ const blockBackground = computed(() => {
   if (!current || current.type === 'button' || current.type === 'social') return null;
   return current;
 });
-const textSessionActive = computed(
-  () => !!textBlock.value && activeTextBlockId.value === textBlock.value.id,
-);
 
 const panelTitle = computed(() => {
   if (row.value) return 'Row settings';
@@ -486,48 +474,11 @@ function appendMergeTag(tag: string) {
   props.editor.updateBlock(current.id, { content: `${current.content}{{${tag}}}` });
 }
 
-function formatText(format: TextFormat) {
-  const current = textBlock.value;
-  if (!current) return;
-  if (applyTextFormatCommand(format)) return;
-  props.editor.updateBlock(
-    current.id,
-    { content: applyTextFormat(current.content, format) },
-    { coalesceKey: `${current.id}:content` },
-  );
-}
-
-function clearFormatting() {
-  const current = textBlock.value;
-  if (!current) return;
-  if (applyClearFormattingCommand()) return;
-  props.editor.updateBlock(
-    current.id,
-    { content: clearTextFormattingHtml(current.content) },
-    { coalesceKey: `${current.id}:content` },
-  );
-}
-
 function updateTextColor(value: string) {
   const current = textBlock.value;
   if (!current) return;
   if (applyTextColorCommand(value)) return;
   updateBlockField('color', value);
-}
-
-function updateTextFontSize(value: number) {
-  const current = textBlock.value;
-  if (!current) return;
-  if (applyTextFontSizeCommand(value)) return;
-  updateBlockField('fontSize', value);
-}
-
-function updateTextAlign(value: string) {
-  const current = textBlock.value;
-  if (!current) return;
-  const align = value === 'center' || value === 'right' ? value : 'left';
-  if (applyTextAlignCommand(align)) return;
-  updateBlockField('align', align);
 }
 
 function onTextContentInput(event: Event) {
@@ -850,177 +801,7 @@ async function onImageFile(event: Event) {
         />
       </label>
       <div class="omb-field">
-        <span>Format</span>
-        <div class="omb-format-toolbar" role="toolbar" aria-label="Text formatting">
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Bold"
-            aria-label="Bold"
-            data-testid="format-bold"
-            :class="{ active: textSessionActive && textFormatState.bold }"
-            @mousedown.prevent
-            @click="formatText('bold')"
-          >
-            <strong>B</strong>
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Italic"
-            aria-label="Italic"
-            data-testid="format-italic"
-            :class="{ active: textSessionActive && textFormatState.italic }"
-            @mousedown.prevent
-            @click="formatText('italic')"
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Underline"
-            aria-label="Underline"
-            data-testid="format-underline"
-            :class="{ active: textSessionActive && textFormatState.underline }"
-            @mousedown.prevent
-            @click="formatText('underline')"
-          >
-            <u>U</u>
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Strikethrough"
-            aria-label="Strikethrough"
-            data-testid="format-strikethrough"
-            :class="{ active: textSessionActive && textFormatState.strikethrough }"
-            @mousedown.prevent
-            @click="formatText('strikethrough')"
-          >
-            <s>S</s>
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Superscript"
-            aria-label="Superscript"
-            data-testid="format-superscript"
-            :class="{ active: textSessionActive && textFormatState.superscript }"
-            @mousedown.prevent
-            @click="formatText('superscript')"
-          >
-            x²
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Subscript"
-            aria-label="Subscript"
-            data-testid="format-subscript"
-            :class="{ active: textSessionActive && textFormatState.subscript }"
-            @mousedown.prevent
-            @click="formatText('subscript')"
-          >
-            x₂
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Clear formatting"
-            aria-label="Clear formatting"
-            data-testid="format-clear"
-            @mousedown.prevent
-            @click="clearFormatting"
-          >
-            Tx
-          </button>
-          <span class="omb-format-sep" />
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 1"
-            aria-label="Heading 1"
-            data-testid="format-h1"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h1' }"
-            @mousedown.prevent
-            @click="formatText('h1')"
-          >
-            H1
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 2"
-            aria-label="Heading 2"
-            data-testid="format-h2"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h2' }"
-            @mousedown.prevent
-            @click="formatText('h2')"
-          >
-            H2
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 3"
-            aria-label="Heading 3"
-            data-testid="format-h3"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h3' }"
-            @mousedown.prevent
-            @click="formatText('h3')"
-          >
-            H3
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 4"
-            aria-label="Heading 4"
-            data-testid="format-h4"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h4' }"
-            @mousedown.prevent
-            @click="formatText('h4')"
-          >
-            H4
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 5"
-            aria-label="Heading 5"
-            data-testid="format-h5"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h5' }"
-            @mousedown.prevent
-            @click="formatText('h5')"
-          >
-            H5
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Heading 6"
-            aria-label="Heading 6"
-            data-testid="format-h6"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'h6' }"
-            @mousedown.prevent
-            @click="formatText('h6')"
-          >
-            H6
-          </button>
-          <button
-            type="button"
-            class="omb-format-btn"
-            title="Paragraph"
-            aria-label="Paragraph"
-            data-testid="format-paragraph"
-            :class="{ active: textSessionActive && textFormatState.blockType === 'p' }"
-            @mousedown.prevent
-            @click="formatText('paragraph')"
-          >
-            ¶
-          </button>
-        </div>
+        <span>Link</span>
         <form class="omb-inline-form" @submit.prevent="applyLink">
           <select v-model="linkType" aria-label="Link type" data-testid="prop-link-type">
             <option v-for="type in LINK_TYPES" :key="type.id" :value="type.id">{{ type.label }}</option>
@@ -1051,36 +832,14 @@ async function onImageFile(event: Event) {
           <input v-model="linkUtmCampaign" type="text" placeholder="spring-sale" data-testid="prop-link-utm-campaign" />
         </label>
       </div>
-      <div class="omb-field-grid">
-        <label class="omb-field">
-          <span>Font size</span>
-          <input
-            type="number"
-            min="8"
-            max="72"
-            :value="textSessionActive ? textFormatState.fontSize : textBlock.fontSize"
-            data-testid="prop-font-size"
-            @input="updateTextFontSize(inputNumber($event))"
-          />
-        </label>
-        <label class="omb-field">
-          <span>Line height</span>
-          <input
-            type="number"
-            min="8"
-            max="120"
-            :value="textBlock.lineHeight"
-            @input="updateBlockField('lineHeight', inputNumber($event))"
-          />
-        </label>
-      </div>
       <label class="omb-field">
-        <span>Text color</span>
-        <ColorField
-          :model-value="textSessionActive ? textFormatState.color : textBlock.color"
-          label="Text color"
-          test-id="prop-text-color"
-          @update:model-value="updateTextColor"
+        <span>Line height</span>
+        <input
+          type="number"
+          min="8"
+          max="120"
+          :value="textBlock.lineHeight"
+          @input="updateBlockField('lineHeight', inputNumber($event))"
         />
       </label>
       <div v-if="colorGroups.length" class="omb-color-groups">
@@ -1101,18 +860,6 @@ async function onImageFile(event: Event) {
           </div>
         </div>
       </div>
-      <label class="omb-field">
-        <span>Alignment</span>
-        <select
-          :value="textSessionActive ? textFormatState.align : textBlock.align"
-          data-testid="prop-align"
-          @change="updateTextAlign(inputValue($event))"
-        >
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
-        </select>
-      </label>
       <label class="omb-field">
         <span>Font family</span>
         <select

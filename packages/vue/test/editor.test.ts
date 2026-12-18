@@ -67,12 +67,16 @@ describe('EmailEditor component', () => {
     const { wrapper, editor } = setup();
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
     await wrapper.find('[data-testid="prop-content"]').setValue('Hello');
-    await wrapper.find('[data-testid="format-bold"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-block-type="text"] .omb-text-content').trigger('click');
+    await nextTick();
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
       content: '<strong>Hello</strong>',
     });
 
-    await wrapper.find('[data-testid="format-h2"]').trigger('click');
+    await wrapper.find('[data-testid="inline-block-type"]').setValue('h2');
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
       content: '<h2><strong>Hello</strong></h2>',
     });

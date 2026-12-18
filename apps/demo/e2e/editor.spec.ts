@@ -177,7 +177,8 @@ test('formats text, previews merge data in dark mobile mode and exports plain te
   await page.getByTestId('new-btn').click();
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('Hello {{first_name}}');
-  await page.getByTestId('format-bold').click();
+  await page.locator('[data-block-type="text"] .omb-text-content').click();
+  await page.getByTestId('inline-format-bold').click();
   await expect(page.getByTestId('prop-content')).toHaveValue('<strong>Hello {{first_name}}</strong>');
 
   await page.getByTestId('preview-btn').click();
@@ -521,7 +522,7 @@ async function selectContentText(locator: Locator, start: number, end: number) {
   );
 }
 
-test('formats selected text with the inline toolbar and selection-aware sidebar controls', async ({ page }) => {
+test('formats selected text with the inline toolbar without duplicate sidebar controls', async ({ page }) => {
   await page.getByTestId('new-btn').click();
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('<p>Hello world</p>');
@@ -532,11 +533,16 @@ test('formats selected text with the inline toolbar and selection-aware sidebar 
   await selectContentText(content, 6, 11);
   await page.getByTestId('inline-format-bold').click();
   await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello <strong>world</strong></p>');
-  await expect(page.getByTestId('format-bold')).toHaveClass(/active/);
   await expect(page.getByTestId('inline-format-bold')).toHaveClass(/active/);
+  for (const id of ['format-bold', 'format-h1', 'prop-font-size', 'prop-text-color', 'prop-align']) {
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  }
+  await expect(page.getByTestId('prop-content')).toBeVisible();
+  await expect(page.getByTestId('format-link-input')).toBeVisible();
+  await expect(page.getByTestId('prop-link-utm-source')).toBeVisible();
 
   await selectContentText(content, 6, 11);
-  await page.getByTestId('format-italic').click();
+  await page.getByTestId('inline-format-italic').click();
   await expect(page.getByTestId('prop-content')).toHaveValue(/<em>world<\/em>|<em><strong>world<\/strong><\/em>/);
 
   await selectContentText(content, 6, 11);

@@ -616,45 +616,6 @@
   justify-content: center;
 }
 
-.omb-format-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-}
-
-.omb-format-btn {
-  display: inline-grid;
-  place-items: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--omb-border);
-  border-radius: 6px;
-  background: #ffffff;
-  color: var(--omb-ink);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.omb-format-btn:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-}
-
-.omb-format-btn.active {
-  border-color: var(--omb-accent);
-  background: #ccfbf1;
-  color: var(--omb-accent-strong);
-}
-
-.omb-format-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--omb-border);
-  margin: 0 2px;
-}
 
 .omb-row {
   position: relative;

@@ -217,7 +217,7 @@ describe('alpha color picker coverage', () => {
     await expectControls(['prop-body-bg', 'prop-body-text-color', 'prop-body-link-color']);
 
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
-    await expectControls(['prop-text-bg', 'prop-text-color']);
+    await expectControls(['prop-text-bg']);
     await wrapper.find('[data-testid="palette-button"]').trigger('click');
     await expectControls(['prop-button-bg', 'prop-button-color', 'prop-button-border-color']);
     await wrapper.find('[data-testid="palette-table"]').trigger('click');

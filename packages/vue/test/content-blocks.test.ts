@@ -16,15 +16,20 @@ function setup() {
 }
 
 describe('heading toolbar and menu/table blocks', () => {
-  it('formats text with H3 through H6', async () => {
+  it('formats text with H3 through H6 from the inline toolbar', async () => {
     const { wrapper, editor } = setup();
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
     await wrapper.find('[data-testid="prop-content"]').setValue('Headline');
-    await wrapper.find('[data-testid="format-h3"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-block-type="text"] .omb-text-content').trigger('click');
+    await nextTick();
+    await nextTick();
+    await wrapper.find('[data-testid="inline-block-type"]').setValue('h3');
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
       content: '<h3>Headline</h3>',
     });
-    await wrapper.find('[data-testid="format-h6"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="inline-block-type"]').setValue('h6');
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
       content: '<h6>Headline</h6>',
     });

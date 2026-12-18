@@ -122,9 +122,9 @@ describe('inline text editing and Unlayer-style formatting', () => {
       '<p>Hello <strong>world</strong></p>',
     );
     await nextTick();
-    expect(wrapper.find('[data-testid="format-bold"]').classes()).toContain('active');
+    expect(wrapper.find('[data-testid="inline-format-bold"]').classes()).toContain('active');
 
-    await wrapper.find('[data-testid="format-italic"]').trigger('click');
+    await wrapper.find('[data-testid="inline-format-italic"]').trigger('click');
     await nextTick();
     expect(firstTextContent(editor)).toContain('<em>');
     expect(firstTextContent(editor)).toContain('<strong>');
@@ -374,6 +374,71 @@ describe('Word-like duplicate-free inline formatting', () => {
     await setColorPicker(wrapper, 'inline-color', '#0000ff');
     await nextTick();
     expect(firstTextContent(editor).match(/<span/g)).toHaveLength(1);
+    wrapper.unmount();
+  });
+});
+
+describe('text block sidebar deduplication', () => {
+  it('removes duplicated formatting controls while keeping unique text settings', async () => {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    const panel = wrapper.find('[data-testid="properties-panel"]');
+    for (const id of [
+      'format-bold',
+      'format-italic',
+      'format-underline',
+      'format-strikethrough',
+      'format-superscript',
+      'format-subscript',
+      'format-clear',
+      'format-h1',
+      'format-h2',
+      'format-h3',
+      'format-h4',
+      'format-h5',
+      'format-h6',
+      'format-paragraph',
+      'prop-font-size',
+      'prop-text-color',
+      'prop-align',
+    ]) {
+      expect(panel.find(`[data-testid="${id}"]`).exists(), id).toBe(false);
+    }
+    for (const id of [
+      'prop-content',
+      'prop-text-bg',
+      'format-link-input',
+      'format-link-btn',
+      'prop-link-utm-source',
+      'prop-link-utm-medium',
+      'prop-link-utm-campaign',
+      'prop-text-font',
+    ]) {
+      expect(panel.find(`[data-testid="${id}"]`).exists(), id).toBe(true);
+    }
+    expect(panel.text()).toContain('Line height');
+    editor.setMergeTags(['first_name']);
+    await nextTick();
+    expect(panel.find('.omb-tag-btn').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('still applies palette colors to the selection or block', async () => {
+    let n = 0;
+    const editor = createBrowserEditor({
+      idGenerator: (prefix) => `${prefix}-${++n}`,
+      config: { colorGroups: [{ name: 'Brand', colors: ['#ef4444'] }] },
+    });
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false },
+      attachTo: document.body,
+    });
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="color-swatch-Brand-0"]').trigger('click');
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]).toMatchObject({
+      color: '#ef4444',
+    });
     wrapper.unmount();
   });
 });
