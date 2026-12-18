@@ -38,19 +38,19 @@ describe('parseVideoUrl', () => {
     expect(parseVideoUrl('https://vimeo.com/76979871')).toEqual({
       provider: 'vimeo',
       id: '76979871',
-      thumbnailUrl: null,
+      thumbnailUrl: 'https://vumbnail.com/76979871.jpg',
       embedUrl: 'https://player.vimeo.com/video/76979871',
     });
     expect(parseVideoUrl('https://player.vimeo.com/video/76979871')).toEqual({
       provider: 'vimeo',
       id: '76979871',
-      thumbnailUrl: null,
+      thumbnailUrl: 'https://vumbnail.com/76979871.jpg',
       embedUrl: 'https://player.vimeo.com/video/76979871',
     });
     expect(parseVideoUrl('https://vimeo.com/channels/staffpicks/76979871')).toEqual({
       provider: 'vimeo',
       id: '76979871',
-      thumbnailUrl: null,
+      thumbnailUrl: 'https://vumbnail.com/76979871.jpg',
       embedUrl: 'https://player.vimeo.com/video/76979871',
     });
   });
@@ -72,7 +72,7 @@ describe('parseVideoUrl', () => {
     expect(resolveVideoThumbnail({ ...video, thumbnailSrc: 'https://cdn.test/thumb.png' })).toBe(
       'https://cdn.test/thumb.png',
     );
-    expect(resolveVideoThumbnail({ ...video, href: 'https://vimeo.com/76979871' })).toBe('');
+    expect(resolveVideoThumbnail({ ...video, href: 'https://vimeo.com/76979871' })).toBe('https://vumbnail.com/76979871.jpg');
   });
 });
 
@@ -95,10 +95,10 @@ describe('video rendering polish', () => {
     let design = designWithBlock({
       ...createBlock('video', 'v1'),
       thumbnailSrc: '',
-      href: 'https://vimeo.com/76979871',
+      href: 'https://example.com/watch',
     });
     let html = renderEmailHtml(design);
-    expect(html).toContain('href="https://vimeo.com/76979871"');
+    expect(html).toContain('href="https://example.com/watch"');
     expect(html).toContain('Watch video');
     expect(html).not.toContain('<img');
 

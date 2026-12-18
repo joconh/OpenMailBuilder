@@ -470,11 +470,45 @@ function assertOptionalCondition(value: unknown, path: string): void {
   if (value.value !== undefined) assertString(value.value, `${path}.value`);
 }
 
+function assertOptionalLinkBehavior(value: Record<string, unknown>, path: string): void {
+  if (value.target !== undefined && value.target !== '_blank' && value.target !== '_self') {
+    throw new DesignValidationError(`${path}.target must be _blank or _self`);
+  }
+  assertOptionalBoolean(value.noFollow, `${path}.noFollow`);
+}
+
+function assertOptionalBorderStyle(value: unknown, path: string): void {
+  if (value !== undefined && value !== 'solid' && value !== 'dashed' && value !== 'dotted') {
+    throw new DesignValidationError(`${path} must be solid, dashed or dotted`);
+  }
+}
+
+function assertOptionalBoxStyle(value: Record<string, unknown>, path: string): void {
+  if (value.borderWidth !== undefined) {
+    assertNumber(value.borderWidth, `${path}.borderWidth`);
+    if (value.borderWidth < 0) throw new DesignValidationError(`${path}.borderWidth must be non-negative`);
+  }
+  assertOptionalString(value.borderColor, `${path}.borderColor`);
+  assertOptionalBorderStyle(value.borderStyle, `${path}.borderStyle`);
+  if (value.borderRadius !== undefined) {
+    assertNumber(value.borderRadius, `${path}.borderRadius`);
+    if (value.borderRadius < 0) throw new DesignValidationError(`${path}.borderRadius must be non-negative`);
+  }
+}
+
+function assertOptionalNonNegative(value: unknown, path: string): void {
+  if (value === undefined) return;
+  assertNumber(value, path);
+  if (value < 0) throw new DesignValidationError(`${path} must be non-negative`);
+}
+
 function assertBlock(value: unknown, path: string): void {
   if (!isRecord(value)) throw new DesignValidationError(`${path} must be an object`);
   assertString(value.id, `${path}.id`);
   assertString(value.type, `${path}.type`);
   assertOptionalCondition(value.condition, `${path}.condition`);
+  assertOptionalBoolean(value.hideOnDesktop, `${path}.hideOnDesktop`);
+  assertOptionalBoolean(value.hideOnMobile, `${path}.hideOnMobile`);
   switch (value.type) {
     case 'text':
       assertString(value.content, `${path}.content`);
@@ -482,7 +516,9 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertNumber(value.lineHeight, `${path}.lineHeight`);
       assertAlign(value.align, `${path}.align`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'image':
@@ -490,9 +526,12 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.alt, `${path}.alt`);
       assertString(value.href, `${path}.href`);
       assertNumber(value.width, `${path}.width`);
+      assertOptionalNumber(value.height, `${path}.height`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertAlign(value.align, `${path}.align`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
+      assertOptionalLinkBehavior(value, path);
       assertPadding(value.padding, `${path}.padding`);
       assertOptionalString(value.caption, `${path}.caption`);
       break;
@@ -507,12 +546,24 @@ function assertBlock(value: unknown, path: string): void {
       assertPadding(value.padding, `${path}.padding`);
       assertOptionalString(value.borderColor, `${path}.borderColor`);
       assertOptionalNumber(value.borderWidth, `${path}.borderWidth`);
+      assertOptionalBorderStyle(value.borderStyle, `${path}.borderStyle`);
       assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      assertOptionalNumber(value.height, `${path}.height`);
+      assertOptionalBoolean(value.fullWidth, `${path}.fullWidth`);
+      if (
+        value.textTransform !== undefined &&
+        !['none', 'uppercase', 'lowercase', 'capitalize'].includes(String(value.textTransform))
+      ) {
+        throw new DesignValidationError(`${path}.textTransform is not supported`);
+      }
+      assertOptionalLinkBehavior(value, path);
       break;
     case 'divider':
       assertString(value.color, `${path}.color`);
       assertNumber(value.thickness, `${path}.thickness`);
       assertNumber(value.width, `${path}.width`);
+      if (value.align !== undefined) assertAlign(value.align, `${path}.align`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       if (
@@ -536,32 +587,60 @@ function assertBlock(value: unknown, path: string): void {
         }
         assertString(link.url, `${lpath}.url`);
         assertOptionalString(link.iconSrc, `${lpath}.iconSrc`);
+        assertOptionalLinkBehavior(link, lpath);
       });
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
       assertString(value.backgroundColor, `${path}.backgroundColor`);
       assertNumber(value.fontSize, `${path}.fontSize`);
+      assertOptionalBoolean(value.iconOnly, `${path}.iconOnly`);
+      assertOptionalNumber(value.iconSize, `${path}.iconSize`);
+      assertOptionalNonNegative(value.iconSpacing, `${path}.iconSpacing`);
+      assertOptionalNonNegative(value.iconRadius, `${path}.iconRadius`);
+      assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'video':
       assertString(value.thumbnailSrc, `${path}.thumbnailSrc`);
       assertString(value.thumbnailAlt, `${path}.thumbnailAlt`);
       assertString(value.href, `${path}.href`);
+      if (
+        value.provider !== undefined &&
+        !['auto', 'youtube', 'vimeo', 'custom'].includes(String(value.provider))
+      ) {
+        throw new DesignValidationError(`${path}.provider is not supported`);
+      }
       assertNumber(value.width, `${path}.width`);
+      assertOptionalNumber(value.height, `${path}.height`);
+      if (
+        value.aspectRatio !== undefined &&
+        !['auto', '16:9', '4:3', '1:1'].includes(String(value.aspectRatio))
+      ) {
+        throw new DesignValidationError(`${path}.aspectRatio is not supported`);
+      }
       assertAlign(value.align, `${path}.align`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
+      assertOptionalLinkBehavior(value, path);
       assertPadding(value.padding, `${path}.padding`);
       if (value.showPlayIcon !== undefined && typeof value.showPlayIcon !== 'boolean') {
         throw new DesignValidationError(`${path}.showPlayIcon must be a boolean`);
       }
+      assertOptionalString(value.playIconColor, `${path}.playIconColor`);
+      assertOptionalNumber(value.playIconSize, `${path}.playIconSize`);
+      assertOptionalBoolean(value.showProviderBadge, `${path}.showProviderBadge`);
       break;
     case 'menu':
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      assertOptionalNumber(value.itemSpacing, `${path}.itemSpacing`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);
       if (!Array.isArray(value.items)) {
         throw new DesignValidationError(`${path}.items must be an array`);
@@ -571,14 +650,21 @@ function assertBlock(value: unknown, path: string): void {
         if (!isRecord(item)) throw new DesignValidationError(`${ipath} must be an object`);
         assertString(item.label, `${ipath}.label`);
         assertString(item.href, `${ipath}.href`);
+        assertOptionalLinkBehavior(item, ipath);
       });
       break;
     case 'table':
+      assertOptionalBoolean(value.headerRow, `${path}.headerRow`);
       assertString(value.headerBackgroundColor, `${path}.headerBackgroundColor`);
       assertString(value.headerColor, `${path}.headerColor`);
       assertString(value.borderColor, `${path}.borderColor`);
       assertString(value.cellColor, `${path}.cellColor`);
+      assertOptionalNumber(value.borderWidth, `${path}.borderWidth`);
+      assertOptionalBorderStyle(value.borderStyle, `${path}.borderStyle`);
+      assertOptionalNumber(value.cellPadding, `${path}.cellPadding`);
+      if (value.cellAlign !== undefined) assertAlign(value.cellAlign, `${path}.cellAlign`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertPadding(value.padding, `${path}.padding`);
       if (!Array.isArray(value.headers)) {
@@ -596,11 +682,13 @@ function assertBlock(value: unknown, path: string): void {
       break;
     case 'spacer':
       assertNumber(value.height, `${path}.height`);
+      assertOptionalNumber(value.width, `${path}.width`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       break;
     case 'html':
       assertString(value.content, `${path}.content`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'custom':
@@ -649,6 +737,17 @@ export function parseDesign(input: unknown): Design {
     assertString(row.backgroundColor, `${path}.backgroundColor`);
     assertPadding(row.padding, `${path}.padding`);
     assertOptionalCondition(row.condition, `${path}.condition`);
+    assertOptionalBoolean(row.hideOnDesktop, `${path}.hideOnDesktop`);
+    assertOptionalBoolean(row.hideOnMobile, `${path}.hideOnMobile`);
+    assertOptionalBoxStyle(row, path);
+    if (
+      row.verticalAlign !== undefined &&
+      row.verticalAlign !== 'top' &&
+      row.verticalAlign !== 'middle' &&
+      row.verticalAlign !== 'bottom'
+    ) {
+      throw new DesignValidationError(`${path}.verticalAlign must be top, middle or bottom`);
+    }
     if (!Array.isArray(row.columns) || row.columns.length === 0) {
       throw new DesignValidationError(`${path}.columns must be a non-empty array`);
     }
@@ -687,6 +786,14 @@ export function parseDesign(input: unknown): Design {
       assertOptionalBoolean(column.hideOnDesktop, `${cpath}.hideOnDesktop`);
       assertOptionalBoolean(column.hideOnMobile, `${cpath}.hideOnMobile`);
       assertOptionalCondition(column.condition, `${cpath}.condition`);
+      if (
+        column.verticalAlign !== undefined &&
+        column.verticalAlign !== 'top' &&
+        column.verticalAlign !== 'middle' &&
+        column.verticalAlign !== 'bottom'
+      ) {
+        throw new DesignValidationError(`${cpath}.verticalAlign must be top, middle or bottom`);
+      }
       if (!Array.isArray(column.blocks)) throw new DesignValidationError(`${cpath}.blocks must be an array`);
       column.blocks.forEach((block, blockIndex) => {
         const bpath = `${cpath}.blocks[${blockIndex}]`;

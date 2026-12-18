@@ -46,6 +46,16 @@ function paddingCss(padding: Row['padding'] | Column['padding'] | undefined): st
 function rowStyle(row: Row) {
   return {
     backgroundColor: row.backgroundColor === 'transparent' ? 'transparent' : row.backgroundColor,
+    ...(row.borderWidth && row.borderWidth > 0
+      ? {
+          borderWidth: `${row.borderWidth}px`,
+          borderStyle: row.borderStyle ?? 'solid',
+          borderColor: row.borderColor || '#cbd5e1',
+        }
+      : {}),
+    ...(row.borderRadius && row.borderRadius > 0
+      ? { borderRadius: `${row.borderRadius}px` }
+      : {}),
   };
 }
 
@@ -214,6 +224,8 @@ function addRow() {
         class="omb-row"
         :class="{
           'is-selected': selectedRowId === row.id,
+          'is-hide-desktop': row.hideOnDesktop,
+          'is-hide-mobile': row.hideOnMobile,
           'is-conditional': !!row.condition,
           'is-drop-row': dropHint?.kind === 'row' && dropHint.rowId === row.id,
           'is-drop-in': !!dropHint && dropHint.kind !== 'row' && dropHint.rowId === row.id,
@@ -304,6 +316,8 @@ function addRow() {
               class="omb-block"
               :class="{
                 'is-selected': selectedBlockId === block.id,
+                'is-hide-desktop': block.hideOnDesktop,
+                'is-hide-mobile': block.hideOnMobile,
                 'is-spacer': block.type === 'spacer',
                 'is-conditional': !!block.condition,
                 'is-drop-before':

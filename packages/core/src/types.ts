@@ -1,4 +1,6 @@
 export type Align = 'left' | 'center' | 'right';
+export type LinkTarget = '_blank' | '_self';
+export type BorderStyle = 'solid' | 'dashed' | 'dotted';
 
 export interface Padding {
   top: number;
@@ -29,28 +31,44 @@ export interface DisplayCondition {
 
 export interface ConditionalElement {
   condition?: DisplayCondition;
+  hideOnDesktop?: boolean;
+  hideOnMobile?: boolean;
 }
 
-export interface TextBlock extends ConditionalElement {
+export interface BoxStyle {
+  borderWidth?: number;
+  borderStyle?: BorderStyle;
+  borderColor?: string;
+  borderRadius?: number;
+}
+
+export interface LinkBehavior {
+  target?: LinkTarget;
+  noFollow?: boolean;
+}
+
+export interface TextBlock extends ConditionalElement, BoxStyle {
   id: string;
   type: 'text';
   content: string;
   color: string;
   fontSize: number;
   lineHeight: number;
+  letterSpacing?: number;
   align: Align;
   fontFamily?: string;
   backgroundColor?: string;
   padding: Padding;
 }
 
-export interface ImageBlock extends ConditionalElement {
+export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior {
   id: string;
   type: 'image';
   src: string;
   alt: string;
   href: string;
   width: number;
+  height?: number;
   align: Align;
   borderRadius: number;
   backgroundColor?: string;
@@ -58,7 +76,7 @@ export interface ImageBlock extends ConditionalElement {
   caption?: string;
 }
 
-export interface ButtonBlock extends ConditionalElement {
+export interface ButtonBlock extends ConditionalElement, LinkBehavior {
   id: string;
   type: 'button';
   text: string;
@@ -66,11 +84,16 @@ export interface ButtonBlock extends ConditionalElement {
   backgroundColor: string;
   color: string;
   fontSize: number;
+  letterSpacing?: number;
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  height?: number;
+  fullWidth?: boolean;
   borderRadius: number;
   align: Align;
   padding: Padding;
   borderColor?: string;
   borderWidth?: number;
+  borderStyle?: BorderStyle;
   fontWeight?: number;
 }
 
@@ -80,6 +103,7 @@ export interface DividerBlock extends ConditionalElement {
   color: string;
   thickness: number;
   width: number;
+  align?: Align;
   backgroundColor?: string;
   padding: Padding;
   lineStyle?: 'solid' | 'dashed' | 'dotted';
@@ -87,20 +111,26 @@ export interface DividerBlock extends ConditionalElement {
 
 export type SocialNetwork =
   | 'website'
+  | 'email'
   | 'facebook'
   | 'x'
   | 'instagram'
   | 'linkedin'
   | 'youtube'
-  | 'tiktok';
+  | 'vimeo'
+  | 'tiktok'
+  | 'pinterest'
+  | 'whatsapp'
+  | 'telegram'
+  | 'github';
 
-export interface SocialLink {
+export interface SocialLink extends LinkBehavior {
   network: SocialNetwork;
   url: string;
   iconSrc?: string;
 }
 
-export interface SocialBlock extends ConditionalElement {
+export interface SocialBlock extends ConditionalElement, BoxStyle {
   id: string;
   type: 'social';
   links: SocialLink[];
@@ -108,29 +138,41 @@ export interface SocialBlock extends ConditionalElement {
   color: string;
   backgroundColor: string;
   fontSize: number;
+  iconOnly?: boolean;
+  iconSize?: number;
+  iconSpacing?: number;
+  iconRadius?: number;
   padding: Padding;
 }
 
-export interface VideoBlock extends ConditionalElement {
+export type VideoBlockProvider = 'auto' | 'youtube' | 'vimeo' | 'custom';
+
+export interface VideoBlock extends ConditionalElement, BoxStyle, LinkBehavior {
   id: string;
   type: 'video';
   thumbnailSrc: string;
   thumbnailAlt: string;
   href: string;
+  provider?: VideoBlockProvider;
   width: number;
+  height?: number;
+  aspectRatio?: 'auto' | '16:9' | '4:3' | '1:1';
   align: Align;
   borderRadius: number;
   backgroundColor?: string;
   padding: Padding;
   showPlayIcon?: boolean;
+  playIconColor?: string;
+  playIconSize?: number;
+  showProviderBadge?: boolean;
 }
 
-export interface MenuItem {
+export interface MenuItem extends LinkBehavior {
   label: string;
   href: string;
 }
 
-export interface MenuBlock extends ConditionalElement {
+export interface MenuBlock extends ConditionalElement, BoxStyle {
   id: string;
   type: 'menu';
   items: MenuItem[];
@@ -138,18 +180,26 @@ export interface MenuBlock extends ConditionalElement {
   color: string;
   fontSize: number;
   fontWeight?: number;
+  fontFamily?: string;
+  letterSpacing?: number;
+  itemSpacing?: number;
   backgroundColor?: string;
   padding: Padding;
 }
 
-export interface TableBlock extends ConditionalElement {
+export interface TableBlock extends ConditionalElement, BoxStyle {
   id: string;
   type: 'table';
   headers: string[];
   rows: string[][];
+  headerRow?: boolean;
   headerBackgroundColor: string;
   headerColor: string;
   borderColor: string;
+  borderWidth?: number;
+  borderStyle?: BorderStyle;
+  cellPadding?: number;
+  cellAlign?: Align;
   cellColor: string;
   backgroundColor?: string;
   fontSize: number;
@@ -160,10 +210,11 @@ export interface SpacerBlock extends ConditionalElement {
   id: string;
   type: 'spacer';
   height: number;
+  width?: number;
   backgroundColor?: string;
 }
 
-export interface HtmlBlock extends ConditionalElement {
+export interface HtmlBlock extends ConditionalElement, BoxStyle {
   id: string;
   type: 'html';
   content: string;
@@ -206,15 +257,15 @@ export interface Column extends ConditionalElement {
   borderColor?: string;
   borderStyle?: 'solid' | 'dashed' | 'dotted';
   borderRadius?: number;
-  hideOnDesktop?: boolean;
-  hideOnMobile?: boolean;
+  verticalAlign?: 'top' | 'middle' | 'bottom';
   blocks: Block[];
 }
 
-export interface Row extends ConditionalElement {
+export interface Row extends ConditionalElement, BoxStyle {
   id: string;
   backgroundColor: string;
   padding: Padding;
+  verticalAlign?: 'top' | 'middle' | 'bottom';
   columns: Column[];
 }
 

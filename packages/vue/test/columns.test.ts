@@ -177,8 +177,8 @@ describe('column inspector and responsive visibility', () => {
 
     const html = editor.exportHtml();
     expect(html).toContain('class="omb-col omb-col-hide-desktop omb-col-hide-mobile"');
-    expect(html).toContain('@media (min-width: 601px){.omb-col-hide-desktop{display:none!important;}}');
-    expect(html).toContain('@media (max-width: 600px){.omb-col-hide-mobile{display:none!important;}}');
+    expect(html).toContain('@media (min-width: 601px){.omb-col-hide-desktop,.omb-hide-desktop{display:none!important;}}');
+    expect(html).toContain('@media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}');
     expect(html).toContain('border:2px dashed #0f172a;border-radius:8px;');
 
     await wrapper.find('[data-testid="column-back-to-row"]').trigger('click');

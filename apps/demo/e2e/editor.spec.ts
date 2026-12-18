@@ -380,8 +380,8 @@ test('edits column styling, transparency and responsive visibility and exports H
   expect(html).toContain('background-color:rgba(15, 118, 110, 0.5);');
   expect(html).toContain('border:2px dashed #0f172a;');
   expect(html).toContain('border-radius:12px;');
-  expect(html).toContain('@media (min-width: 601px){.omb-col-hide-desktop{display:none!important;}}');
-  expect(html).toContain('@media (max-width: 600px){.omb-col-hide-mobile{display:none!important;}}');
+  expect(html).toContain('@media (min-width: 601px){.omb-col-hide-desktop,.omb-hide-desktop{display:none!important;}}');
+  expect(html).toContain('@media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}');
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('preview-btn').click();
@@ -642,4 +642,41 @@ test('formats extended selections without nesting duplicate strong tags', async 
   await selectContentText(content, 6, 17);
   await page.getByTestId('inline-format-bold').click();
   await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello world again</p>');
+});
+
+test('supports Unlayer-style link options, built-in social logos and video provider controls', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-button').click();
+  await page.getByTestId('prop-button-href').fill('https://example.com/demo');
+  await page.getByTestId('button-link-target').selectOption('_self');
+  await page.getByTestId('button-link-nofollow').check();
+  await page.getByTestId('button-link-utm-source').fill('email');
+  await page.getByTestId('prop-button-height').fill('48');
+  await page.getByTestId('prop-button-full-width').check();
+  await page.getByTestId('export-html-btn').click();
+  const html = await page.getByTestId('export-html-code').inputValue();
+  expect(html).toContain('href="https://example.com/demo?utm_source=email"');
+  expect(html).toContain('target="_self" rel="nofollow"');
+  expect(html).toContain('height:48px');
+  expect(html).toContain('display:table;width:100%');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-social').click();
+  const social = page.locator('[data-block-type="social"]');
+  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+  await page.getByTestId('prop-social-link-network-0').selectOption('email');
+  await page.getByTestId('prop-social-icon-only').check();
+  await expect(social.locator('a').first()).not.toContainText('Website');
+  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-video').click();
+  await page.getByTestId('prop-video-href').fill('https://vimeo.com/76979871');
+  await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue('https://vumbnail.com/76979871.jpg');
+  await page.getByTestId('prop-video-aspect-ratio').selectOption('16:9');
+  await page.getByTestId('prop-video-provider-badge').check();
+  await expect(page.locator('[data-block-type="video"] .omb-video-provider-badge')).toBeVisible();
+  await page.getByTestId('prop-video-play-size').fill('64');
+  await expect(page.locator('[data-block-type="video"] .omb-video-play')).toHaveCSS('width', '64px');
 });

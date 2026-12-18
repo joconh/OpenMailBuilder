@@ -15,6 +15,21 @@ const NAMED_ENTITIES: Record<string, string> = {
   newline: '\n',
 };
 
+
+export function safeImageUrl(value: string | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) return '';
+  const compact = decodeHtmlEntities(trimmed)
+    // eslint-disable-next-line no-control-regex -- strip control characters from obfuscated URLs
+    .replace(/[\u0000-\u0020\u007f]+/g, '')
+    .toLowerCase();
+  if (compact.startsWith('//')) return '#';
+  if (compact.startsWith('data:image/svg+xml')) return trimmed;
+  if (/^data:image\/(png|jpe?g|gif|webp);base64,/.test(compact)) return trimmed;
+  if (compact.startsWith('blob:')) return trimmed;
+  return safeLinkUrl(trimmed);
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')

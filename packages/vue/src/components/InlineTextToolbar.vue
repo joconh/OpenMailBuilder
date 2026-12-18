@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
+import LinkEditor from './LinkEditor.vue';
 import {
   activeTextBlockId,
   applyClearFormattingCommand,
@@ -15,12 +16,11 @@ import {
   textFormatState,
   type TextBlockFormat,
 } from '../textEditing.js';
-import type { TextFormat } from '@openmailbuilder/core';
+import type { LinkTarget, TextFormat } from '@openmailbuilder/core';
 
 const props = defineProps<{ blockId: string }>();
 
 const linkOpen = ref(false);
-const linkUrl = ref('');
 
 const blockTypeOptions: Array<{ value: TextBlockFormat; label: string }> = [
   { value: 'p', label: 'Paragraph' },
@@ -74,16 +74,12 @@ function onList(tag: 'ul' | 'ol') {
 
 function toggleLink() {
   linkOpen.value = !linkOpen.value;
-  if (!linkOpen.value) linkUrl.value = '';
 }
 
-function applyLink() {
+function applyLink(payload: { url: string; target: LinkTarget; noFollow: boolean }) {
   if (!guard()) return;
-  const url = linkUrl.value.trim();
-  if (!url) return;
-  if (!applyTextLinkCommand(url)) return;
+  if (!applyTextLinkCommand(payload.url, payload.target, payload.noFollow)) return;
   linkOpen.value = false;
-  linkUrl.value = '';
 }
 
 function clearFormatting() {
@@ -296,21 +292,17 @@ function clearFormatting() {
       >
         <AppIcon name="link" :size="14" />
       </button>
-      <form
-        v-if="linkOpen"
-        class="omb-inline-link-popover"
-        data-testid="inline-link-popover"
-        @submit.prevent="applyLink"
-      >
-        <input
-          v-model="linkUrl"
-          type="text"
-          placeholder="https://example.com"
-          aria-label="Link URL"
-          data-testid="inline-link-input"
+      <div v-if="linkOpen" class="omb-inline-link-popover" data-testid="inline-link-popover">
+        <LinkEditor
+          compact
+          show-action
+          action-label="Apply"
+          test-id-prefix="inline-link"
+          url-test-id="inline-link-input"
+          button-test-id="inline-link-apply"
+          @submit="applyLink"
         />
-        <button type="submit" class="omb-inline-btn is-primary" data-testid="inline-link-apply">Apply</button>
-      </form>
+      </div>
     </div>
     <button
       type="button"

@@ -67,8 +67,20 @@ function isSafeHref(href: string): boolean {
   return !decoded.startsWith('//');
 }
 
-export function linkTextHtml(html: string, href: string): string {
+export interface LinkHtmlOptions {
+  target?: '_blank' | '_self';
+  noFollow?: boolean;
+}
+
+export function linkHtmlAttributes(options: LinkHtmlOptions = {}): string {
+  const target = options.target ?? '_blank';
+  const rel = target === '_blank' ? ['noopener', 'noreferrer'] : [];
+  if (options.noFollow) rel.push('nofollow');
+  return `target="${target}"${rel.length ? ` rel="${rel.join(' ')}"` : ''}`;
+}
+
+export function linkTextHtml(html: string, href: string, options: LinkHtmlOptions = {}): string {
   const trimmed = href.trim();
   if (!trimmed || !isSafeHref(trimmed)) return html;
-  return `<a href="${escapeAttr(trimmed)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
+  return `<a href="${escapeAttr(trimmed)}" ${linkHtmlAttributes(options)}>${html}</a>`;
 }

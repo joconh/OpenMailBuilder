@@ -95,12 +95,18 @@ describe('new block factories and metadata', () => {
   it('exposes labels for every social network', () => {
     const networks: SocialNetwork[] = [
       'website',
+      'email',
       'facebook',
       'x',
       'instagram',
       'linkedin',
       'youtube',
+      'vimeo',
       'tiktok',
+      'pinterest',
+      'whatsapp',
+      'telegram',
+      'github',
     ];
     expect(SOCIAL_NETWORKS.map((item) => item.id).sort()).toEqual([...networks].sort());
     expect(socialNetworkLabel('website')).toBe('Website');

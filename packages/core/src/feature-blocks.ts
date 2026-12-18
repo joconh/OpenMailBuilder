@@ -3,12 +3,18 @@ import type { MenuBlock, SocialBlock, SocialNetwork, TableBlock, VideoBlock } fr
 
 export const SOCIAL_NETWORKS: ReadonlyArray<{ id: SocialNetwork; label: string }> = [
   { id: 'website', label: 'Website' },
+  { id: 'email', label: 'Email' },
   { id: 'facebook', label: 'Facebook' },
   { id: 'x', label: 'X' },
   { id: 'instagram', label: 'Instagram' },
   { id: 'linkedin', label: 'LinkedIn' },
   { id: 'youtube', label: 'YouTube' },
+  { id: 'vimeo', label: 'Vimeo' },
   { id: 'tiktok', label: 'TikTok' },
+  { id: 'pinterest', label: 'Pinterest' },
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'telegram', label: 'Telegram' },
+  { id: 'github', label: 'GitHub' },
 ];
 
 export function isSocialNetwork(value: unknown): value is SocialNetwork {

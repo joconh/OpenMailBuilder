@@ -2,14 +2,18 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 import {
   ZERO_PADDING,
+  parseVideoUrl,
+  safeImageUrl,
   safeLinkUrl,
   sanitizeRichHtml,
+  socialIconDataUrl,
   socialNetworkLabel,
   type Block,
   type CustomBlock,
   type Design,
   type Editor,
   type EditorState,
+  type LinkBehavior,
 } from '@openmailbuilder/core';
 import { computeResizedWidth } from '../resize.js';
 import InlineTextToolbar from './InlineTextToolbar.vue';
@@ -44,6 +48,33 @@ function blockBg(color?: string): string | undefined {
   return color && color !== 'transparent' ? color : undefined;
 }
 
+function blockBorder(block: {
+  borderWidth?: number;
+  borderStyle?: string;
+  borderColor?: string;
+  borderRadius?: number;
+}) {
+  return {
+    ...(block.borderWidth && block.borderWidth > 0
+      ? {
+          borderWidth: `${block.borderWidth}px`,
+          borderStyle: block.borderStyle ?? 'solid',
+          borderColor: block.borderColor || '#cbd5e1',
+        }
+      : {}),
+    ...(block.borderRadius && block.borderRadius > 0
+      ? { borderRadius: `${block.borderRadius}px` }
+      : {}),
+  };
+}
+
+function linkBehaviorAttrs(link: LinkBehavior) {
+  const target = link.target ?? '_blank';
+  const rel = target === '_blank' ? ['noopener', 'noreferrer'] : [];
+  if (link.noFollow) rel.push('nofollow');
+  return { target, ...(rel.length ? { rel: rel.join(' ') } : {}) };
+}
+
 const textStyle = computed(() => {
   const block = textBlock.value;
   if (!block) return {};
@@ -53,7 +84,9 @@ const textStyle = computed(() => {
     lineHeight: `${block.lineHeight}px`,
     color: block.color,
     textAlign: block.align,
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
     backgroundColor: blockBg(block.backgroundColor),
+    ...blockBorder(block),
     padding: paddingCss(block.padding),
   };
 });
@@ -73,6 +106,7 @@ const imageWrapStyle = computed(() => {
     ? {
         textAlign: block.align,
         backgroundColor: blockBg(block.backgroundColor),
+        ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
     : {};
@@ -87,7 +121,25 @@ const imageFrameStyle = computed(() => {
 const imageStyle = computed(() => {
   const block = imageBlock.value;
   if (!block) return {};
-  return { width: '100%', borderRadius: `${block.borderRadius}px` };
+  return {
+    width: '100%',
+    borderRadius: `${block.borderRadius}px`,
+    ...(block.height && block.height > 0
+      ? { height: `${block.height}px`, objectFit: 'cover' as const }
+      : {}),
+    ...(block.borderWidth && block.borderWidth > 0
+      ? {
+          borderWidth: `${block.borderWidth}px`,
+          borderStyle: block.borderStyle ?? 'solid',
+          borderColor: block.borderColor || '#cbd5e1',
+        }
+      : {}),
+  };
+});
+
+const imageLinkAttrs = computed(() => {
+  const block = imageBlock.value;
+  return block ? linkBehaviorAttrs(block) : {};
 });
 
 const imageCaptionStyle = computed(() => ({
@@ -153,7 +205,14 @@ onBeforeUnmount(() => {
 
 const buttonWrapStyle = computed(() => {
   const block = buttonBlock.value;
-  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+  return block
+    ? { textAlign: block.fullWidth ? ('left' as const) : block.align, padding: paddingCss(block.padding) }
+    : {};
+});
+
+const buttonLinkAttrs = computed(() => {
+  const block = buttonBlock.value;
+  return block ? linkBehaviorAttrs(block) : {};
 });
 
 const buttonHref = computed(() => {
@@ -166,14 +225,20 @@ const buttonStyle = computed(() => {
   if (!block) return {};
   const border =
     block.borderWidth && block.borderWidth > 0 && block.borderColor
-      ? `${block.borderWidth}px solid ${block.borderColor}`
+      ? `${block.borderWidth}px ${block.borderStyle ?? 'solid'} ${block.borderColor}`
       : undefined;
   return {
-    display: 'inline-block',
+    display: block.fullWidth ? 'block' : 'inline-block',
+    width: block.fullWidth ? '100%' : undefined,
+    boxSizing: block.fullWidth ? ('border-box' as const) : undefined,
+    textAlign: block.fullWidth ? ('center' as const) : undefined,
     padding: '12px 24px',
+    height: block.height && block.height > 0 ? `${block.height}px` : undefined,
     backgroundColor: block.backgroundColor,
     color: block.color,
     fontSize: `${block.fontSize}px`,
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
+    textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
     borderRadius: `${block.borderRadius}px`,
     fontFamily: props.design.body.fontFamily,
     fontWeight: String(block.fontWeight ?? 700),
@@ -195,7 +260,7 @@ const dividerStyle = computed(() => {
   if (!block) return {};
   return {
     width: `${block.width}%`,
-    margin: '0 auto',
+    margin: block.align === 'left' ? '0' : block.align === 'right' ? '0 0 0 auto' : '0 auto',
     borderTop: `${block.thickness}px ${block.lineStyle ?? 'solid'} ${block.color}`,
   };
 });
@@ -203,14 +268,23 @@ const dividerStyle = computed(() => {
 const spacerStyle = computed(() => {
   const block = spacerBlock.value;
   return block
-    ? { height: `${block.height}px`, backgroundColor: blockBg(block.backgroundColor) }
+    ? {
+        height: `${block.height}px`,
+        width: block.width && block.width > 0 ? `${block.width}%` : undefined,
+        margin: block.width && block.width > 0 ? '0 auto' : undefined,
+        backgroundColor: blockBg(block.backgroundColor),
+      }
     : {};
 });
 
 const htmlStyle = computed(() => {
   const block = htmlBlock.value;
   return block
-    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    ? {
+        backgroundColor: blockBg(block.backgroundColor),
+        ...blockBorder(block),
+        padding: paddingCss(block.padding),
+      }
     : {};
 });
 
@@ -221,7 +295,14 @@ const safeHtml = computed(() => {
 
 const socialWrapStyle = computed(() => {
   const block = socialBlock.value;
-  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+  return block
+    ? {
+        textAlign: block.align,
+        backgroundColor: blockBg(block.backgroundColor),
+        ...blockBorder(block),
+        padding: paddingCss(block.padding),
+      }
+    : {};
 });
 
 const socialLinks = computed(() => {
@@ -229,12 +310,14 @@ const socialLinks = computed(() => {
   if (!block) return [];
   return block.links
     .map((link, index) => {
-      const rawIcon = link.iconSrc?.trim() ? safeLinkUrl(link.iconSrc) : '';
+      const customIcon = link.iconSrc?.trim() ? safeImageUrl(link.iconSrc) : '';
+      const iconSrc = customIcon && customIcon !== '#' ? customIcon : socialIconDataUrl(link.network);
       return {
         key: `${link.network}-${index}`,
         href: safeLinkUrl(link.url),
         label: socialNetworkLabel(link.network),
-        iconSrc: rawIcon && rawIcon !== '#' ? rawIcon : '',
+        iconSrc,
+        attrs: linkBehaviorAttrs(link),
       };
     })
     .filter((link) => link.href);
@@ -243,11 +326,12 @@ const socialLinks = computed(() => {
 const socialLinkStyle = computed(() => {
   const block = socialBlock.value;
   if (!block) return {};
+  const spacing = block.iconSpacing ?? 4;
   return {
     display: 'inline-block',
-    padding: '8px 14px',
-    margin: '0 4px 4px 0',
-    borderRadius: '999px',
+    padding: block.iconOnly ? '8px' : '8px 14px',
+    margin: `0 ${spacing}px ${spacing}px 0`,
+    borderRadius: `${block.iconRadius ?? 999}px`,
     backgroundColor: block.backgroundColor,
     color: block.color,
     fontSize: `${block.fontSize}px`,
@@ -264,6 +348,7 @@ const videoWrapStyle = computed(() => {
     ? {
         textAlign: block.align,
         backgroundColor: blockBg(block.backgroundColor),
+        ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
     : {};
@@ -276,7 +361,51 @@ const videoFrameStyle = computed(() => {
 
 const videoImageStyle = computed(() => {
   const block = videoBlock.value;
-  return block ? { width: '100%', borderRadius: `${block.borderRadius}px` } : {};
+  if (!block) return {};
+  return {
+    width: '100%',
+    borderRadius: `${block.borderRadius}px`,
+    ...(block.height && block.height > 0
+      ? { height: `${block.height}px`, objectFit: 'cover' as const }
+      : {}),
+    ...(block.aspectRatio && block.aspectRatio !== 'auto'
+      ? { aspectRatio: block.aspectRatio, objectFit: 'cover' as const }
+      : {}),
+  };
+});
+
+const videoLinkAttrs = computed(() => {
+  const block = videoBlock.value;
+  return block ? linkBehaviorAttrs(block) : {};
+});
+
+const videoProvider = computed(() => {
+  const block = videoBlock.value;
+  if (!block) return 'unknown';
+  if (block.provider === 'youtube') return 'youtube';
+  if (block.provider === 'vimeo') return 'vimeo';
+  if (block.provider === 'custom') return 'unknown';
+  const parsed = parseVideoUrl(block.href);
+  return parsed.provider === 'youtube' || parsed.provider === 'vimeo' ? parsed.provider : 'unknown';
+});
+
+const videoBadge = computed(() => {
+  const block = videoBlock.value;
+  if (!block?.showProviderBadge || videoProvider.value === 'unknown') return '';
+  return socialIconDataUrl(videoProvider.value);
+});
+
+const videoPlayStyle = computed<CSSProperties>(() => {
+  const block = videoBlock.value;
+  const size = block?.playIconSize && block.playIconSize > 0 ? block.playIconSize : 48;
+  return {
+    width: `${size}px`,
+    height: `${size}px`,
+    margin: `-${size / 2}px 0 0 -${size / 2}px`,
+    color: block?.playIconColor ?? '#ffffff',
+    fontSize: `${Math.max(12, Math.round(size * 0.375))}px`,
+    lineHeight: `${size}px`,
+  };
 });
 
 const videoHref = computed(() => {
@@ -303,6 +432,7 @@ const menuItems = computed(() => {
     key: `${index}-${item.label}`,
     label: item.label,
     href: safeLinkUrl(item.href),
+    attrs: linkBehaviorAttrs(item),
   }));
 });
 
@@ -310,19 +440,21 @@ const menuListStyle = computed<CSSProperties>(() => {
   const block = menuBlock.value;
   if (!block) return {};
   return {
-    fontFamily: props.design.body.fontFamily,
+    fontFamily: block.fontFamily || props.design.body.fontFamily,
     fontSize: `${block.fontSize}px`,
     fontWeight: String(block.fontWeight ?? 600),
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
   };
 });
 
 const menuLinkStyle = computed<CSSProperties>(() => {
   const block = menuBlock.value;
   if (!block) return {};
+  const spacing = block.itemSpacing ?? 0;
   return {
     color: block.color,
     textDecoration: 'none',
-    padding: '4px 8px',
+    padding: `${4 + spacing / 2}px ${8 + spacing}px`,
     display: 'inline-block',
   };
 });
@@ -330,7 +462,11 @@ const menuLinkStyle = computed<CSSProperties>(() => {
 const tableWrapStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   return block
-    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    ? {
+        backgroundColor: blockBg(block.backgroundColor),
+        ...blockBorder(block),
+        padding: paddingCss(block.padding),
+      }
     : {};
 });
 
@@ -348,12 +484,13 @@ const tableStyle = computed<CSSProperties>(() => {
 const tableHeaderCellStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   if (!block) return {};
+  const borderWidth = block.borderWidth && block.borderWidth > 0 ? block.borderWidth : 1;
   return {
-    padding: '10px 12px',
-    textAlign: 'left',
+    padding: block.cellPadding !== undefined ? `${block.cellPadding}px` : '10px 12px',
+    textAlign: block.cellAlign ?? 'left',
     backgroundColor: block.headerBackgroundColor,
     color: block.headerColor,
-    border: `1px solid ${block.borderColor}`,
+    border: `${borderWidth}px ${block.borderStyle ?? 'solid'} ${block.borderColor}`,
     fontWeight: '700',
   };
 });
@@ -361,10 +498,12 @@ const tableHeaderCellStyle = computed<CSSProperties>(() => {
 const tableCellStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   if (!block) return {};
+  const borderWidth = block.borderWidth && block.borderWidth > 0 ? block.borderWidth : 1;
   return {
-    padding: '10px 12px',
+    padding: block.cellPadding !== undefined ? `${block.cellPadding}px` : '10px 12px',
+    textAlign: block.cellAlign,
     color: block.cellColor,
-    border: `1px solid ${block.borderColor}`,
+    border: `${borderWidth}px ${block.borderStyle ?? 'solid'} ${block.borderColor}`,
   };
 });
 
@@ -562,7 +701,7 @@ onBeforeUnmount(() => {
     :style="imageWrapStyle"
   >
     <div class="omb-image-frame" :style="imageFrameStyle">
-      <a v-if="imageBlock.href" :href="imageHref" target="_blank" rel="noopener" @click.prevent>
+      <a v-if="imageBlock.href" :href="imageHref" v-bind="imageLinkAttrs" @click.prevent>
         <img :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
       </a>
       <img v-else :src="imageBlock.src" :alt="imageBlock.alt" :style="imageStyle" draggable="false" />
@@ -597,7 +736,7 @@ onBeforeUnmount(() => {
   </div>
 
   <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">
-    <a :href="buttonHref" :style="buttonStyle" target="_blank" rel="noopener" draggable="false" @click.prevent>
+    <a :href="buttonHref" :style="buttonStyle" v-bind="buttonLinkAttrs" draggable="false" @click.prevent>
       {{ buttonBlock.text }}
     </a>
   </div>
@@ -616,33 +755,33 @@ onBeforeUnmount(() => {
       :key="link.key"
       :href="link.href"
       :style="socialLinkStyle"
-      target="_blank"
-      rel="noopener"
+      v-bind="link.attrs"
+      :title="link.label"
       draggable="false"
       @click.prevent
     >
       <img
-        v-if="link.iconSrc"
         :src="link.iconSrc"
-        alt=""
-        width="16"
-        height="16"
+        :alt="socialBlock.iconOnly ? link.label : ''"
+        :width="socialBlock.iconSize ?? 16"
+        :height="socialBlock.iconSize ?? 16"
         class="omb-social-icon"
       />
-      {{ link.label }}
+      <template v-if="!socialBlock.iconOnly">{{ link.label }}</template>
     </a>
   </div>
 
   <div v-else-if="videoBlock" class="omb-el omb-el-video" :style="videoWrapStyle">
     <div class="omb-video-frame" :style="videoFrameStyle">
-      <a v-if="videoHref" :href="videoHref" target="_blank" rel="noopener" draggable="false" @click.prevent>
+      <a v-if="videoHref" :href="videoHref" v-bind="videoLinkAttrs" draggable="false" @click.prevent>
         <img
           :src="videoBlock.thumbnailSrc"
           :alt="videoBlock.thumbnailAlt"
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" aria-hidden="true">▶</span>
+        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </a>
       <template v-else>
         <img
@@ -651,7 +790,8 @@ onBeforeUnmount(() => {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" aria-hidden="true">▶</span>
+        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </template>
     </div>
   </div>
@@ -659,7 +799,7 @@ onBeforeUnmount(() => {
   <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle">
     <nav :style="menuListStyle" aria-label="Email menu" @click.prevent>
       <template v-for="item in menuItems" :key="item.key">
-        <a v-if="item.href" :href="item.href" :style="menuLinkStyle" target="_blank" rel="noopener" draggable="false">
+        <a v-if="item.href" :href="item.href" :style="menuLinkStyle" v-bind="item.attrs" draggable="false">
           {{ item.label }}
         </a>
         <span v-else :style="menuLinkStyle">{{ item.label }}</span>
@@ -669,7 +809,7 @@ onBeforeUnmount(() => {
 
   <div v-else-if="tableBlock" class="omb-el omb-el-table" :style="tableWrapStyle">
     <table v-if="tableBlock.headers.length || tableBlock.rows.length" :style="tableStyle">
-      <thead v-if="tableBlock.headers.length">
+      <thead v-if="tableBlock.headers.length && tableBlock.headerRow !== false">
         <tr>
           <th v-for="(header, i) in tableBlock.headers" :key="`h-${i}`" :style="tableHeaderCellStyle">
             {{ header }}

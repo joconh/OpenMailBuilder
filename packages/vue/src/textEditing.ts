@@ -4,6 +4,7 @@ import {
   linkTextHtml,
   safeLinkUrl,
   sanitizeRichHtml,
+  type LinkTarget,
   type TextFormat,
 } from '@openmailbuilder/core';
 
@@ -1015,22 +1016,34 @@ function applyInlineStyle(
   applyStylePropertyToRange(root, range, property, value);
 }
 
-function applyLinkInRange(root: HTMLElement, range: Range, href: string) {
+function setAnchorBehavior(anchor: HTMLElement, target: LinkTarget = '_blank', noFollow = false) {
+  anchor.setAttribute('target', target);
+  const rel = target === '_blank' ? ['noopener', 'noreferrer'] : [];
+  if (noFollow) rel.push('nofollow');
+  if (rel.length) anchor.setAttribute('rel', rel.join(' '));
+  else anchor.removeAttribute('rel');
+}
+
+function applyLinkInRange(
+  root: HTMLElement,
+  range: Range,
+  href: string,
+  target: LinkTarget = '_blank',
+  noFollow = false,
+) {
   const startElement = rangeStartElement(root, range);
   const existing = startElement
     ? closestElement(startElement, root, (element) => element.tagName === 'A')
     : null;
   if (existing) {
     existing.setAttribute('href', href);
-    existing.setAttribute('target', '_blank');
-    existing.setAttribute('rel', 'noopener noreferrer');
+    setAnchorBehavior(existing, target, noFollow);
     return;
   }
   extractAndInsert(root, range, (fragment) => {
     const anchor = root.ownerDocument.createElement('a');
     anchor.setAttribute('href', href);
-    anchor.setAttribute('target', '_blank');
-    anchor.setAttribute('rel', 'noopener noreferrer');
+    setAnchorBehavior(anchor, target, noFollow);
     anchor.appendChild(fragment);
     return anchor;
   });
@@ -1232,13 +1245,19 @@ export function applyTextListCommand(tag: 'ul' | 'ol'): boolean {
   return mutateDom((root, range) => toggleList(root, range, tag));
 }
 
-export function applyTextLinkCommand(href: string): boolean {
+export function applyTextLinkCommand(
+  href: string,
+  target: LinkTarget = '_blank',
+  noFollow = false,
+): boolean {
   const current = session.value;
   if (!current) return false;
   const safe = safeLinkUrl(href);
   if (!safe || safe === '#') return false;
   if (!hasSelection()) {
-    const html = sanitizeRichHtml(linkTextHtml(current.element.innerHTML, safe));
+    const html = sanitizeRichHtml(
+      linkTextHtml(current.element.innerHTML, safe, { target, noFollow }),
+    );
     const host = current.element.ownerDocument.createElement('div');
     host.innerHTML = html;
     current.element.replaceChildren(...Array.from(host.childNodes));
@@ -1248,7 +1267,7 @@ export function applyTextLinkCommand(href: string): boolean {
     return true;
   }
   return mutateDom((root, range) => {
-    if (range) applyLinkInRange(root, range, safe);
+    if (range) applyLinkInRange(root, range, safe, target, noFollow);
   });
 }
 

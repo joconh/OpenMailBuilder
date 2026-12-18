@@ -42,7 +42,7 @@ export function parseVideoUrl(url: string): ParsedVideoUrl {
     return {
       provider: 'vimeo',
       id,
-      thumbnailUrl: null,
+      thumbnailUrl: `https://vumbnail.com/${id}.jpg`,
       embedUrl: `https://player.vimeo.com/video/${id}`,
     };
   }
@@ -50,10 +50,16 @@ export function parseVideoUrl(url: string): ParsedVideoUrl {
   return { ...UNKNOWN_VIDEO };
 }
 
-export function resolveVideoThumbnail(block: Pick<VideoBlock, 'thumbnailSrc' | 'href'>): string {
+export function resolveVideoThumbnail(
+  block: Pick<VideoBlock, 'thumbnailSrc' | 'href'> & { provider?: VideoBlock['provider'] },
+): string {
   const explicit = block.thumbnailSrc.trim();
   if (explicit) return explicit;
-  return parseVideoUrl(block.href).thumbnailUrl ?? '';
+  if (block.provider === 'custom') return '';
+  const parsed = parseVideoUrl(block.href);
+  if (block.provider === 'youtube' && parsed.provider !== 'youtube') return '';
+  if (block.provider === 'vimeo' && parsed.provider !== 'vimeo') return '';
+  return parsed.thumbnailUrl ?? '';
 }
 
 export function resolveVideoThumbnailForHref(href: string): string {
