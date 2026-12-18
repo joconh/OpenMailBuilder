@@ -40,6 +40,14 @@ function selectText(element: HTMLElement, start: number, end: number) {
   document.dispatchEvent(new Event('selectionchange'));
 }
 
+async function setColorPicker(wrapper: ReturnType<typeof mount>, baseId: string, value: string) {
+  const pickerId = `${baseId}-picker`;
+  if (!wrapper.find(`[data-testid="${pickerId}"]`).exists()) {
+    await wrapper.find(`[data-testid="${baseId}-swatch"]`).trigger('click');
+  }
+  await wrapper.find(`[data-testid="${pickerId}"]`).setValue(value);
+}
+
 function firstTextContent(editor: ReturnType<typeof createBrowserEditor>) {
   const block = editor.getState().design.rows[0]!.columns[0]!.blocks[0]!;
   return block.type === 'text' ? block.content : '';
@@ -192,8 +200,7 @@ describe('inline text editing and Unlayer-style formatting', () => {
     selectText(content.element as HTMLElement, 6, 11);
     await nextTick();
 
-    await wrapper.find('[data-testid="inline-color-swatch"]').trigger('click');
-    await wrapper.find('[data-testid="inline-color-picker"]').setValue('#ff0000');
+    await setColorPicker(wrapper, 'inline-color', '#ff0000');
     await nextTick();
     expect(firstTextContent(editor)).toMatch(/color:/);
 
@@ -201,8 +208,7 @@ describe('inline text editing and Unlayer-style formatting', () => {
     (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
     selectText(content.element as HTMLElement, 6, 11);
     await nextTick();
-    await wrapper.find('[data-testid="inline-highlight-swatch"]').trigger('click');
-    await wrapper.find('[data-testid="inline-highlight-picker"]').setValue('#ffff00');
+    await setColorPicker(wrapper, 'inline-highlight', '#ffff00');
     await nextTick();
     expect(firstTextContent(editor)).toMatch(/background-color:/);
 
@@ -237,6 +243,137 @@ describe('inline text editing and Unlayer-style formatting', () => {
     await wrapper.find('[data-testid="inline-format-subscript"]').trigger('click');
     await nextTick();
     expect(firstTextContent(editor)).toContain('<sub>world</sub>');
+    wrapper.unmount();
+  });
+});
+
+describe('Word-like duplicate-free inline formatting', () => {
+  async function setupEditing(html: string) {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="prop-content"]').setValue(html);
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    await content.trigger('click', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = html;
+    return { editor, wrapper, content };
+  }
+
+  it('does not nest strong when extending an already bold selection', async () => {
+    const { editor, wrapper, content } = await setupEditing('<p>Hello world again</p>');
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p>Hello <strong>world</strong> again</p>');
+
+    selectText(content.element as HTMLElement, 6, 17);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p>Hello <strong>world again</strong></p>');
+    expect(firstTextContent(editor).match(/<strong>/g)).toHaveLength(1);
+
+    selectText(content.element as HTMLElement, 6, 17);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p>Hello world again</p>');
+    wrapper.unmount();
+  });
+
+  it('toggles mixed selections to all formatted or all unformatted while keeping other styles', async () => {
+    const { editor, wrapper, content } = await setupEditing(
+      '<p>Hello <strong><em>world</em></strong> again</p>',
+    );
+    selectText(content.element as HTMLElement, 0, 17);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p><strong>Hello <em>world</em> again</strong></p>');
+
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe(
+      '<p><strong>Hello </strong><em>world</em><strong> again</strong></p>',
+    );
+    expect(firstTextContent(editor)).toContain('<em>world</em>');
+    wrapper.unmount();
+  });
+
+  it('normalizes alias and nested legacy tags when formatting', async () => {
+    const { editor, wrapper, content } = await setupEditing(
+      '<p><b><strong>Hello</strong></b> world</p>',
+    );
+    selectText(content.element as HTMLElement, 0, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p><strong>Hello world</strong></p>');
+
+    (content.element as HTMLElement).innerHTML = '<p><b><strong>Hello</strong></b> world</p>';
+    selectText(content.element as HTMLElement, 0, 5);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toBe('<p>Hello world</p>');
+    wrapper.unmount();
+  });
+
+  it('replaces style spans without nesting for color, background and font size', async () => {
+    const { editor, wrapper, content } = await setupEditing(
+      '<p>Hello <span style="color: red">world</span></p>',
+    );
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await setColorPicker(wrapper, 'inline-color', '#0000ff');
+    await nextTick();
+    const colored = firstTextContent(editor);
+    expect(colored.match(/<span/g)).toHaveLength(1);
+    expect(colored).toContain('color:');
+
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-font-size"]').setValue('24');
+    await nextTick();
+    expect(firstTextContent(editor).match(/<span/g)).toHaveLength(1);
+
+    await nextTick();
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-font-size"]').setValue('30');
+    await nextTick();
+    expect(firstTextContent(editor).match(/<span/g)).toHaveLength(1);
+    expect(firstTextContent(editor)).toContain('30px');
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await setColorPicker(wrapper, 'inline-highlight', '#ffff00');
+    await nextTick();
+    const highlighted = firstTextContent(editor);
+    expect(highlighted.match(/<span/g)).toHaveLength(1);
+    expect(highlighted).toContain('background-color:');
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await setColorPicker(wrapper, 'inline-color', '#0000ff');
+    await nextTick();
+    await nextTick();
+    selectText(content.element as HTMLElement, 0, 11);
+    await nextTick();
+    await setColorPicker(wrapper, 'inline-color', '#0000ff');
+    await nextTick();
+    expect(firstTextContent(editor).match(/<span/g)).toHaveLength(1);
     wrapper.unmount();
   });
 });

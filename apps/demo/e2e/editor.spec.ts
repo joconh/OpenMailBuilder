@@ -616,3 +616,24 @@ test('shows row and block toolbars only for selected elements without move arrow
   await expect(blockToolbar.locator('[title="Move block up"]')).toHaveCount(0);
   await expect(blockToolbar.locator('[title="Move block down"]')).toHaveCount(0);
 });
+
+test('formats extended selections without nesting duplicate strong tags', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Hello world again</p>');
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-format-bold').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello <strong>world</strong> again</p>');
+
+  await selectContentText(content, 6, 17);
+  await page.getByTestId('inline-format-bold').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello <strong>world again</strong></p>');
+
+  await selectContentText(content, 6, 17);
+  await page.getByTestId('inline-format-bold').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello world again</p>');
+});

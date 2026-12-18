@@ -397,13 +397,6 @@ function mutateDom(mutator: (root: HTMLElement, range: Range | null) => void): b
   return true;
 }
 
-function unwrapElement(element: HTMLElement) {
-  const parent = element.parentNode;
-  if (!parent) return;
-  while (element.firstChild) parent.insertBefore(element.firstChild, element);
-  parent.removeChild(element);
-}
-
 function extractAndInsert(
   root: HTMLElement,
   range: Range,
@@ -415,43 +408,582 @@ function extractAndInsert(
   void root;
 }
 
-function toggleInlineTag(root: HTMLElement, range: Range, tag: string, aliases: string[]): void {
-  const startElement = rangeStartElement(root, range);
-  const existing = startElement
-    ? closestElement(startElement, root, (element) => aliases.includes(element.tagName))
-    : null;
-  if (existing) {
-    const selectedText = range.toString();
-    const existingText = existing.textContent ?? '';
-    if (!selectedText || selectedText === existingText) {
-      unwrapElement(existing);
+type BooleanFormatKey =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strikethrough'
+  | 'superscript'
+  | 'subscript';
+
+interface InlineFormatState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strikethrough: boolean;
+  superscript: boolean;
+  subscript: boolean;
+  color?: string;
+  backgroundColor?: string;
+  fontSize?: string;
+}
+
+interface InlineWrapper {
+  tag: string;
+  attrs: Array<[string, string]>;
+}
+
+interface TextToken {
+  kind: 'text';
+  text: string;
+  selected: boolean;
+  format: InlineFormatState;
+  wrappers: InlineWrapper[];
+}
+
+interface AtomToken {
+  kind: 'atom';
+  node: Node;
+  format: InlineFormatState;
+  wrappers: InlineWrapper[];
+}
+
+type InlineToken = TextToken | AtomToken;
+
+const BOOLEAN_FORMAT_KEYS: BooleanFormatKey[] = [
+  'bold',
+  'italic',
+  'underline',
+  'strikethrough',
+  'superscript',
+  'subscript',
+];
+const BLOCK_CONTAINER_TAGS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'DIV',
+  'LI',
+  'UL',
+  'OL',
+  'TD',
+  'TH',
+  'TR',
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TFOOT',
+  'BLOCKQUOTE',
+  'PRE',
+  'CENTER',
+  'ARTICLE',
+  'SECTION',
+  'HEADER',
+  'FOOTER',
+  'MAIN',
+  'CAPTION',
+]);
+const VOID_ELEMENTS = new Set(['BR', 'HR', 'IMG', 'WBR', 'COL']);
+const MERGEABLE_INLINE = new Set(['STRONG', 'EM', 'U', 'S', 'SUP', 'SUB', 'SPAN', 'A']);
+const BOOLEAN_TAG_MAP: Record<string, BooleanFormatKey> = {
+  STRONG: 'bold',
+  B: 'bold',
+  EM: 'italic',
+  I: 'italic',
+  U: 'underline',
+  S: 'strikethrough',
+  STRIKE: 'strikethrough',
+  SUP: 'superscript',
+  SUB: 'subscript',
+};
+
+function emptyFormat(): InlineFormatState {
+  return {
+    bold: false,
+    italic: false,
+    underline: false,
+    strikethrough: false,
+    superscript: false,
+    subscript: false,
+  };
+}
+
+function cloneFormat(format: InlineFormatState): InlineFormatState {
+  return { ...format };
+}
+
+function sameFormat(left: InlineFormatState, right: InlineFormatState): boolean {
+  return (
+    BOOLEAN_FORMAT_KEYS.every((key) => left[key] === right[key]) &&
+    (left.color ?? '') === (right.color ?? '') &&
+    (left.backgroundColor ?? '') === (right.backgroundColor ?? '') &&
+    (left.fontSize ?? '') === (right.fontSize ?? '')
+  );
+}
+
+function sameAttributes(
+  left: Array<[string, string]>,
+  right: Array<[string, string]>,
+): boolean {
+  if (left.length !== right.length) return false;
+  return left.every(([name, value]) => right.some(([other, otherValue]) => other === name && otherValue === value));
+}
+
+function sameWrappers(left: InlineWrapper[], right: InlineWrapper[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (wrapper, index) =>
+        wrapper.tag === right[index]!.tag && sameAttributes(wrapper.attrs, right[index]!.attrs),
+    )
+  );
+}
+
+function normalizeStyleValue(property: 'color' | 'backgroundColor' | 'fontSize', value: string): string {
+  if (typeof document === 'undefined') return value;
+  const probe = document.createElement('span');
+  if (property === 'fontSize') {
+    probe.style.fontSize = value;
+    return probe.style.fontSize || value;
+  }
+  if (property === 'color') {
+    probe.style.color = value;
+    return probe.style.color || value;
+  }
+  probe.style.backgroundColor = value;
+  return probe.style.backgroundColor || value;
+}
+
+function parseInlineElement(element: HTMLElement): {
+  overrides: Partial<InlineFormatState>;
+  wrapper: InlineWrapper | null;
+} {
+  const overrides: Partial<InlineFormatState> = {};
+  const tag = element.tagName;
+  const tagFormat = BOOLEAN_TAG_MAP[tag];
+  if (tagFormat) overrides[tagFormat] = true;
+
+  let remainingStyle = '';
+  const style = element.style;
+  for (let index = 0; index < style.length; index++) {
+    const property = style.item(index);
+    if (!property) continue;
+    const value = style.getPropertyValue(property).trim();
+    if (!value) continue;
+    const priority =
+      typeof style.getPropertyPriority === 'function' ? style.getPropertyPriority(property) : '';
+    if (property === 'color') {
+      overrides.color = normalizeStyleValue('color', value);
+      continue;
+    }
+    if (property === 'background-color') {
+      const normalized = normalizeStyleValue('backgroundColor', value);
+      if (normalized === 'transparent' || normalized === 'rgba(0, 0, 0, 0)') {
+        overrides.backgroundColor = undefined;
+      } else {
+        overrides.backgroundColor = normalized;
+      }
+      continue;
+    }
+    if (property === 'font-size') {
+      overrides.fontSize = normalizeStyleValue('fontSize', value);
+      continue;
+    }
+    if (property === 'font-weight') {
+      if (/^(bold|bolder|[6-9]00)$/i.test(value)) overrides.bold = true;
+      else if (/^(normal|lighter|[1-5]00)$/i.test(value)) overrides.bold = false;
+      else remainingStyle += `${property}:${value}${priority ? ' !important' : ''};`;
+      continue;
+    }
+    if (property === 'font-style') {
+      if (/italic|oblique/i.test(value)) overrides.italic = true;
+      else if (/^normal$/i.test(value)) overrides.italic = false;
+      else remainingStyle += `${property}:${value}${priority ? ' !important' : ''};`;
+      continue;
+    }
+    if (property === 'text-decoration' || property === 'text-decoration-line') {
+      const tokens = value.toLowerCase().split(/\s+/);
+      if (tokens.includes('underline')) overrides.underline = true;
+      if (tokens.includes('line-through')) overrides.strikethrough = true;
+      if (tokens.includes('none')) {
+        overrides.underline = false;
+        overrides.strikethrough = false;
+      }
+      const rest = tokens.filter(
+        (token) => token !== 'underline' && token !== 'line-through' && token !== 'none',
+      );
+      if (rest.length > 0) remainingStyle += `text-decoration:${rest.join(' ')};`;
+      continue;
+    }
+    remainingStyle += `${property}:${value}${priority ? ' !important' : ''};`;
+  }
+
+  const attrs: Array<[string, string]> = [];
+  for (const attr of Array.from(element.attributes)) {
+    if (attr.name.toLowerCase() === 'style') continue;
+    if (tag === 'FONT' && attr.name.toLowerCase() === 'color') {
+      if (overrides.color === undefined) {
+        overrides.color = normalizeStyleValue('color', attr.value);
+      }
+      continue;
+    }
+    attrs.push([attr.name, attr.value]);
+  }
+  if (remainingStyle) attrs.push(['style', remainingStyle]);
+
+  if (tag === 'SPAN') {
+    return { overrides, wrapper: attrs.length ? { tag: 'span', attrs } : null };
+  }
+  if (tag === 'FONT') {
+    return { overrides, wrapper: attrs.length ? { tag: 'font', attrs } : null };
+  }
+  if (tagFormat) {
+    return { overrides, wrapper: attrs.length ? { tag: 'span', attrs } : null };
+  }
+  return { overrides, wrapper: { tag: tag.toLowerCase(), attrs } };
+}
+
+function applyFormatOverrides(
+  base: InlineFormatState,
+  overrides: Partial<InlineFormatState>,
+): InlineFormatState {
+  const next = cloneFormat(base);
+  for (const key of BOOLEAN_FORMAT_KEYS) {
+    const value = overrides[key];
+    if (value !== undefined) next[key] = value;
+  }
+  if ('color' in overrides) {
+    if (overrides.color === undefined) delete next.color;
+    else next.color = overrides.color;
+  }
+  if ('backgroundColor' in overrides) {
+    if (overrides.backgroundColor === undefined) delete next.backgroundColor;
+    else next.backgroundColor = overrides.backgroundColor;
+  }
+  if ('fontSize' in overrides) {
+    if (overrides.fontSize === undefined) delete next.fontSize;
+    else next.fontSize = overrides.fontSize;
+  }
+  return next;
+}
+
+function nearestBlockContainer(node: Node, root: HTMLElement): HTMLElement {
+  let current = node.parentElement;
+  while (current && current !== root) {
+    if (BLOCK_CONTAINER_TAGS.has(current.tagName)) return current;
+    current = current.parentElement;
+  }
+  return root;
+}
+
+function formatsForTextNode(node: Node, root: HTMLElement): InlineFormatState {
+  const container = nearestBlockContainer(node, root);
+  const chain: HTMLElement[] = [];
+  let current = node.parentElement;
+  while (current && current !== container) {
+    chain.push(current);
+    current = current.parentElement;
+  }
+  chain.reverse();
+  let format = emptyFormat();
+  for (const element of chain) {
+    format = applyFormatOverrides(format, parseInlineElement(element).overrides);
+  }
+  return format;
+}
+
+function selectedTextFormats(root: HTMLElement, start: number, end: number): InlineFormatState[] {
+  const formats: InlineFormatState[] = [];
+  const walker = root.ownerDocument.createTreeWalker(root, 4);
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (length > 0) {
+      const nodeStart = offsetAtPoint(root, node, 0);
+      if (nodeStart < end && nodeStart + length > start) {
+        formats.push(formatsForTextNode(node, root));
+      }
+    }
+    node = walker.nextNode() as Text | null;
+  }
+  return formats;
+}
+
+function selectionOffsets(root: HTMLElement, range: Range | null): {
+  start: number;
+  end: number;
+} {
+  if (!range) return { start: 0, end: root.textContent?.length ?? 0 };
+  const start = offsetAtPoint(root, range.startContainer, range.startOffset);
+  const end = offsetAtPoint(root, range.endContainer, range.endOffset);
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
+
+function selectedContainers(root: HTMLElement, start: number, end: number): HTMLElement[] {
+  const containers = new Set<HTMLElement>();
+  const walker = root.ownerDocument.createTreeWalker(root, 4);
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (length > 0) {
+      const nodeStart = offsetAtPoint(root, node, 0);
+      if (nodeStart < end && nodeStart + length > start) {
+        containers.add(nearestBlockContainer(node, root));
+      }
+    }
+    node = walker.nextNode() as Text | null;
+  }
+  const depth = (element: HTMLElement): number => {
+    let current: HTMLElement | null = element;
+    let level = 0;
+    while (current && current !== root) {
+      level++;
+      current = current.parentElement;
+    }
+    return level;
+  };
+  return Array.from(containers).sort((left, right) => depth(right) - depth(left));
+}
+
+function tokenizeContainer(
+  container: HTMLElement,
+  root: HTMLElement,
+  start: number,
+  end: number,
+): InlineToken[] {
+  const tokens: InlineToken[] = [];
+  const walk = (
+    node: Node,
+    wrappers: InlineWrapper[],
+    format: InlineFormatState,
+  ) => {
+    if (node.nodeType === 3) {
+      const text = node.textContent ?? '';
+      if (!text) return;
+      const nodeStart = offsetAtPoint(root, node, 0);
+      const nodeEnd = nodeStart + text.length;
+      if (nodeEnd <= start || nodeStart >= end) {
+        tokens.push({ kind: 'text', text, selected: false, format: cloneFormat(format), wrappers });
+        return;
+      }
+      const localStart = Math.max(0, start - nodeStart);
+      const localEnd = Math.min(text.length, end - nodeStart);
+      if (localStart > 0) {
+        tokens.push({
+          kind: 'text',
+          text: text.slice(0, localStart),
+          selected: false,
+          format: cloneFormat(format),
+          wrappers,
+        });
+      }
+      if (localEnd > localStart) {
+        tokens.push({
+          kind: 'text',
+          text: text.slice(localStart, localEnd),
+          selected: true,
+          format: cloneFormat(format),
+          wrappers,
+        });
+      }
+      if (localEnd < text.length) {
+        tokens.push({
+          kind: 'text',
+          text: text.slice(localEnd),
+          selected: false,
+          format: cloneFormat(format),
+          wrappers,
+        });
+      }
       return;
     }
-    const parent = existing.parentNode;
-    if (!parent) return;
-    const beforeRange = root.ownerDocument.createRange();
-    beforeRange.selectNodeContents(existing);
-    beforeRange.setEnd(range.startContainer, range.startOffset);
-    const afterRange = root.ownerDocument.createRange();
-    afterRange.selectNodeContents(existing);
-    afterRange.setStart(range.endContainer, range.endOffset);
-    const left = existing.cloneNode(false) as HTMLElement;
-    left.appendChild(beforeRange.cloneContents());
-    const right = existing.cloneNode(false) as HTMLElement;
-    right.appendChild(afterRange.cloneContents());
-    const selected = range.extractContents();
-    const fragment = root.ownerDocument.createDocumentFragment();
-    if ((left.textContent ?? '').length > 0) fragment.appendChild(left);
-    fragment.appendChild(selected);
-    if ((right.textContent ?? '').length > 0) fragment.appendChild(right);
-    parent.replaceChild(fragment, existing);
-    return;
+    if (node.nodeType !== 1) return;
+    const element = node as HTMLElement;
+    if (element !== container && BLOCK_CONTAINER_TAGS.has(element.tagName)) {
+      tokens.push({
+        kind: 'atom',
+        node: element.cloneNode(true),
+        format: cloneFormat(format),
+        wrappers,
+      });
+      return;
+    }
+    if (VOID_ELEMENTS.has(element.tagName) || element.childNodes.length === 0) {
+      tokens.push({
+        kind: 'atom',
+        node: element.cloneNode(true),
+        format: cloneFormat(format),
+        wrappers,
+      });
+      return;
+    }
+    const parsed = parseInlineElement(element);
+    const nextFormat = applyFormatOverrides(format, parsed.overrides);
+    const nextWrappers = parsed.wrapper ? [...wrappers, parsed.wrapper] : wrappers;
+    for (const child of Array.from(element.childNodes)) {
+      walk(child, nextWrappers, nextFormat);
+    }
+  };
+  for (const child of Array.from(container.childNodes)) {
+    walk(child, [], emptyFormat());
   }
-  extractAndInsert(root, range, (fragment) => {
-    const wrapper = root.ownerDocument.createElement(tag);
-    wrapper.appendChild(fragment);
-    return wrapper;
-  });
+  return tokens;
+}
+
+function wrapInlineNode(
+  node: Node,
+  format: InlineFormatState,
+  wrappers: InlineWrapper[],
+  documentRef: Document,
+): Node {
+  let current = node;
+  const styleProperties: Array<[string, string]> = [];
+  if (format.fontSize) styleProperties.push(['font-size', format.fontSize]);
+  if (format.color) styleProperties.push(['color', format.color]);
+  if (format.backgroundColor) styleProperties.push(['background-color', format.backgroundColor]);
+  if (styleProperties.length > 0) {
+    const span = documentRef.createElement('span');
+    for (const [property, value] of styleProperties) span.style.setProperty(property, value);
+    span.appendChild(current);
+    current = span;
+  }
+  const tags: Array<[BooleanFormatKey, string]> = [
+    ['subscript', 'sub'],
+    ['superscript', 'sup'],
+    ['strikethrough', 's'],
+    ['underline', 'u'],
+    ['italic', 'em'],
+    ['bold', 'strong'],
+  ];
+  for (const [flag, tag] of tags) {
+    if (!format[flag]) continue;
+    const wrapper = documentRef.createElement(tag);
+    wrapper.appendChild(current);
+    current = wrapper;
+  }
+  for (let index = wrappers.length - 1; index >= 0; index--) {
+    const wrapper = wrappers[index]!;
+    const element = documentRef.createElement(wrapper.tag);
+    for (const [name, value] of wrapper.attrs) {
+      element.setAttribute(name, value);
+    }
+    element.appendChild(current);
+    current = element;
+  }
+  return current;
+}
+
+function normalizeAdjacentInline(container: Node) {
+  for (const child of Array.from(container.childNodes)) {
+    if (child.nodeType === 1) normalizeAdjacentInline(child);
+  }
+  let child = container.firstChild;
+  while (child) {
+    const next = child.nextSibling;
+    if (child.nodeType === 1 && next?.nodeType === 1) {
+      const left = child as HTMLElement;
+      const right = next as HTMLElement;
+      if (
+        MERGEABLE_INLINE.has(left.tagName) &&
+        left.tagName === right.tagName &&
+        sameAttributes(
+          Array.from(left.attributes, (attr) => [attr.name, attr.value] as [string, string]),
+          Array.from(right.attributes, (attr) => [attr.name, attr.value] as [string, string]),
+        )
+      ) {
+        while (right.firstChild) left.appendChild(right.firstChild);
+        right.remove();
+        normalizeAdjacentInline(left);
+        continue;
+      }
+    }
+    child = next;
+  }
+}
+
+function serializeTokens(tokens: InlineToken[], documentRef: Document): DocumentFragment {
+  const fragment = documentRef.createDocumentFragment();
+  let pending: { text: string; format: InlineFormatState; wrappers: InlineWrapper[] } | null = null;
+  const flush = () => {
+    if (!pending) return;
+    const node = wrapInlineNode(
+      documentRef.createTextNode(pending.text),
+      pending.format,
+      pending.wrappers,
+      documentRef,
+    );
+    fragment.appendChild(node);
+    pending = null;
+  };
+  for (const token of tokens) {
+    if (token.kind === 'text') {
+      if (!token.text) continue;
+      if (
+        pending &&
+        sameFormat(pending.format, token.format) &&
+        sameWrappers(pending.wrappers, token.wrappers)
+      ) {
+        pending.text += token.text;
+        continue;
+      }
+      flush();
+      pending = {
+        text: token.text,
+        format: cloneFormat(token.format),
+        wrappers: token.wrappers,
+      };
+    } else {
+      flush();
+      fragment.appendChild(
+        wrapInlineNode(token.node.cloneNode(true), token.format, token.wrappers, documentRef),
+      );
+    }
+  }
+  flush();
+  normalizeAdjacentInline(fragment);
+  return fragment;
+}
+
+function applyBooleanFormat(root: HTMLElement, range: Range | null, flag: BooleanFormatKey) {
+  const { start, end } = selectionOffsets(root, range);
+  if (end <= start) return;
+  const selectedFormats = selectedTextFormats(root, start, end);
+  if (selectedFormats.length === 0) return;
+  const apply = !selectedFormats.every((format) => format[flag]);
+  for (const container of selectedContainers(root, start, end)) {
+    const tokens = tokenizeContainer(container, root, start, end);
+    for (const token of tokens) {
+      if (token.kind === 'text' && token.selected) token.format[flag] = apply;
+    }
+    container.replaceChildren(serializeTokens(tokens, root.ownerDocument));
+  }
+}
+
+function applyStylePropertyToRange(
+  root: HTMLElement,
+  range: Range | null,
+  property: 'color' | 'backgroundColor' | 'fontSize',
+  value: string,
+) {
+  const { start, end } = selectionOffsets(root, range);
+  if (end <= start) return;
+  const reset =
+    !value ||
+    (property === 'backgroundColor' && (value === 'transparent' || value === 'rgba(0, 0, 0, 0)'));
+  const normalized = reset ? undefined : normalizeStyleValue(property, value);
+  for (const container of selectedContainers(root, start, end)) {
+    const tokens = tokenizeContainer(container, root, start, end);
+    for (const token of tokens) {
+      if (token.kind !== 'text' || !token.selected) continue;
+      if (normalized === undefined) delete token.format[property];
+      else token.format[property] = normalized;
+    }
+    container.replaceChildren(serializeTokens(tokens, root.ownerDocument));
+  }
 }
 
 function convertBlockElements(root: HTMLElement, range: Range | null, tag: string): boolean {
@@ -480,40 +1012,7 @@ function applyInlineStyle(
   property: 'color' | 'backgroundColor' | 'fontSize',
   value: string,
 ) {
-  const reset = !value || value === 'transparent';
-  if (range) {
-    const startElement = rangeStartElement(root, range);
-    const existing = startElement
-      ? closestElement(startElement, root, (element) => !!element.style[property])
-      : null;
-    if (existing) {
-      if (reset) {
-        unwrapElement(existing);
-        return;
-      }
-      if (property === 'fontSize') existing.style.fontSize = value;
-      else if (property === 'color') existing.style.color = value;
-      else existing.style.backgroundColor = value;
-      return;
-    }
-  }
-  const apply = (fragment: DocumentFragment) => {
-    const span = root.ownerDocument.createElement('span');
-    if (!reset) {
-      if (property === 'fontSize') span.style.fontSize = value;
-      else if (property === 'color') span.style.color = value;
-      else span.style.backgroundColor = value;
-    }
-    span.appendChild(fragment);
-    return span;
-  };
-  if (range) {
-    extractAndInsert(root, range, apply);
-    return;
-  }
-  const fragment = root.ownerDocument.createDocumentFragment();
-  while (root.firstChild) fragment.appendChild(root.firstChild);
-  root.appendChild(apply(fragment));
+  applyStylePropertyToRange(root, range, property, value);
 }
 
 function applyLinkInRange(root: HTMLElement, range: Range, href: string) {
@@ -636,7 +1135,7 @@ export function applyTextFormatCommand(format: TextFormat): boolean {
   const current = session.value;
   if (!current) return false;
   return mutateDom((root, range) => {
-    if (!range) {
+    if (!range && !['bold', 'italic', 'underline', 'strikethrough', 'superscript', 'subscript'].includes(format)) {
       const html = sanitizeRichHtml(applyTextFormat(root.innerHTML, format));
       const host = root.ownerDocument.createElement('div');
       host.innerHTML = html;
@@ -645,22 +1144,12 @@ export function applyTextFormatCommand(format: TextFormat): boolean {
     }
     switch (format) {
       case 'bold':
-        toggleInlineTag(root, range, 'strong', ['STRONG', 'B']);
-        return;
       case 'italic':
-        toggleInlineTag(root, range, 'em', ['EM', 'I']);
-        return;
       case 'underline':
-        toggleInlineTag(root, range, 'u', ['U']);
-        return;
       case 'strikethrough':
-        toggleInlineTag(root, range, 's', ['S', 'STRIKE']);
-        return;
       case 'superscript':
-        toggleInlineTag(root, range, 'sup', ['SUP']);
-        return;
       case 'subscript':
-        toggleInlineTag(root, range, 'sub', ['SUB']);
+        applyBooleanFormat(root, range, format === 'strikethrough' ? 'strikethrough' : format);
         return;
       case 'h1':
       case 'h2':
