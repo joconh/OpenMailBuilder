@@ -419,3 +419,150 @@ test('applies component backgrounds and shows the email background through trans
   expect(html).not.toContain('background-color:#ffffff;');
   await page.getByTestId('modal-close').click();
 });
+
+test('focuses new and clicked text blocks and shows the Unlayer-style inline toolbar', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await expect(content).toHaveClass(/omb-editing/);
+  await expect(content).toBeFocused();
+  await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
+  for (const id of [
+    'inline-block-type',
+    'inline-font-size',
+    'inline-format-bold',
+    'inline-format-italic',
+    'inline-format-underline',
+    'inline-format-strikethrough',
+    'inline-format-superscript',
+    'inline-format-subscript',
+    'inline-align-left',
+    'inline-align-center',
+    'inline-align-right',
+    'inline-list-ul',
+    'inline-list-ol',
+    'inline-format-link',
+    'inline-clear-format',
+  ]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  await expect(page.getByTestId('inline-color-swatch')).toBeVisible();
+  await expect(page.getByTestId('inline-highlight-swatch')).toBeVisible();
+
+  await page.keyboard.type('Inline typing');
+  await expect(content).toContainText('Inline typing');
+  await expect(content).not.toContainText('Write something');
+
+  await page.getByTestId('canvas').click({ position: { x: 8, y: 8 } });
+  await expect(content).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByTestId('inline-text-toolbar')).toHaveCount(0);
+
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await expect(content).toBeFocused();
+  await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
+});
+
+async function selectContentText(locator: Locator, start: number, end: number) {
+  await locator.evaluate(
+    (element, offsets) => {
+      const root = element as HTMLElement;
+      const point = (target: number) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let remaining = target;
+        let node = walker.nextNode() as Text | null;
+        let last: Text | null = null;
+        while (node) {
+          const length = node.textContent?.length ?? 0;
+          if (remaining < length) return { node, offset: remaining };
+          if (remaining === length) {
+            const next = walker.nextNode() as Text | null;
+            if (!next) return { node, offset: length };
+            if ((next.textContent?.length ?? 0) > 0) return { node: next, offset: 0 };
+            node = next;
+            last = node;
+            continue;
+          }
+          remaining -= length;
+          last = node;
+          node = walker.nextNode() as Text | null;
+        }
+        if (!last) throw new Error('No text node');
+        return { node: last, offset: last.textContent?.length ?? 0 };
+      };
+      const from = point(offsets.start);
+      const to = point(offsets.end);
+      const range = document.createRange();
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+    },
+    { start, end },
+  );
+}
+
+test('formats selected text with the inline toolbar and selection-aware sidebar controls', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Hello world</p>');
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-format-bold').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello <strong>world</strong></p>');
+  await expect(page.getByTestId('format-bold')).toHaveClass(/active/);
+  await expect(page.getByTestId('inline-format-bold')).toHaveClass(/active/);
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('format-italic').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/<em>world<\/em>|<em><strong>world<\/strong><\/em>/);
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-font-size').fill('24');
+  await expect(page.getByTestId('prop-content')).toHaveValue(/font-size: 24px/);
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-align-center').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/text-align: center/);
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-format-superscript').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/<sup>/);
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-format-link').click();
+  await page.getByTestId('inline-link-input').fill('https://example.com');
+  await page.getByTestId('inline-link-apply').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/href="https:\/\/example.com"/);
+});
+
+test('converts blocks, lists and clears inline formatting', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Hello world</p>');
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+
+  await selectContentText(content, 0, 11);
+  await page.getByTestId('inline-block-type').selectOption('h2');
+  await expect(page.getByTestId('prop-content')).toHaveValue('<h2>Hello world</h2>');
+
+  await selectContentText(content, 0, 11);
+  await page.getByTestId('inline-list-ul').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<ul><li>Hello world</li></ul>');
+
+  await selectContentText(content, 0, 11);
+  await page.getByTestId('inline-list-ol').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<ol><li>Hello world</li></ol>');
+
+  await selectContentText(content, 0, 11);
+  await page.getByTestId('inline-clear-format').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello world</p>');
+});

@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { EmailEditor, createBrowserEditor } from '../src/index.js';
+
+function setup() {
+  let n = 0;
+  const editor = createBrowserEditor({
+    idGenerator: (prefix) => `${prefix}-${++n}`,
+  });
+  const wrapper = mount(EmailEditor, {
+    props: { editor, autosave: false },
+    attachTo: document.body,
+  });
+  return { editor, wrapper };
+}
+
+function pointAt(element: HTMLElement, offset: number) {
+  const walker = document.createTreeWalker(element, 4);
+  let remaining = offset;
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) return { node, offset: remaining };
+    remaining -= length;
+    node = walker.nextNode() as Text | null;
+  }
+  throw new Error(`Offset ${offset} out of range`);
+}
+
+function selectText(element: HTMLElement, start: number, end: number) {
+  const from = pointAt(element, start);
+  const to = pointAt(element, end);
+  const range = document.createRange();
+  range.setStart(from.node, from.offset);
+  range.setEnd(to.node, to.offset);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  document.dispatchEvent(new Event('selectionchange'));
+}
+
+function firstTextContent(editor: ReturnType<typeof createBrowserEditor>) {
+  const block = editor.getState().design.rows[0]!.columns[0]!.blocks[0]!;
+  return block.type === 'text' ? block.content : '';
+}
+
+describe('inline text editing and Unlayer-style formatting', () => {
+  it('focuses and selects placeholder text when inserting a text block', async () => {
+    const { wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    expect(content.attributes('contenteditable')).toBe('true');
+    expect(content.classes()).toContain('omb-editing');
+    expect(document.activeElement).toBe(content.element);
+    expect(window.getSelection()?.toString()).toBe('Write something…');
+    expect(wrapper.find('[data-testid="inline-text-toolbar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-block-type"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-font-size"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-bold"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-italic"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-underline"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-strikethrough"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-superscript"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-subscript"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-color-swatch"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-highlight-swatch"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-align-center"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-list-ul"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-format-link"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="inline-clear-format"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('enters edit mode on a single click and focuses the text', async () => {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await nextTick();
+    editor.select({ kind: 'design' });
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    expect(content.attributes('contenteditable')).toBe('false');
+    expect(wrapper.find('[data-testid="inline-text-toolbar"]').exists()).toBe(false);
+
+    await content.trigger('click', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await nextTick();
+    expect(content.attributes('contenteditable')).toBe('true');
+    expect(document.activeElement).toBe(content.element);
+    expect(wrapper.find('[data-testid="inline-text-toolbar"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('formats only the selected text and keeps sidebar active state in sync', async () => {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hello world</p>');
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    await content.trigger('click', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+
+    await wrapper.find('[data-testid="inline-format-bold"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain(
+      '<p>Hello <strong>world</strong></p>',
+    );
+    await nextTick();
+    expect(wrapper.find('[data-testid="format-bold"]').classes()).toContain('active');
+
+    await wrapper.find('[data-testid="format-italic"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<em>');
+    expect(firstTextContent(editor)).toContain('<strong>');
+    wrapper.unmount();
+  });
+
+  it('supports headings, alignment, lists, font size, colors, links and clear formatting', async () => {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hello world</p>');
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    await content.trigger('click', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+
+    await wrapper.find('[data-testid="inline-block-type"]').setValue('h2');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<h2>');
+    await nextTick();
+
+    (content.element as HTMLElement).innerHTML = '<h2>Hello world</h2>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-font-size"]').setValue('24');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('font-size: 24px');
+    await nextTick();
+
+    (content.element as HTMLElement).innerHTML = '<h2>Hello world</h2>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-link"]').trigger('click');
+    await wrapper.find('[data-testid="inline-link-input"]').setValue('https://example.com');
+    await wrapper.find('[data-testid="inline-link-apply"]').trigger('submit');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain(
+      'href="https://example.com"',
+    );
+    await nextTick();
+
+    (content.element as HTMLElement).innerHTML = '<h2>Hello <strong>world</strong></h2>';
+    selectText(content.element as HTMLElement, 0, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-list-ul"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<ul><li>');
+    await nextTick();
+
+    await wrapper.find('[data-testid="inline-clear-format"]').trigger('click');
+    await nextTick();
+    const cleared = firstTextContent(editor);
+    expect(cleared).not.toContain('<strong>');
+    expect(cleared).not.toContain('<h2>');
+    expect(cleared).toContain('Hello world');
+    wrapper.unmount();
+  });
+
+  it('applies text background, color, decoration and alignment only to the selection', async () => {
+    const { editor, wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hello world</p>');
+    await nextTick();
+    const content = wrapper.find('[data-block-type="text"] .omb-text-content');
+    await content.trigger('click', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+
+    await wrapper.find('[data-testid="inline-color-swatch"]').trigger('click');
+    await wrapper.find('[data-testid="inline-color-picker"]').setValue('#ff0000');
+    await nextTick();
+    expect(firstTextContent(editor)).toMatch(/color:/);
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-highlight-swatch"]').trigger('click');
+    await wrapper.find('[data-testid="inline-highlight-picker"]').setValue('#ffff00');
+    await nextTick();
+    expect(firstTextContent(editor)).toMatch(/background-color:/);
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-align-center"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('text-align: center');
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-underline"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<u>world</u>');
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-strikethrough"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<s>world</s>');
+
+    await nextTick();
+    (content.element as HTMLElement).innerHTML = '<p>Hello world</p>';
+    selectText(content.element as HTMLElement, 6, 11);
+    await nextTick();
+    await wrapper.find('[data-testid="inline-format-subscript"]').trigger('click');
+    await nextTick();
+    expect(firstTextContent(editor)).toContain('<sub>world</sub>');
+    wrapper.unmount();
+  });
+});

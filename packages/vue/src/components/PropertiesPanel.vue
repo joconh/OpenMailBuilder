@@ -25,6 +25,18 @@ import {
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
+import {
+  activeTextBlockId,
+  applyClearFormattingCommand,
+  applyTextAlignCommand,
+  applyTextColorCommand,
+  applyTextFontSizeCommand,
+  applyTextFormatCommand,
+  applyTextLinkCommand,
+  clearTextSelection,
+  clearTextFormattingHtml,
+  textFormatState,
+} from '../textEditing.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
@@ -85,6 +97,9 @@ const blockBackground = computed(() => {
   if (!current || current.type === 'button' || current.type === 'social') return null;
   return current;
 });
+const textSessionActive = computed(
+  () => !!textBlock.value && activeTextBlockId.value === textBlock.value.id,
+);
 
 const panelTitle = computed(() => {
   if (row.value) return 'Row settings';
@@ -474,11 +489,50 @@ function appendMergeTag(tag: string) {
 function formatText(format: TextFormat) {
   const current = textBlock.value;
   if (!current) return;
+  if (applyTextFormatCommand(format)) return;
   props.editor.updateBlock(
     current.id,
     { content: applyTextFormat(current.content, format) },
     { coalesceKey: `${current.id}:content` },
   );
+}
+
+function clearFormatting() {
+  const current = textBlock.value;
+  if (!current) return;
+  if (applyClearFormattingCommand()) return;
+  props.editor.updateBlock(
+    current.id,
+    { content: clearTextFormattingHtml(current.content) },
+    { coalesceKey: `${current.id}:content` },
+  );
+}
+
+function updateTextColor(value: string) {
+  const current = textBlock.value;
+  if (!current) return;
+  if (applyTextColorCommand(value)) return;
+  updateBlockField('color', value);
+}
+
+function updateTextFontSize(value: number) {
+  const current = textBlock.value;
+  if (!current) return;
+  if (applyTextFontSizeCommand(value)) return;
+  updateBlockField('fontSize', value);
+}
+
+function updateTextAlign(value: string) {
+  const current = textBlock.value;
+  if (!current) return;
+  const align = value === 'center' || value === 'right' ? value : 'left';
+  if (applyTextAlignCommand(align)) return;
+  updateBlockField('align', align);
+}
+
+function onTextContentInput(event: Event) {
+  clearTextSelection(textBlock.value?.id);
+  updateBlockField('content', inputValue(event));
 }
 
 function applyLink() {
@@ -494,6 +548,10 @@ function applyLink() {
     },
   });
   if (!url || url === '#') return;
+  if (applyTextLinkCommand(url)) {
+    linkUrl.value = '';
+    return;
+  }
   const next = linkTextHtml(current.content, url);
   if (next === current.content) return;
   props.editor.updateBlock(
@@ -788,7 +846,7 @@ async function onImageFile(event: Event) {
           rows="5"
           data-testid="prop-content"
           :value="textBlock.content"
-          @input="updateBlockField('content', inputValue($event))"
+          @input="onTextContentInput"
         />
       </label>
       <div class="omb-field">
@@ -800,6 +858,8 @@ async function onImageFile(event: Event) {
             title="Bold"
             aria-label="Bold"
             data-testid="format-bold"
+            :class="{ active: textSessionActive && textFormatState.bold }"
+            @mousedown.prevent
             @click="formatText('bold')"
           >
             <strong>B</strong>
@@ -810,6 +870,8 @@ async function onImageFile(event: Event) {
             title="Italic"
             aria-label="Italic"
             data-testid="format-italic"
+            :class="{ active: textSessionActive && textFormatState.italic }"
+            @mousedown.prevent
             @click="formatText('italic')"
           >
             <em>I</em>
@@ -820,9 +882,58 @@ async function onImageFile(event: Event) {
             title="Underline"
             aria-label="Underline"
             data-testid="format-underline"
+            :class="{ active: textSessionActive && textFormatState.underline }"
+            @mousedown.prevent
             @click="formatText('underline')"
           >
             <u>U</u>
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Strikethrough"
+            aria-label="Strikethrough"
+            data-testid="format-strikethrough"
+            :class="{ active: textSessionActive && textFormatState.strikethrough }"
+            @mousedown.prevent
+            @click="formatText('strikethrough')"
+          >
+            <s>S</s>
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Superscript"
+            aria-label="Superscript"
+            data-testid="format-superscript"
+            :class="{ active: textSessionActive && textFormatState.superscript }"
+            @mousedown.prevent
+            @click="formatText('superscript')"
+          >
+            x²
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Subscript"
+            aria-label="Subscript"
+            data-testid="format-subscript"
+            :class="{ active: textSessionActive && textFormatState.subscript }"
+            @mousedown.prevent
+            @click="formatText('subscript')"
+          >
+            x₂
+          </button>
+          <button
+            type="button"
+            class="omb-format-btn"
+            title="Clear formatting"
+            aria-label="Clear formatting"
+            data-testid="format-clear"
+            @mousedown.prevent
+            @click="clearFormatting"
+          >
+            Tx
           </button>
           <span class="omb-format-sep" />
           <button
@@ -831,6 +942,8 @@ async function onImageFile(event: Event) {
             title="Heading 1"
             aria-label="Heading 1"
             data-testid="format-h1"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h1' }"
+            @mousedown.prevent
             @click="formatText('h1')"
           >
             H1
@@ -841,6 +954,8 @@ async function onImageFile(event: Event) {
             title="Heading 2"
             aria-label="Heading 2"
             data-testid="format-h2"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h2' }"
+            @mousedown.prevent
             @click="formatText('h2')"
           >
             H2
@@ -851,6 +966,8 @@ async function onImageFile(event: Event) {
             title="Heading 3"
             aria-label="Heading 3"
             data-testid="format-h3"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h3' }"
+            @mousedown.prevent
             @click="formatText('h3')"
           >
             H3
@@ -861,6 +978,8 @@ async function onImageFile(event: Event) {
             title="Heading 4"
             aria-label="Heading 4"
             data-testid="format-h4"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h4' }"
+            @mousedown.prevent
             @click="formatText('h4')"
           >
             H4
@@ -871,6 +990,8 @@ async function onImageFile(event: Event) {
             title="Heading 5"
             aria-label="Heading 5"
             data-testid="format-h5"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h5' }"
+            @mousedown.prevent
             @click="formatText('h5')"
           >
             H5
@@ -881,6 +1002,8 @@ async function onImageFile(event: Event) {
             title="Heading 6"
             aria-label="Heading 6"
             data-testid="format-h6"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'h6' }"
+            @mousedown.prevent
             @click="formatText('h6')"
           >
             H6
@@ -891,6 +1014,8 @@ async function onImageFile(event: Event) {
             title="Paragraph"
             aria-label="Paragraph"
             data-testid="format-paragraph"
+            :class="{ active: textSessionActive && textFormatState.blockType === 'p' }"
+            @mousedown.prevent
             @click="formatText('paragraph')"
           >
             ¶
@@ -933,9 +1058,9 @@ async function onImageFile(event: Event) {
             type="number"
             min="8"
             max="72"
-            :value="textBlock.fontSize"
+            :value="textSessionActive ? textFormatState.fontSize : textBlock.fontSize"
             data-testid="prop-font-size"
-            @input="updateBlockField('fontSize', inputNumber($event))"
+            @input="updateTextFontSize(inputNumber($event))"
           />
         </label>
         <label class="omb-field">
@@ -952,10 +1077,10 @@ async function onImageFile(event: Event) {
       <label class="omb-field">
         <span>Text color</span>
         <ColorField
-          :model-value="textBlock.color"
+          :model-value="textSessionActive ? textFormatState.color : textBlock.color"
           label="Text color"
           test-id="prop-text-color"
-          @update:model-value="updateBlockField('color', $event)"
+          @update:model-value="updateTextColor"
         />
       </label>
       <div v-if="colorGroups.length" class="omb-color-groups">
@@ -971,7 +1096,7 @@ async function onImageFile(event: Event) {
               :title="color"
               :aria-label="`${group.name} ${color}`"
               :data-testid="`color-swatch-${group.name}-${index}`"
-              @click="updateBlockField('color', color)"
+              @click="updateTextColor(color)"
             />
           </div>
         </div>
@@ -979,9 +1104,9 @@ async function onImageFile(event: Event) {
       <label class="omb-field">
         <span>Alignment</span>
         <select
-          :value="textBlock.align"
+          :value="textSessionActive ? textFormatState.align : textBlock.align"
           data-testid="prop-align"
-          @change="updateBlockField('align', inputValue($event))"
+          @change="updateTextAlign(inputValue($event))"
         >
           <option value="left">Left</option>
           <option value="center">Center</option>

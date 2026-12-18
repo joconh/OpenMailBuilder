@@ -6,6 +6,9 @@ describe('rich text helpers', () => {
     expect(applyTextFormat('Hello', 'bold')).toBe('<strong>Hello</strong>');
     expect(applyTextFormat('<p>Hello</p>', 'italic')).toBe('<em><p>Hello</p></em>');
     expect(applyTextFormat('Hello', 'underline')).toBe('<u>Hello</u>');
+    expect(applyTextFormat('Hello', 'strikethrough')).toBe('<s>Hello</s>');
+    expect(applyTextFormat('Hello', 'superscript')).toBe('<sup>Hello</sup>');
+    expect(applyTextFormat('Hello', 'subscript')).toBe('<sub>Hello</sub>');
   });
 
   it('replaces outer paragraph/heading wrappers for block formats', () => {

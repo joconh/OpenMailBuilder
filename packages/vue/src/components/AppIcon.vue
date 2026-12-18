@@ -38,6 +38,13 @@ const paths: Record<string, string> = {
   sparkles: 'M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.8 1.8L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   check: 'M5 12l5 5 9-10',
   history: 'M4 12a8 8 0 108-8H7m0 0V1m0 3h3M12 7v5l3 2',
+  alignLeft: 'M4 6h16M4 12h10M4 18h14',
+  alignCenter: 'M4 6h16M7 12h10M5 18h14',
+  alignRight: 'M4 6h16M10 12h10M6 18h14',
+  listUl: 'M4 6h.01M9 6h11M4 12h.01M9 12h11M4 18h.01M9 18h11',
+  listOl: 'M4 6h2v4M4 14h2l-2 4h2M10 6h10M10 12h10M10 18h10',
+  link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.5 1.5M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.5-1.5',
+  clearFormat: 'M4 7V5h16v2M9 5l4 14M7 19h10M4 15l16-6',
 };
 
 const d = (name: string) => paths[name] ?? paths.blocks;

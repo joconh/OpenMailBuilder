@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 import {
   ZERO_PADDING,
   safeLinkUrl,
@@ -12,6 +12,15 @@ import {
   type EditorState,
 } from '@openmailbuilder/core';
 import { computeResizedWidth } from '../resize.js';
+import InlineTextToolbar from './InlineTextToolbar.vue';
+import {
+  activeTextBlockId,
+  refreshTextFormatState,
+  registerTextSession,
+  setTextSessionEditing,
+  syncTextSelectionFromDom,
+  unregisterTextSession,
+} from '../textEditing.js';
 
 const props = defineProps<{ block: Block; design: Design; editor: Editor; state: EditorState }>();
 
@@ -388,25 +397,92 @@ const safeCustom = computed(() => {
 
 const editing = ref(false);
 const textEl = ref<HTMLElement | null>(null);
+const textWrapEl = ref<HTMLElement | null>(null);
 
-async function startEditing() {
+function ensureTextSession() {
+  const block = textBlock.value;
+  const el = textEl.value;
+  if (!block || !el) return;
+  registerTextSession({
+    blockId: block.id,
+    element: el,
+    editing: () => editing.value,
+    updateContent: (html) => {
+      props.editor.updateBlock(block.id, { content: html }, { coalesceKey: `${block.id}:content` });
+    },
+    updateBlock: (patch) => {
+      const field = Object.keys(patch)[0] ?? 'style';
+      props.editor.updateBlock(block.id, patch, { coalesceKey: `${block.id}:${field}` });
+    },
+    getDefaults: () => {
+      const current = textBlock.value;
+      return {
+        fontSize: current?.fontSize ?? 16,
+        color: current?.color ?? '#1e293b',
+        align: current?.align ?? 'left',
+      };
+    },
+  });
+}
+
+async function startEditing(options: { selectAll?: boolean; point?: { x: number; y: number } } = {}) {
   if (!textBlock.value) return;
   editing.value = true;
   props.editor.select({ kind: 'block', id: props.block.id });
   await nextTick();
   const el = textEl.value;
   if (!el) return;
+  ensureTextSession();
+  setTextSessionEditing(props.block.id, true);
   el.focus();
   try {
     const selection = window.getSelection();
     const range = document.createRange();
-    range.selectNodeContents(el);
-    range.collapse(false);
+    let placed = false;
+    if (!options.selectAll && options.point && typeof document.caretRangeFromPoint === 'function') {
+      const pointRange = document.caretRangeFromPoint(options.point.x, options.point.y);
+      if (pointRange && el.contains(pointRange.startContainer)) {
+        range.setStart(pointRange.startContainer, pointRange.startOffset);
+        range.collapse(true);
+        placed = true;
+      }
+    }
+    if (!placed) {
+      range.selectNodeContents(el);
+      if (!options.selectAll) range.collapse(false);
+    }
     selection?.removeAllRanges();
     selection?.addRange(range);
   } catch {
     // Selection API is not available in every test environment.
   }
+  syncTextSelectionFromDom();
+  refreshTextFormatState();
+}
+
+function onTextClick(event: MouseEvent) {
+  if (!editing.value) {
+    void startEditing({ point: { x: event.clientX, y: event.clientY } });
+  }
+}
+
+function onTextDoubleClick(event: MouseEvent) {
+  if (!editing.value) {
+    void startEditing({ point: { x: event.clientX, y: event.clientY } });
+  }
+}
+
+function onTextBlur(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null;
+  if (next && textWrapEl.value?.contains(next)) {
+    syncTextSelectionFromDom();
+    return;
+  }
+  commitEditing();
+}
+
+function onTextInput() {
+  syncTextSelectionFromDom();
 }
 
 function commitEditing() {
@@ -414,15 +490,52 @@ function commitEditing() {
   const el = textEl.value;
   if (!editing.value || !block || !el) return;
   editing.value = false;
+  setTextSessionEditing(block.id, false);
   const nextContent = el.innerHTML;
   if (nextContent !== block.content) {
     props.editor.updateBlock(block.id, { content: nextContent });
   }
 }
+
+watch(
+  () => props.state.selected,
+  (selected) => {
+    if (!textBlock.value) return;
+    const selectedHere = selected?.kind === 'block' && selected.id === props.block.id;
+    if (!selectedHere) {
+      if (editing.value) commitEditing();
+      unregisterTextSession(props.block.id);
+    }
+  },
+);
+
+watch(
+  () => {
+    const current = textBlock.value;
+    return current
+      ? `${current.color}|${current.fontSize}|${current.align}|${current.fontFamily ?? ''}`
+      : '';
+  },
+  () => {
+    if (activeTextBlockId.value === props.block.id) refreshTextFormatState();
+  },
+);
+
+onMounted(() => {
+  if (textBlock.value && isSelected.value) {
+    const isPlaceholder = textBlock.value.content === 'Write something…';
+    void startEditing({ selectAll: isPlaceholder });
+  }
+});
+
+onBeforeUnmount(() => {
+  unregisterTextSession(props.block.id);
+});
+
 </script>
 
 <template>
-  <div v-if="textBlock" class="omb-el omb-el-text">
+  <div v-if="textBlock" ref="textWrapEl" class="omb-el omb-el-text">
     <div
       ref="textEl"
       class="omb-text-content"
@@ -431,10 +544,15 @@ function commitEditing() {
       :contenteditable="editing ? 'true' : 'false'"
       :data-testid="`block-view-${block.id}`"
       v-html="safeText"
-      @dblclick.stop="startEditing"
-      @blur="commitEditing"
+      @click.stop="onTextClick"
+      @dblclick.stop="onTextDoubleClick"
+      @mouseup="syncTextSelectionFromDom"
+      @keyup="syncTextSelectionFromDom"
+      @input="onTextInput"
+      @blur="onTextBlur"
       @keydown.esc.stop="($event.target as HTMLElement).blur()"
     />
+    <InlineTextToolbar v-if="editing" :block-id="block.id" />
   </div>
 
   <div

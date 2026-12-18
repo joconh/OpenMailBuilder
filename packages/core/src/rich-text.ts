@@ -1,6 +1,19 @@
 import { decodeHtmlEntities, escapeAttr } from './entities.js';
 
-export type TextFormat = 'bold' | 'italic' | 'underline' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'paragraph';
+export type TextFormat =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strikethrough'
+  | 'superscript'
+  | 'subscript'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'h4'
+  | 'h5'
+  | 'h6'
+  | 'paragraph';
 
 export function applyTextFormat(html: string, format: TextFormat): string {
   switch (format) {
@@ -10,6 +23,12 @@ export function applyTextFormat(html: string, format: TextFormat): string {
       return `<em>${html}</em>`;
     case 'underline':
       return `<u>${html}</u>`;
+    case 'strikethrough':
+      return `<s>${html}</s>`;
+    case 'superscript':
+      return `<sup>${html}</sup>`;
+    case 'subscript':
+      return `<sub>${html}</sub>`;
     case 'h1':
     case 'h2':
     case 'h3':

@@ -8,8 +8,9 @@ const props = withDefaults(
     label?: string;
     placeholder?: string;
     testId?: string;
+    compact?: boolean;
   }>(),
-  { modelValue: '', label: 'Color', placeholder: undefined, testId: undefined },
+  { modelValue: '', label: 'Color', placeholder: undefined, testId: undefined, compact: false },
 );
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>();
 
@@ -81,7 +82,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="omb-color-control">
+  <div ref="rootEl" class="omb-color-control" :class="{ 'is-compact': compact }">
     <div class="omb-color-row">
       <button
         type="button"
