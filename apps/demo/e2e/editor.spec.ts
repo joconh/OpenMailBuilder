@@ -745,3 +745,39 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await page.getByTestId('prop-video-play-size').fill('64');
   await expect(page.locator('[data-block-type="video"] .omb-video-play')).toHaveCSS('width', '64px');
 });
+
+test('supports accessible keyboard editing and exposes touch-friendly controls', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  await expect(page.locator('.omb-block-toolbar').first()).toHaveCSS('visibility', 'hidden');
+
+  const touchMetrics = await page.evaluate(() => {
+    const selectors = [
+      '.omb-topbar .omb-icon-btn',
+      '.omb-topbar .omb-btn',
+      '.omb-tabs button',
+      '.omb-row-grip',
+    ];
+    return selectors.flatMap((selector) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector))
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return { selector, width: rect.width, height: rect.height };
+        })
+        .filter((metric) => metric.width > 0 && metric.height > 0),
+    );
+  });
+  for (const metric of touchMetrics) {
+    expect(metric.width, metric.selector).toBeGreaterThanOrEqual(44);
+    expect(metric.height, metric.selector).toBeGreaterThanOrEqual(44);
+  }
+
+  const textBlock = page.locator('.omb-text-content').first();
+  await textBlock.focus();
+  await page.keyboard.press('Enter');
+  await expect(textBlock).toHaveAttribute('aria-readonly', 'false');
+  await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
+  await context.close();
+});
