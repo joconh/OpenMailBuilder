@@ -582,3 +582,37 @@ test('converts blocks, lists and clears inline formatting', async ({ page }) => 
   await page.getByTestId('inline-clear-format').click();
   await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello world</p>');
 });
+
+test('shows row and block toolbars only for selected elements without move arrows', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('add-row-1').click();
+  await page.getByTestId('add-row-1').click();
+  const rows = page.locator('.omb-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator(':scope > .omb-row-toolbar')).toHaveCSS('opacity', '0');
+  await expect(rows.nth(1).locator(':scope > .omb-row-toolbar')).toHaveCSS('opacity', '1');
+  await rows.nth(0).hover();
+  await expect(rows.nth(0).locator(':scope > .omb-row-toolbar')).toHaveCSS('opacity', '0');
+  const rowToolbar = rows.nth(1).locator(':scope > .omb-row-toolbar');
+  await expect(rowToolbar.locator('.omb-handle')).toHaveCount(1);
+  await expect(rowToolbar.locator('.omb-row-label')).toContainText('Row 2');
+  await expect(rowToolbar.locator('[title="Delete row"]')).toHaveCount(1);
+  await expect(rowToolbar.locator('[title="Move row up"]')).toHaveCount(0);
+  await expect(rowToolbar.locator('[title="Move row down"]')).toHaveCount(0);
+
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('palette-image').click();
+  const textBlock = page.locator('[data-block-type="text"]');
+  const imageBlock = page.locator('[data-block-type="image"]');
+  await expect(textBlock.locator(':scope > .omb-block-toolbar')).toHaveCSS('opacity', '0');
+  await expect(imageBlock.locator(':scope > .omb-block-toolbar')).toHaveCSS('opacity', '1');
+  await textBlock.hover();
+  await expect(textBlock.locator(':scope > .omb-block-toolbar')).toHaveCSS('opacity', '0');
+  const blockToolbar = imageBlock.locator(':scope > .omb-block-toolbar');
+  await expect(blockToolbar.locator('.omb-handle')).toHaveCount(1);
+  await expect(blockToolbar.locator('[title="Duplicate block"]')).toHaveCount(1);
+  await expect(blockToolbar.locator('[title="Delete block"]')).toHaveCount(1);
+  await expect(blockToolbar.locator('[title="Move block up"]')).toHaveCount(0);
+  await expect(blockToolbar.locator('[title="Move block down"]')).toHaveCount(0);
+});

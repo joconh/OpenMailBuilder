@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  findBlock,
-  type Column,
-  type Editor,
-  type EditorState,
-  type Row,
-} from '@openmailbuilder/core';
+import type { Column, Editor, EditorState, Row } from '@openmailbuilder/core';
 import BlockView from './BlockView.vue';
 import AppIcon from './AppIcon.vue';
 import { inlineToolbarVisible } from '../textEditing.js';
@@ -179,27 +173,6 @@ function onCanvasDragLeave(event: DragEvent) {
   if (!event.relatedTarget && !pointerDragPayload.value) dropHint.value = null;
 }
 
-function moveRowBy(rowId: string, rowIndex: number, delta: number) {
-  const next = rowIndex + delta;
-  if (next < 0 || next >= rows.value.length) return;
-  props.editor.moveRow(rowId, next);
-}
-
-function moveBlockBy(blockId: string, delta: number) {
-  const found = findBlock(design.value, blockId);
-  if (!found) return;
-  const length = found.column.blocks.length;
-  const targetIndex =
-    delta < 0 ? found.index - 1 : found.index + 2;
-  if (delta < 0 && found.index === 0) return;
-  if (delta > 0 && found.index >= length - 1) return;
-  props.editor.moveBlock(blockId, {
-    rowId: found.row.id,
-    columnId: found.column.id,
-    index: targetIndex,
-  });
-}
-
 function addTextTo(row: Row, column: Column) {
   props.editor.addBlock('text', { rowId: row.id, columnId: column.id });
 }
@@ -293,26 +266,6 @@ function addRow() {
             Conditional
           </span>
           <button
-            v-if="rowIndex > 0"
-            type="button"
-            class="omb-icon-btn"
-            title="Move row up"
-            aria-label="Move row up"
-            @click.stop="moveRowBy(row.id, rowIndex, -1)"
-          >
-            <AppIcon name="chevronUp" :size="15" />
-          </button>
-          <button
-            v-if="rowIndex < rows.length - 1"
-            type="button"
-            class="omb-icon-btn"
-            title="Move row down"
-            aria-label="Move row down"
-            @click.stop="moveRowBy(row.id, rowIndex, 1)"
-          >
-            <AppIcon name="chevronDown" :size="15" />
-          </button>
-          <button
             type="button"
             class="omb-icon-btn omb-danger"
             title="Delete row"
@@ -389,26 +342,6 @@ function addRow() {
                   @pointerdown.stop="onBlockPointerDown($event, block.id)"
                 >
                   <AppIcon name="drag" :size="15" />
-                </button>
-                <button
-                  v-if="blockIndex > 0"
-                  type="button"
-                  class="omb-icon-btn"
-                  title="Move block up"
-                  aria-label="Move block up"
-                  @click.stop="moveBlockBy(block.id, -1)"
-                >
-                  <AppIcon name="chevronUp" :size="15" />
-                </button>
-                <button
-                  v-if="blockIndex < column.blocks.length - 1"
-                  type="button"
-                  class="omb-icon-btn"
-                  title="Move block down"
-                  aria-label="Move block down"
-                  @click.stop="moveBlockBy(block.id, 1)"
-                >
-                  <AppIcon name="chevronDown" :size="15" />
                 </button>
                 <button
                   type="button"

@@ -772,9 +772,7 @@
   height: 6px;
 }
 
-.omb-row:hover > .omb-row-toolbar,
 .omb-row.is-selected > .omb-row-toolbar,
-.omb-block:hover > .omb-block-toolbar,
 .omb-block.is-selected > .omb-block-toolbar,
 .omb-row-toolbar.is-visible,
 .omb-block-toolbar.is-visible {
