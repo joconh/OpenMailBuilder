@@ -85,6 +85,38 @@ const pendingConfirm = ref<{
   request: ConfirmActionRequest;
   resolve: (confirmed: boolean) => void;
 } | null>(null);
+const leftDrawerOpen = ref(false);
+const rightDrawerOpen = ref(false);
+const moreOpen = ref(false);
+const moreEl = ref<HTMLElement | null>(null);
+
+function closeDrawers() {
+  leftDrawerOpen.value = false;
+  rightDrawerOpen.value = false;
+}
+
+function toggleLeftDrawer() {
+  rightDrawerOpen.value = false;
+  leftDrawerOpen.value = !leftDrawerOpen.value;
+}
+
+function toggleRightDrawer() {
+  leftDrawerOpen.value = false;
+  rightDrawerOpen.value = !rightDrawerOpen.value;
+}
+
+function onDocumentPointerDown(event: Event) {
+  if (!moreOpen.value) return;
+  const target = event.target as Node | null;
+  if (target && moreEl.value?.contains(target)) return;
+  moreOpen.value = false;
+}
+
+watch(moreOpen, (open) => {
+  if (typeof document === 'undefined') return;
+  if (open) document.addEventListener('pointerdown', onDocumentPointerDown, true);
+  else document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+});
 const stageEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
@@ -688,6 +720,17 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
 
+  if (event.key === 'Escape') {
+    if (moreOpen.value) {
+      moreOpen.value = false;
+      return;
+    }
+    if (leftDrawerOpen.value || rightDrawerOpen.value) {
+      closeDrawers();
+      return;
+    }
+  }
+
   const mod = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
 
@@ -811,6 +854,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('resize', syncPreviewModeToViewport);
   window.removeEventListener('beforeunload', onBeforeUnload);
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true);
   if (statusTimer) clearTimeout(statusTimer);
   clearAutosaveTimer();
 });
@@ -825,6 +869,19 @@ onBeforeUnmount(() => {
     data-testid="email-editor"
   >
     <header class="omb-topbar">
+      <button
+        type="button"
+        class="omb-icon-btn omb-mobile-only"
+        :class="{ active: leftDrawerOpen }"
+        :aria-expanded="leftDrawerOpen"
+        aria-controls="omb-blocks-panel"
+        aria-label="Open blocks and layout panels"
+        title="Blocks and layouts"
+        data-testid="toggle-blocks-panel"
+        @click="toggleLeftDrawer"
+      >
+        <AppIcon name="blocks" :size="18" />
+      </button>
       <div class="omb-brand">
         <span v-if="brandLogo" class="omb-logo">
           <img :src="brandLogo" alt="" class="omb-logo-img" data-testid="brand-logo" />
@@ -908,27 +965,60 @@ onBeforeUnmount(() => {
         <button type="button" class="omb-btn" data-testid="preview-btn" @click="openModal('preview')">
           <AppIcon name="eye" :size="16" /> {{ messages.preview }}
         </button>
-        <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
-          <AppIcon name="code" :size="16" /> {{ messages.exportHtml }}
-        </button>
-        <button type="button" class="omb-btn" data-testid="export-text-btn" @click="openModal('export-text')">
-          {{ messages.plainText }}
-        </button>
-        <button type="button" class="omb-btn" data-testid="export-json-btn" @click="openModal('export-json')">
-          {{ messages.json }}
-        </button>
-        <button type="button" class="omb-btn" data-testid="import-json-btn" @click="openModal('import-json')">
-          {{ messages.import }}
-        </button>
-        <span class="omb-divider" />
         <button type="button" class="omb-btn" data-testid="save-btn" @click="saveDesign">
           <AppIcon name="save" :size="16" /> {{ messages.save }}
         </button>
-        <button type="button" class="omb-btn" data-testid="load-btn" @click="loadDesign">
-          <AppIcon name="folder" :size="16" /> {{ messages.load }}
-        </button>
-        <button type="button" class="omb-btn omb-btn-ghost" data-testid="new-btn" @click="newDesign">
-          {{ messages.new }}
+        <div ref="moreEl" class="omb-more-wrap">
+          <button
+            type="button"
+            class="omb-btn omb-more-btn"
+            :aria-expanded="moreOpen"
+            aria-controls="omb-more-actions"
+            aria-haspopup="true"
+            data-testid="more-actions-btn"
+            @click="moreOpen = !moreOpen"
+          >
+            More
+          </button>
+          <div
+            id="omb-more-actions"
+            class="omb-topbar-more-body"
+            :class="{ 'is-open': moreOpen }"
+            @click="moreOpen = false"
+          >
+            <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
+              <AppIcon name="code" :size="16" /> {{ messages.exportHtml }}
+            </button>
+            <button type="button" class="omb-btn" data-testid="export-text-btn" @click="openModal('export-text')">
+              {{ messages.plainText }}
+            </button>
+            <button type="button" class="omb-btn" data-testid="export-json-btn" @click="openModal('export-json')">
+              {{ messages.json }}
+            </button>
+            <button type="button" class="omb-btn" data-testid="import-json-btn" @click="openModal('import-json')">
+              {{ messages.import }}
+            </button>
+            <span class="omb-divider omb-more-divider" />
+            <button type="button" class="omb-btn" data-testid="load-btn" @click="loadDesign">
+              <AppIcon name="folder" :size="16" /> {{ messages.load }}
+            </button>
+            <button type="button" class="omb-btn omb-btn-ghost" data-testid="new-btn" @click="newDesign">
+              {{ messages.new }}
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="omb-icon-btn omb-mobile-only"
+          :class="{ active: rightDrawerOpen }"
+          :aria-expanded="rightDrawerOpen"
+          aria-controls="omb-properties-panel"
+          aria-label="Open properties panel"
+          title="Properties"
+          data-testid="toggle-properties-panel"
+          @click="toggleRightDrawer"
+        >
+          <AppIcon name="sliders" :size="18" />
         </button>
       </div>
     </header>
@@ -951,7 +1041,27 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="omb-workspace">
-      <aside class="omb-sidebar omb-sidebar-left">
+      <div
+        v-if="leftDrawerOpen || rightDrawerOpen"
+        class="omb-scrim"
+        aria-hidden="true"
+        data-testid="drawer-scrim"
+        @click="closeDrawers"
+      />
+      <aside
+        id="omb-blocks-panel"
+        class="omb-sidebar omb-sidebar-left"
+        :class="{ 'is-open': leftDrawerOpen }"
+      >
+        <button
+          type="button"
+          class="omb-icon-btn omb-drawer-close"
+          aria-label="Close panels"
+          data-testid="close-left-panel"
+          @click="leftDrawerOpen = false"
+        >
+          <AppIcon name="close" :size="16" />
+        </button>
         <nav class="omb-tabs" role="tablist" aria-label="Builder panels">
           <button
             type="button"
@@ -1366,7 +1476,20 @@ onBeforeUnmount(() => {
         />
       </main>
 
-      <aside class="omb-sidebar omb-sidebar-right">
+      <aside
+        id="omb-properties-panel"
+        class="omb-sidebar omb-sidebar-right"
+        :class="{ 'is-open': rightDrawerOpen }"
+      >
+        <button
+          type="button"
+          class="omb-icon-btn omb-drawer-close"
+          aria-label="Close properties"
+          data-testid="close-right-panel"
+          @click="rightDrawerOpen = false"
+        >
+          <AppIcon name="close" :size="16" />
+        </button>
         <PropertiesPanel :editor="editor" :state="state">
           <template #custom-inspector="slotProps">
             <slot name="custom-inspector" v-bind="slotProps" />
