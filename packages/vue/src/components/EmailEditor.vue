@@ -4,6 +4,7 @@ import {
   collectConditionFields,
   collectMergeTags,
   findBlock,
+  parseDesignJson,
   type AuditIssue,
   type CustomToolDefinition,
   type DesignVersion,
@@ -15,9 +16,11 @@ import {
 import { copyToClipboard, downloadTextFile } from '@openmailbuilder/dom';
 import AppIcon from './AppIcon.vue';
 import BlocksPanel from './BlocksPanel.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import EmailCanvas from './EmailCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
 import { createBrowserEditor } from '../createBrowserEditor.js';
+import { designHasWork, type ConfirmActionHandler, type ConfirmActionRequest } from '../confirm.js';
 import { useEditorState } from '../useEditorState.js';
 
 const props = withDefaults(
@@ -27,6 +30,7 @@ const props = withDefaults(
     brand?: boolean;
     autosave?: boolean;
     autosaveDelay?: number;
+    confirmAction?: ConfirmActionHandler;
   }>(),
   { brand: true, autosave: true, autosaveDelay: 800 },
 );
@@ -72,6 +76,10 @@ type ModalState =
 const activeTab = ref<Tab>('blocks');
 const modal = ref<ModalState>(null);
 const modalEl = ref<HTMLElement | null>(null);
+const pendingConfirm = ref<{
+  request: ConfirmActionRequest;
+  resolve: (confirmed: boolean) => void;
+} | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
 const status = ref('');
@@ -293,8 +301,33 @@ async function loadDesign() {
   }
 }
 
-function newDesign() {
-  editor.setDesign(editor.createDefaultDesign());
+async function confirmDestructive(request: ConfirmActionRequest): Promise<boolean> {
+  if (props.confirmAction) return props.confirmAction(request);
+  if (pendingConfirm.value) return false;
+  return new Promise<boolean>((resolve) => {
+    pendingConfirm.value = { request, resolve };
+  });
+}
+
+function resolveConfirm(confirmed: boolean) {
+  const pending = pendingConfirm.value;
+  if (!pending) return;
+  pendingConfirm.value = null;
+  pending.resolve(confirmed);
+}
+
+async function newDesign() {
+  if (designHasWork(design.value)) {
+    const confirmed = await confirmDestructive({
+      title: 'Start a new email?',
+      message: 'The current design will be replaced. You can still recover it with Undo.',
+      confirmLabel: 'New email',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+  }
+  editor.replaceDesign(editor.createDefaultDesign());
   setStatus('New blank email');
 }
 
@@ -310,9 +343,20 @@ function closeModal() {
   modal.value = null;
 }
 
-function applyImport() {
+async function applyImport() {
   try {
-    editor.importJson(importText.value);
+    const parsed = parseDesignJson(importText.value);
+    if (designHasWork(design.value)) {
+      const confirmed = await confirmDestructive({
+        title: 'Replace the current design?',
+        message: 'Importing this JSON will replace your current design. You can still recover it with Undo.',
+        confirmLabel: 'Import design',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
+    editor.replaceDesign(parsed);
     importError.value = '';
     modal.value = null;
     setStatus('Design imported');
@@ -416,6 +460,16 @@ async function deleteSavedBlock(id: string) {
 
 async function useTemplate(template: Template) {
   try {
+    if (designHasWork(design.value)) {
+      const confirmed = await confirmDestructive({
+        title: 'Use this template?',
+        message: `“${template.name}” will replace your current design. You can still recover it with Undo.`,
+        confirmLabel: 'Use template',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
     await editor.loadTemplate(template.id);
     activeTab.value = 'blocks';
     setStatus(`Template applied: ${template.name}`);
@@ -457,6 +511,16 @@ async function saveVersion() {
 
 async function restoreVersion(id: string) {
   try {
+    if (designHasWork(design.value)) {
+      const confirmed = await confirmDestructive({
+        title: 'Restore this version?',
+        message: 'The current design will be replaced by this saved version. You can still recover it with Undo.',
+        confirmLabel: 'Restore version',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
     await editor.restoreVersion(id);
     setStatus('Version restored');
   } catch (error) {
@@ -497,6 +561,8 @@ function onKeydown(event: KeyboardEvent) {
       target.tagName === 'TEXTAREA' ||
       target.tagName === 'SELECT' ||
       target.isContentEditable);
+
+  if (pendingConfirm.value) return;
 
   if (modal.value) {
     if (event.key === 'Escape') {
@@ -1318,5 +1384,12 @@ onBeforeUnmount(() => {
         </footer>
       </div>
     </div>
+
+    <ConfirmDialog
+      v-if="pendingConfirm"
+      :request="pendingConfirm.request"
+      @confirm="resolveConfirm(true)"
+      @cancel="resolveConfirm(false)"
+    />
   </div>
 </template>

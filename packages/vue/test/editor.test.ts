@@ -27,7 +27,7 @@ function makeEditor() {
 function setup(customTools?: CustomToolDefinition[]) {
   const editor = makeEditor();
   const wrapper = mount(EmailEditor, {
-    props: { editor, customTools },
+    props: { editor, customTools, confirmAction: () => true },
     attachTo: document.body,
   });
   return { editor, wrapper };
@@ -42,6 +42,54 @@ describe('EmailEditor component', () => {
     expect(wrapper.find('[data-testid="properties-panel"]').text()).toContain('Email settings');
     expect(wrapper.find('[data-testid="blocks-tab"]').attributes('aria-selected')).toBe('true');
     expect(wrapper.find('[data-testid="rows-tab"]').attributes('aria-selected')).toBe('false');
+  });
+
+  it('confirms destructive replacements and keeps the previous design in undo history', async () => {
+    const editor = makeEditor();
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false },
+      attachTo: document.body,
+    });
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    expect(editor.getState().design.rows).toHaveLength(1);
+
+    await wrapper.find('[data-testid="new-btn"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true);
+    expect(editor.getState().design.rows).toHaveLength(1);
+
+    await wrapper.find('[data-testid="confirm-cancel"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false);
+    expect(editor.getState().design.rows).toHaveLength(1);
+
+    await wrapper.find('[data-testid="new-btn"]').trigger('click');
+    await flushPromises();
+    await wrapper.find('[data-testid="confirm-accept"]').trigger('click');
+    await flushPromises();
+    expect(editor.getState().design.rows).toHaveLength(0);
+    expect(wrapper.find('[data-testid="undo-btn"]').attributes('disabled')).toBeUndefined();
+
+    await wrapper.find('[data-testid="undo-btn"]').trigger('click');
+    await nextTick();
+    expect(editor.getState().design.rows).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('supports a host-provided confirmAction handler', async () => {
+    const editor = makeEditor();
+    const confirmAction = vi.fn(() => false);
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false, confirmAction },
+      attachTo: document.body,
+    });
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="new-btn"]').trigger('click');
+    await flushPromises();
+    expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'New email' }));
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false);
+    expect(editor.getState().design.rows).toHaveLength(1);
+    wrapper.unmount();
   });
 
   it('adds a text block from the palette and edits it from the properties panel', async () => {

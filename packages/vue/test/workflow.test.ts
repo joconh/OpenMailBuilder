@@ -18,7 +18,7 @@ function setup() {
     versionStore: new LocalStorageVersionHistoryStore(storage),
   });
   const wrapper = mount(EmailEditor, {
-    props: { editor, autosave: false },
+    props: { editor, autosave: false, confirmAction: () => true },
     attachTo: document.body,
   });
   return { editor, wrapper };
