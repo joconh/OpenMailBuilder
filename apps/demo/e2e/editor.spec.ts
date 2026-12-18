@@ -71,10 +71,60 @@ test('automatically switches to mobile preview when the window narrows', async (
   await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
   await expect(page.locator('.omb-stage-meta')).toContainText('Desktop');
 
-  // With both sidebars visible, the canvas can be narrower than the email even
-  // on a tablet-width window, so it should still switch to mobile.
+  // On tablet widths the sidebars become drawers, so the canvas gets the full
+  // width and stays in desktop preview.
   await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
+
+  // Narrow phone widths still switch to mobile preview automatically.
+  await page.setViewportSize({ width: 600, height: 900 });
   await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+});
+
+test('uses overlay drawers and a compact action menu on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('empty-state')).toBeHidden();
+  const metrics = await page.evaluate(() => {
+    const canvas = document.querySelector('.omb-canvas')!.getBoundingClientRect();
+    const topbar = document.querySelector('.omb-topbar')!.getBoundingClientRect();
+    const stage = document.querySelector('.omb-stage')!.getBoundingClientRect();
+    return { canvasHeight: canvas.height, stageHeight: stage.height, topbarHeight: topbar.height };
+  });
+  expect(metrics.canvasHeight).toBeGreaterThan(420);
+  expect(metrics.stageHeight).toBeGreaterThan(500);
+  expect(metrics.topbarHeight).toBeLessThan(150);
+
+  // More menu holds the secondary actions on narrow screens.
+  await expect(page.getByTestId('export-html-btn')).toBeHidden();
+  await page.getByTestId('more-actions-btn').click();
+  await expect(page.getByTestId('export-html-btn')).toBeVisible();
+  await page.getByTestId('export-html-btn').click();
+  await expect(page.getByTestId('modal')).toBeVisible();
+  await page.getByTestId('modal-close').click();
+
+  // Left panel opens as an overlay drawer rather than squeezing the canvas.
+  await page.getByTestId('toggle-blocks-panel').click();
+  await expect(page.locator('.omb-sidebar-left')).toHaveClass(/is-open/);
+  await expect(page.getByTestId('drawer-scrim')).toBeVisible();
+  const canvasDuringDrawer = await page
+    .getByTestId('canvas')
+    .evaluate((el) => el.getBoundingClientRect().height);
+  expect(canvasDuringDrawer).toBeGreaterThan(420);
+  await page.getByTestId('close-left-panel').click();
+  await expect(page.getByTestId('drawer-scrim')).toBeHidden();
+
+  // Properties panel becomes a bottom sheet on phones.
+  await page.getByTestId('toggle-properties-panel').click();
+  await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
+  await page.waitForTimeout(250);
+  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { bottom: Math.round(rect.bottom), height: Math.round(rect.height) };
+  });
+  expect(sheet.bottom).toBe(844);
+  expect(sheet.height).toBeLessThanOrEqual(540);
+  await page.getByTestId('close-right-panel').click();
+  await expect(page.getByTestId('drawer-scrim')).toBeHidden();
 });
 
 test('mobile canvas and preview fit without horizontal scrolling', async ({ page }) => {
