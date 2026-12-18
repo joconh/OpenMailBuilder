@@ -1069,7 +1069,7 @@ async function onImageFile(event: Event) {
         <span>Upload image</span>
         <input type="file" accept="image/*" data-testid="prop-image-file" @change="onImageFile" />
       </label>
-      <p v-if="uploadError" class="omb-error">{{ uploadError }}</p>
+      <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
       <label class="omb-field">
         <span>Alt text</span>
         <input
@@ -1836,7 +1836,7 @@ async function onImageFile(event: Event) {
           @change="onVideoThumbnailFile"
         />
       </label>
-      <p v-if="uploadError" class="omb-error">{{ uploadError }}</p>
+      <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
       <label class="omb-field">
         <span>Thumbnail alt text</span>
         <input
@@ -2318,6 +2318,7 @@ async function onImageFile(event: Event) {
           <input
             v-model="newTag"
             type="text"
+            aria-label="New merge tag"
             placeholder="e.g. first_name"
             data-testid="merge-tag-input"
           />

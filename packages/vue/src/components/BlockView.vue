@@ -611,6 +611,15 @@ function onTextDoubleClick(event: MouseEvent) {
   }
 }
 
+function onTextKeydown(event: KeyboardEvent) {
+  if (editing.value) return;
+  if (event.key === 'Enter' || event.key === 'F2') {
+    event.preventDefault();
+    event.stopPropagation();
+    void startEditing({ selectAll: false });
+  }
+}
+
 function onTextBlur(event: FocusEvent) {
   const next = event.relatedTarget as Node | null;
   if (next && textWrapEl.value?.contains(next)) {
@@ -680,11 +689,17 @@ onBeforeUnmount(() => {
       class="omb-text-content"
       :class="{ 'omb-editing': editing }"
       :style="textStyle"
+      role="textbox"
+      aria-multiline="true"
+      :aria-label="'Text block content'"
+      :aria-readonly="!editing"
+      tabindex="0"
       :contenteditable="editing ? 'true' : 'false'"
       :data-testid="`block-view-${block.id}`"
       v-html="safeText"
       @click.stop="onTextClick"
       @dblclick.stop="onTextDoubleClick"
+      @keydown="onTextKeydown"
       @mouseup="syncTextSelectionFromDom"
       @keyup="syncTextSelectionFromDom"
       @input="onTextInput"

@@ -328,6 +328,8 @@ function clearFormatting() {
         type="button"
         class="omb-inline-btn"
         :class="{ active: linkOpen }"
+        :aria-expanded="linkOpen"
+        aria-haspopup="dialog"
         title="Link"
         aria-label="Link"
         data-testid="inline-format-link"

@@ -1065,8 +1065,11 @@ onBeforeUnmount(() => {
         <nav class="omb-tabs" role="tablist" aria-label="Builder panels">
           <button
             type="button"
+            :id="'omb-tab-blocks'"
             role="tab"
             :aria-selected="activeTab === 'blocks'"
+            :aria-controls="'omb-panel-blocks'"
+            :tabindex="activeTab === 'blocks' ? 0 : -1"
             :class="{ active: activeTab === 'blocks' }"
             data-testid="blocks-tab"
             @click="selectTab('blocks')"
@@ -1075,8 +1078,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-rows'"
             role="tab"
             :aria-selected="activeTab === 'rows'"
+            :aria-controls="'omb-panel-rows'"
+            :tabindex="activeTab === 'rows' ? 0 : -1"
             :class="{ active: activeTab === 'rows' }"
             data-testid="rows-tab"
             @click="selectTab('rows')"
@@ -1085,8 +1091,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-saved'"
             role="tab"
             :aria-selected="activeTab === 'saved'"
+            :aria-controls="'omb-panel-saved'"
+            :tabindex="activeTab === 'saved' ? 0 : -1"
             :class="{ active: activeTab === 'saved' }"
             data-testid="saved-tab"
             @click="selectTab('saved')"
@@ -1095,8 +1104,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-templates'"
             role="tab"
             :aria-selected="activeTab === 'templates'"
+            :aria-controls="'omb-panel-templates'"
+            :tabindex="activeTab === 'templates' ? 0 : -1"
             :class="{ active: activeTab === 'templates' }"
             data-testid="templates-tab"
             @click="selectTab('templates')"
@@ -1105,8 +1117,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-audit'"
             role="tab"
             :aria-selected="activeTab === 'audit'"
+            :aria-controls="'omb-panel-audit'"
+            :tabindex="activeTab === 'audit' ? 0 : -1"
             :class="{ active: activeTab === 'audit' }"
             data-testid="audit-tab"
             @click="selectTab('audit')"
@@ -1116,8 +1131,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-history'"
             role="tab"
             :aria-selected="activeTab === 'history'"
+            :aria-controls="'omb-panel-history'"
+            :tabindex="activeTab === 'history' ? 0 : -1"
             :class="{ active: activeTab === 'history' }"
             data-testid="history-tab"
             @click="selectTab('history')"
@@ -1127,9 +1145,23 @@ onBeforeUnmount(() => {
         </nav>
 
         <div class="omb-sidebar-body">
-          <BlocksPanel v-if="activeTab === 'blocks'" :editor="editor" :state="state" />
+          <div
+            v-if="activeTab === 'blocks'"
+            id="omb-panel-blocks"
+            role="tabpanel"
+            aria-labelledby="omb-tab-blocks"
+          >
+            <BlocksPanel :editor="editor" :state="state" />
+          </div>
 
-          <div v-else-if="activeTab === 'rows'" class="omb-panel-section" data-testid="rows-panel">
+          <div
+            v-else-if="activeTab === 'rows'"
+            id="omb-panel-rows"
+            role="tabpanel"
+            aria-labelledby="omb-tab-rows"
+            class="omb-panel-section"
+            data-testid="rows-panel"
+          >
             <h3 class="omb-panel-title">Add a row</h3>
             <div class="omb-layout-list">
               <button
@@ -1222,7 +1254,14 @@ onBeforeUnmount(() => {
             </form>
           </div>
 
-          <div v-else-if="activeTab === 'saved'" class="omb-panel-section" data-testid="saved-panel">
+          <div
+            v-else-if="activeTab === 'saved'"
+            id="omb-panel-saved"
+            role="tabpanel"
+            aria-labelledby="omb-tab-saved"
+            class="omb-panel-section"
+            data-testid="saved-panel"
+          >
             <div class="omb-panel-header-row">
               <h3 class="omb-panel-title">{{ messages.savedBlocksTitle }}</h3>
               <button
@@ -1324,7 +1363,14 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-else-if="activeTab === 'templates'" class="omb-panel-section" data-testid="templates-panel">
+          <div
+            v-else-if="activeTab === 'templates'"
+            id="omb-panel-templates"
+            role="tabpanel"
+            aria-labelledby="omb-tab-templates"
+            class="omb-panel-section"
+            data-testid="templates-panel"
+          >
             <h3 class="omb-panel-title">Templates</h3>
             <p class="omb-panel-hint">Start from a ready-made layout or reuse your own.</p>
             <div class="omb-template-list">
@@ -1371,7 +1417,14 @@ onBeforeUnmount(() => {
             </form>
           </div>
 
-          <div v-else-if="activeTab === 'audit'" class="omb-panel-section" data-testid="audit-panel">
+          <div
+            v-else-if="activeTab === 'audit'"
+            id="omb-panel-audit"
+            role="tabpanel"
+            aria-labelledby="omb-tab-audit"
+            class="omb-panel-section"
+            data-testid="audit-panel"
+          >
             <div class="omb-panel-header-row">
               <h3 class="omb-panel-title">{{ messages.auditTitle }}</h3>
               <span class="omb-panel-hint">{{ auditIssues.length }} issue{{ auditIssues.length === 1 ? '' : 's' }}</span>
@@ -1398,7 +1451,14 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-else-if="activeTab === 'history'" class="omb-panel-section" data-testid="history-panel">
+          <div
+            v-else-if="activeTab === 'history'"
+            id="omb-panel-history"
+            role="tabpanel"
+            aria-labelledby="omb-tab-history"
+            class="omb-panel-section"
+            data-testid="history-panel"
+          >
             <div class="omb-panel-header-row">
               <h3 class="omb-panel-title">{{ messages.historyTitle }}</h3>
               <button type="button" class="omb-link-btn" @click="refreshVersions">Refresh</button>
@@ -1595,30 +1655,55 @@ onBeforeUnmount(() => {
           <p class="omb-panel-hint">
             Table-based, inline-styled HTML ready for your email provider. Merge tags are preserved.
           </p>
-          <textarea class="omb-code-box" readonly data-testid="export-html-code" :value="exportHtml" />
+          <textarea
+            class="omb-code-box"
+            readonly
+            aria-label="Exported HTML"
+            data-testid="export-html-code"
+            :value="exportHtml"
+          />
         </div>
 
         <div v-else-if="modal.type === 'export-text'" class="omb-modal-body">
           <p class="omb-panel-hint">
             Plain-text alternative for multipart emails. Merge tags are preserved.
           </p>
-          <textarea class="omb-code-box" readonly data-testid="export-text-code" :value="exportText" />
+          <textarea
+            class="omb-code-box"
+            readonly
+            aria-label="Plain-text version"
+            data-testid="export-text-code"
+            :value="exportText"
+          />
         </div>
 
         <div v-else-if="modal.type === 'export-json'" class="omb-modal-body">
-          <textarea class="omb-code-box" readonly data-testid="export-json-code" :value="exportJson" />
+          <textarea
+            class="omb-code-box"
+            readonly
+            aria-label="Design JSON"
+            data-testid="export-json-code"
+            :value="exportJson"
+          />
         </div>
 
         <div v-else class="omb-modal-body">
           <p class="omb-panel-hint">Paste a design JSON document or choose a file.</p>
-          <input type="file" accept="application/json,.json" data-testid="import-file" @change="onImportFile" />
+          <input
+            type="file"
+            accept="application/json,.json"
+            aria-label="Choose design JSON file"
+            data-testid="import-file"
+            @change="onImportFile"
+          />
           <textarea
             v-model="importText"
             class="omb-code-box"
+            aria-label="Design JSON to import"
             placeholder="{ &quot;schemaVersion&quot;: 1, ... }"
             data-testid="import-json-input"
           />
-          <p v-if="importError" class="omb-error" data-testid="import-error">{{ importError }}</p>
+          <p v-if="importError" class="omb-error" role="alert" data-testid="import-error">{{ importError }}</p>
         </div>
 
         <footer class="omb-modal-foot">
