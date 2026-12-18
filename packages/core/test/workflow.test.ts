@@ -80,15 +80,19 @@ describe('typed editor events', () => {
     editor.undo();
     expect(changes).toHaveLength(2);
     expect(changes[1]!.design.rows).toHaveLength(0);
+    expect(selections).toHaveLength(3);
+    expect(selections[2]!.selected).toBeNull();
     editor.redo();
     expect(changes).toHaveLength(3);
+    expect(selections).toHaveLength(4);
+    expect(selections[3]!.selected).toEqual({ kind: 'design' });
 
     offChange();
     offSelect();
     editor.select(null);
     editor.addRow(1);
     expect(changes).toHaveLength(3);
-    expect(selections).toHaveLength(2);
+    expect(selections).toHaveLength(4);
   });
 
   it('emits save and load events for design persistence', async () => {

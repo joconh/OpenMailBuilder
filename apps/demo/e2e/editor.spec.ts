@@ -1,4 +1,16 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+
+async function newDesign(page: Page) {
+  await page.getByTestId('new-btn').click();
+  const accept = page.getByTestId('confirm-accept');
+  try {
+    await accept.waitFor({ state: 'visible', timeout: 750 });
+    await accept.click();
+  } catch {
+    // A blank design does not need confirmation.
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -11,7 +23,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('adds, edits and undoes a text block', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await expect(page.getByTestId('empty-state')).toBeVisible();
 
   await page.getByTestId('palette-text').click();
@@ -24,7 +36,7 @@ test('adds, edits and undoes a text block', async ({ page }) => {
 });
 
 test('builds a two-column layout and exports HTML', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('add-row-2').click();
   await expect(page.locator('.omb-col')).toHaveCount(2);
 
@@ -43,7 +55,7 @@ test('builds a two-column layout and exports HTML', async ({ page }) => {
 });
 
 test('automatically switches to mobile preview when the window narrows', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await expect(page.getByTestId('canvas')).not.toHaveClass(/is-mobile/);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -130,7 +142,7 @@ test('export and import modals keep code readable with contrast', async ({ page 
 });
 
 test('previews and toggles mobile width', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('preview-btn').click();
   const frame = page.getByTestId('preview-frame');
@@ -147,7 +159,7 @@ test('previews and toggles mobile width', async ({ page }) => {
 });
 
 test('adds a custom promo tool and persists a design across reload', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-custom-promo').click();
   await expect(page.locator('[data-block-type="custom"]')).toContainText('SAVE10');
   await page.getByTestId('prop-custom-code').fill('WELCOME20');
@@ -161,7 +173,7 @@ test('adds a custom promo tool and persists a design across reload', async ({ pa
 });
 
 test('drags a block into the second column', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('add-row-2').click();
   await page.getByTestId('palette-text').click();
   const block = page.locator('[data-block-type="text"]');
@@ -174,7 +186,7 @@ test('drags a block into the second column', async ({ page }) => {
 });
 
 test('formats text, previews merge data in dark mobile mode and exports plain text', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('Hello {{first_name}}');
   await page.locator('[data-block-type="text"] .omb-text-content').click();
@@ -201,7 +213,7 @@ test('formats text, previews merge data in dark mobile mode and exports plain te
 });
 
 test('resizes an image with canvas handles', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-image').click();
   await page
     .getByTestId('prop-image-src')
@@ -223,7 +235,7 @@ test('resizes an image with canvas handles', async ({ page }) => {
 });
 
 test('autosaves edits and restores them after reload', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('<p>Autosaved copy</p>');
   await expect(page.getByTestId('autosave-status')).toContainText('Saved', { timeout: 4000 });
@@ -251,7 +263,7 @@ test('uses vertical sidebar tabs and 1-4 column layouts with presets and custom 
     expect(tabBoxes[index]!.y).toBeGreaterThan(tabBoxes[index - 1]!.y);
   }
 
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await expect(page.getByTestId('rows-add-row-4')).toHaveCount(0);
   for (const count of [1, 2, 3, 4]) {
     await expect(page.getByTestId(`add-row-${count}`)).toBeVisible();
@@ -292,7 +304,7 @@ test('uses vertical sidebar tabs and 1-4 column layouts with presets and custom 
 });
 
 test('preserves blocks when reducing column count and supports undo and redo', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('add-row-4').click();
   const columns = page.locator('.omb-col');
   await expect(columns).toHaveCount(4);
@@ -324,7 +336,7 @@ test('preserves blocks when reducing column count and supports undo and redo', a
 });
 
 test('edits column styling, transparency and responsive visibility and exports HTML', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('add-row-2').click();
   const second = page.locator('.omb-col').nth(1);
   await second.click({ position: { x: 6, y: 6 } });
@@ -392,7 +404,7 @@ test('edits column styling, transparency and responsive visibility and exports H
 });
 
 test('applies component backgrounds and shows the email background through transparent rows', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('prop-body-bg').fill('#dbeafe');
   await expect(page.getByTestId('email-canvas')).toHaveCSS('background-color', 'rgb(219, 234, 254)');
 
@@ -422,7 +434,7 @@ test('applies component backgrounds and shows the email background through trans
 });
 
 test('focuses new and clicked text blocks and shows the Unlayer-style inline toolbar', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   const content = page.locator('[data-block-type="text"] .omb-text-content');
   await expect(content).toHaveAttribute('contenteditable', 'true');
@@ -523,7 +535,7 @@ async function selectContentText(locator: Locator, start: number, end: number) {
 }
 
 test('formats selected text with the inline toolbar without duplicate sidebar controls', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('<p>Hello world</p>');
   const content = page.locator('[data-block-type="text"] .omb-text-content');
@@ -565,7 +577,7 @@ test('formats selected text with the inline toolbar without duplicate sidebar co
 });
 
 test('converts blocks, lists and clears inline formatting', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('<p>Hello world</p>');
   const content = page.locator('[data-block-type="text"] .omb-text-content');
@@ -590,7 +602,7 @@ test('converts blocks, lists and clears inline formatting', async ({ page }) => 
 });
 
 test('shows row and block toolbars only for selected elements without move arrows', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('add-row-1').click();
   await page.getByTestId('add-row-1').click();
   const rows = page.locator('.omb-row');
@@ -606,7 +618,7 @@ test('shows row and block toolbars only for selected elements without move arrow
   await expect(rowToolbar.locator('[title="Move row up"]')).toHaveCount(0);
   await expect(rowToolbar.locator('[title="Move row down"]')).toHaveCount(0);
 
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('palette-image').click();
   const textBlock = page.locator('[data-block-type="text"]');
@@ -624,7 +636,7 @@ test('shows row and block toolbars only for selected elements without move arrow
 });
 
 test('formats extended selections without nesting duplicate strong tags', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-text').click();
   await page.getByTestId('prop-content').fill('<p>Hello world again</p>');
   const content = page.locator('[data-block-type="text"] .omb-text-content');
@@ -645,7 +657,7 @@ test('formats extended selections without nesting duplicate strong tags', async 
 });
 
 test('supports Unlayer-style link options, built-in social logos and video provider controls', async ({ page }) => {
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-button').click();
   await page.getByTestId('prop-button-href').fill('https://example.com/demo');
   await page.getByTestId('button-link-target').selectOption('_self');
@@ -661,7 +673,7 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   expect(html).toContain('display:table;width:100%');
   await page.getByTestId('modal-close').click();
 
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-social').click();
   const social = page.locator('[data-block-type="social"]');
   await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
@@ -670,7 +682,7 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await expect(social.locator('a').first()).not.toContainText('Website');
   await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
 
-  await page.getByTestId('new-btn').click();
+  await newDesign(page);
   await page.getByTestId('palette-video').click();
   await page.getByTestId('prop-video-href').fill('https://vimeo.com/76979871');
   await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue('https://vumbnail.com/76979871.jpg');

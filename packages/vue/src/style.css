@@ -1982,6 +1982,90 @@
   }
 }
 
+/* Confirmation dialog */
+.omb-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.omb-confirm {
+  width: min(420px, 100%);
+  padding: 20px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.35);
+  outline: none;
+}
+
+.omb-confirm h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.omb-confirm p {
+  margin: 0 0 18px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.omb-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.omb-confirm .omb-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.omb-confirm .omb-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.omb-confirm .omb-btn-primary {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.omb-confirm .omb-btn-primary:hover:not(:disabled) {
+  background: #0d5f59;
+}
+
+.omb-confirm .omb-btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.omb-confirm .omb-btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.omb-btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.omb-btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
 .omb-custom-group { border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; margin-bottom:10px; }
 .omb-custom-group > summary { cursor:pointer; font-size:12px; font-weight:700; color:#334155; }
 .omb-custom-group[open] > summary { margin-bottom:8px; }

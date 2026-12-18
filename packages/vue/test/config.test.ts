@@ -41,7 +41,7 @@ describe('editor configuration UI', () => {
       },
     });
     const wrapper = mount(EmailEditor, {
-      props: { editor, autosave: false },
+      props: { editor, autosave: false, confirmAction: () => true },
       attachTo: document.body,
     });
     const shell = wrapper.find('[data-testid="email-editor"]');
@@ -90,7 +90,7 @@ describe('editor configuration UI', () => {
       },
     });
     const wrapper = mount(EmailEditor, {
-      props: { editor, customTools: [promo()], autosave: false },
+      props: { editor, customTools: [promo()], autosave: false, confirmAction: () => true },
       attachTo: document.body,
     });
     expect((wrapper.find('[data-testid="prop-body-bg"]').element as HTMLInputElement).value).toBe(
@@ -119,7 +119,7 @@ describe('editor configuration UI', () => {
       config: { restrictions: { allowImageUpload: false } },
     });
     const wrapper = mount(EmailEditor, {
-      props: { editor, autosave: false },
+      props: { editor, autosave: false, confirmAction: () => true },
       attachTo: document.body,
     });
     await wrapper.find('[data-testid="palette-image"]').trigger('click');

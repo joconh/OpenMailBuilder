@@ -11,7 +11,7 @@ function setup() {
     idGenerator: (prefix) => `${prefix}-${++n}`,
   });
   const wrapper = mount(EmailEditor, {
-    props: { editor, autosave: false },
+    props: { editor, autosave: false, confirmAction: () => true },
     attachTo: document.body,
   });
   return { editor, wrapper };

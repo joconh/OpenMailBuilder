@@ -248,9 +248,9 @@ describe('Editor edge cases', () => {
     const block = editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
     editor.select({ kind: 'block', id: block.id });
     editor.undo();
-    expect(editor.getState().selected).toBeNull();
+    expect(editor.getState().selected).toEqual({ kind: 'row', id: row.id });
     editor.redo();
-    expect(editor.getState().selected).toBeNull();
+    expect(editor.getState().selected).toEqual({ kind: 'block', id: block.id });
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[0]!.id).toBe(block.id);
   });
 

@@ -190,9 +190,32 @@ describe('Editor use cases', () => {
     const other = makeEditor();
     other.importJson(json);
     expect(other.getState().design).toEqual(editor.getState().design);
-    expect(other.getState().canUndo).toBe(false);
+    expect(other.getState().canUndo).toBe(true);
+    other.undo();
+    expect(other.getState().design.rows).toHaveLength(0);
     expect(() => other.importJson('{nope')).toThrow();
     expect(() => other.importJson('{"schemaVersion":99}')).toThrow();
+  });
+
+  it('keeps the previous design and selection recoverable after replaceDesign', () => {
+    const editor = makeEditor();
+    const row = editor.addRow(1);
+    const block = editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
+    const replacement = makeEditor();
+    const replacementRow = replacement.addRow(2);
+    editor.select({ kind: 'block', id: block.id });
+
+    editor.replaceDesign(replacement.getState().design);
+    expect(editor.getState().design.rows[0]!.id).toBe(replacementRow.id);
+    expect(editor.getState().selected).toBeNull();
+    expect(editor.getState().canUndo).toBe(true);
+
+    editor.undo();
+    expect(editor.getState().design.rows[0]!.id).toBe(row.id);
+    expect(editor.getState().selected).toEqual({ kind: 'block', id: block.id });
+    editor.redo();
+    expect(editor.getState().design.rows[0]!.id).toBe(replacementRow.id);
+    expect(editor.getState().selected).toBeNull();
   });
 
   it('saves and loads designs through the design store port', async () => {

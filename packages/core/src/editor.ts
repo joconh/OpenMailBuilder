@@ -71,6 +71,11 @@ export interface DetailsPatchOptions {
   coalesceKey?: string;
 }
 
+interface HistoryEntry {
+  design: Design;
+  selected: Selection | null;
+}
+
 export class Editor {
   private readonly idGenerator: (prefix: string) => string;
   private readonly now: () => number;
@@ -83,8 +88,8 @@ export class Editor {
   >();
   private readonly tools = new Map<string, CustomToolDefinition>();
   private state: EditorState;
-  private undoStack: Design[] = [];
-  private redoStack: Design[] = [];
+  private undoStack: HistoryEntry[] = [];
+  private redoStack: HistoryEntry[] = [];
   private lastCoalesce: { key: string; time: number } | null = null;
 
   constructor(options: EditorOptions = {}) {
@@ -201,7 +206,7 @@ export class Editor {
       this.undoStack.length > 0;
 
     if (!canCoalesce) {
-      this.undoStack.push(previous);
+      this.undoStack.push({ design: previous, selected: this.state.selected });
       if (this.undoStack.length > 100) this.undoStack.shift();
     }
     this.redoStack = [];
@@ -482,6 +487,34 @@ export class Editor {
     }
   }
 
+  /**
+   * Replace the current design while keeping the previous design on the undo
+   * stack. Use this for user-initiated replacements (new, template, import,
+   * restore) so current work can be recovered via undo.
+   */
+  replaceDesign(design: Design): void {
+    const parsed = parseDesign(design);
+    this.assertDesignRestrictions(parsed);
+    const previousDesign = this.state.design;
+    const previousSelection = this.state.selected;
+    this.undoStack.push({ design: previousDesign, selected: previousSelection });
+    if (this.undoStack.length > 100) this.undoStack.shift();
+    this.redoStack = [];
+    this.lastCoalesce = null;
+    this.state = {
+      ...this.state,
+      design: parsed,
+      selected: null,
+    };
+    this.emit();
+    if (previousDesign !== parsed) {
+      this.emitEvent('change', { design: parsed, previousDesign });
+    }
+    if (!this.sameSelection(previousSelection, null)) {
+      this.emitEvent('selectionChange', { previousSelection, selected: null });
+    }
+  }
+
   // --- History -------------------------------------------------------------
 
   undo(): void {
@@ -489,15 +522,15 @@ export class Editor {
     if (!previous) return;
     const previousDesign = this.state.design;
     const previousSelection = this.state.selected;
-    this.redoStack.push(previousDesign);
+    this.redoStack.push({ design: previousDesign, selected: previousSelection });
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
-      design: previous,
-      selected: this.resolveSelection(previousSelection, previous),
+      design: previous.design,
+      selected: this.resolveSelection(previous.selected, previous.design),
     };
     this.emit();
-    this.emitEvent('change', { design: previous, previousDesign });
+    this.emitEvent('change', { design: previous.design, previousDesign });
     if (!this.sameSelection(previousSelection, this.state.selected)) {
       this.emitEvent('selectionChange', {
         previousSelection,
@@ -511,15 +544,16 @@ export class Editor {
     if (!next) return;
     const previousDesign = this.state.design;
     const previousSelection = this.state.selected;
-    this.undoStack.push(previousDesign);
+    this.undoStack.push({ design: previousDesign, selected: previousSelection });
+    if (this.undoStack.length > 100) this.undoStack.shift();
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
-      design: next,
-      selected: this.resolveSelection(previousSelection, next),
+      design: next.design,
+      selected: this.resolveSelection(next.selected, next.design),
     };
     this.emit();
-    this.emitEvent('change', { design: next, previousDesign });
+    this.emitEvent('change', { design: next.design, previousDesign });
     if (!this.sameSelection(previousSelection, this.state.selected)) {
       this.emitEvent('selectionChange', {
         previousSelection,
@@ -536,7 +570,7 @@ export class Editor {
 
   importJson(json: string): void {
     const design = parseDesignJson(json);
-    this.setDesign(design);
+    this.replaceDesign(design);
   }
 
   private customRenderers(): Record<string, (block: CustomBlock) => string> {
@@ -630,7 +664,7 @@ export class Editor {
     const versions = await store.list();
     const version = versions.find((item) => item.id === versionId);
     if (!version) throw new Error(`Version not found: ${versionId}`);
-    this.setDesign(deepClone(version.design));
+    this.replaceDesign(deepClone(version.design));
     this.emitEvent('versionRestore', { version });
     return version;
   }
@@ -771,10 +805,10 @@ export class Editor {
       const templates = await this.listTemplates();
       const template = templates.find((t) => t.id === input);
       if (!template) throw new Error(`Template not found: ${input}`);
-      this.setDesign(template.design);
+      this.replaceDesign(template.design);
       return;
     }
-    this.setDesign(input.design);
+    this.replaceDesign(input.design);
   }
 
   async deleteTemplate(templateId: string): Promise<void> {
