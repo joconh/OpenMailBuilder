@@ -418,6 +418,19 @@ async function closeModal() {
 function onBackdropClick() {
   if (props.closeOnBackdrop) void closeModal();
 }
+const topbarActions = {
+  undo: () => editor.undo(),
+  redo: () => editor.redo(),
+  setPreviewMode: (mode: 'desktop' | 'mobile') => editor.setPreviewMode(mode),
+  openModal: (type: Exclude<ModalState, null>['type']) => openModal(type),
+  save: saveDesign,
+  load: loadDesign,
+  createNew: newDesign,
+  closeDrawers,
+  toggleLeftDrawer,
+  toggleRightDrawer,
+};
+
 
 async function applyImport() {
   try {
@@ -868,6 +881,18 @@ onBeforeUnmount(() => {
     :style="shellStyle"
     data-testid="email-editor"
   >
+    <slot
+      name="topbar"
+      :editor="editor"
+      :state="state"
+      :config="config"
+      :messages="messages"
+      :actions="topbarActions"
+      :design="design"
+      :autosave-state="autosaveState"
+      :autosave-error="autosaveError"
+      :dirty="dirty"
+    >
     <header class="omb-topbar">
       <button
         type="button"
@@ -1022,6 +1047,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </header>
+    </slot>
 
     <div
       v-if="autosave && autosaveState === 'error'"
@@ -1048,6 +1074,17 @@ onBeforeUnmount(() => {
         data-testid="drawer-scrim"
         @click="closeDrawers"
       />
+      <slot
+        name="sidebar-left"
+        :editor="editor"
+        :state="state"
+        :messages="messages"
+        :active-tab="activeTab"
+        :select-tab="selectTab"
+        :drawer-open="leftDrawerOpen"
+        :toggle-drawer="toggleLeftDrawer"
+        :close-drawer="() => (leftDrawerOpen = false)"
+      >
       <aside
         id="omb-blocks-panel"
         class="omb-sidebar omb-sidebar-left"
@@ -1520,6 +1557,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </aside>
+      </slot>
 
       <main ref="stageEl" class="omb-stage">
         <div class="omb-stage-bar">
@@ -1536,6 +1574,15 @@ onBeforeUnmount(() => {
         />
       </main>
 
+      <slot
+        name="sidebar-right"
+        :editor="editor"
+        :state="state"
+        :messages="messages"
+        :drawer-open="rightDrawerOpen"
+        :toggle-drawer="toggleRightDrawer"
+        :close-drawer="() => (rightDrawerOpen = false)"
+      >
       <aside
         id="omb-properties-panel"
         class="omb-sidebar omb-sidebar-right"
@@ -1556,6 +1603,7 @@ onBeforeUnmount(() => {
           </template>
         </PropertiesPanel>
       </aside>
+      </slot>
     </div>
 
     <div v-if="status" class="omb-toast" role="status" data-testid="toast">

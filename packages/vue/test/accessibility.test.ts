@@ -80,3 +80,42 @@ describe('accessibility semantics', () => {
     wrapper.unmount();
   });
 });
+
+describe('composable editor chrome', () => {
+  it('lets hosts replace the topbar and sidebars through slots', async () => {
+    const editor = createBrowserEditor();
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false, confirmAction: () => true },
+      slots: {
+        topbar: `<header data-testid="host-topbar"><button data-testid="host-undo">Undo</button><button data-testid="host-new">New</button></header>`,
+        'sidebar-left': `<aside data-testid="host-left">Custom left panel</aside>`,
+        'sidebar-right': `<aside data-testid="host-right">Custom right panel</aside>`,
+      },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="host-topbar"]').exists()).toBe(true);
+    expect(wrapper.find('.omb-topbar').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="host-left"]').exists()).toBe(true);
+    expect(wrapper.find('.omb-sidebar-left').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="host-right"]').exists()).toBe(true);
+    expect(wrapper.find('.omb-sidebar-right').exists()).toBe(false);
+    await wrapper.find('[data-testid="host-new"]').trigger('click');
+    expect(editor.getState().design.rows).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('exposes scoped topbar actions to host slots', async () => {
+    const editor = createBrowserEditor();
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false, confirmAction: () => true },
+      slots: {
+        topbar: `<template #topbar="{ actions, messages }"><header data-testid="scoped-topbar"><button data-testid="scoped-preview" @click="actions.openModal('preview')">{{ messages.preview }}</button></header></template>`,
+      },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="scoped-topbar"]').text()).toContain('Preview');
+    await wrapper.find('[data-testid="scoped-preview"]').trigger('click');
+    expect(wrapper.find('[data-testid="modal"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
