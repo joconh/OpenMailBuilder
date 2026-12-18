@@ -135,10 +135,13 @@ test('export and import modals keep code readable with contrast', async ({ page 
     document.querySelector('.omb-shell')?.classList.replace('is-theme-light', 'is-theme-dark');
   });
   await page.getByTestId('export-html-btn').click();
-  await expect(page.getByTestId('modal')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(page.getByTestId('modal').locator('h2')).toHaveCSS('color', 'rgb(15, 23, 42)');
+  await expect(page.getByTestId('modal')).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(page.getByTestId('modal').locator('h2')).toHaveCSS('color', 'rgb(241, 245, 249)');
   await expect(page.getByTestId('export-html-code')).toHaveCSS('color', 'rgb(226, 232, 240)');
   await page.getByTestId('modal-close').click();
+  await expect(page.locator('.omb-field > span').first()).toHaveCSS('color', 'rgb(203, 213, 225)');
+  await expect(page.getByTestId('prop-email-name')).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(page.getByTestId('prop-email-name')).toHaveCSS('color', 'rgb(241, 245, 249)');
 });
 
 test('previews and toggles mobile width', async ({ page }) => {
