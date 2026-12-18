@@ -557,6 +557,16 @@
   background-size: 18px 18px;
 }
 
+.omb-canvas.is-editing-text {
+  padding-top: 104px;
+}
+
+@media (min-width: 851px) {
+  .omb-canvas.is-editing-text {
+    padding-top: 56px;
+  }
+}
+
 .omb-email {
   flex: none;
   min-height: 260px;
@@ -736,9 +746,9 @@
 .omb-row-toolbar,
 .omb-block-toolbar {
   position: absolute;
-  top: 4px;
+  top: calc(100% + 4px);
   right: 4px;
-  z-index: 8;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 1px;
@@ -750,6 +760,16 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
+}
+
+.omb-row-toolbar::before,
+.omb-block-toolbar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  height: 6px;
 }
 
 .omb-row:hover > .omb-row-toolbar,
@@ -903,7 +923,10 @@
 
 .omb-inline-toolbar {
   position: absolute;
+  top: 0;
+  left: 0;
   z-index: 36;
+  transform: translateY(calc(-100% - 6px));
   display: flex;
   align-items: center;
   flex-wrap: wrap;

@@ -428,6 +428,22 @@ test('focuses new and clicked text blocks and shows the Unlayer-style inline too
   await expect(content).toHaveClass(/omb-editing/);
   await expect(content).toBeFocused();
   await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
+  const textBox = await content.boundingBox();
+  const inlineBox = await page.getByTestId('inline-text-toolbar').boundingBox();
+  expect(inlineBox).not.toBeNull();
+  expect(textBox).not.toBeNull();
+  expect(inlineBox!.y + inlineBox!.height).toBeLessThanOrEqual(textBox!.y + 1);
+  expect(Math.abs(inlineBox!.x - textBox!.x)).toBeLessThan(2);
+  const blockBox = await page.locator('[data-block-type="text"]').boundingBox();
+  const blockToolbarBox = await page.locator('[data-block-type="text"] > .omb-block-toolbar').boundingBox();
+  expect(blockBox).not.toBeNull();
+  expect(blockToolbarBox).not.toBeNull();
+  expect(blockToolbarBox!.y).toBeGreaterThanOrEqual(blockBox!.y + blockBox!.height - 1);
+  const rowBox = await page.locator('.omb-row').first().boundingBox();
+  const rowToolbarBox = await page.locator('.omb-row > .omb-row-toolbar').first().boundingBox();
+  expect(rowBox).not.toBeNull();
+  expect(rowToolbarBox).not.toBeNull();
+  expect(rowToolbarBox!.y).toBeGreaterThanOrEqual(rowBox!.y + rowBox!.height - 1);
   for (const id of [
     'inline-block-type',
     'inline-font-size',

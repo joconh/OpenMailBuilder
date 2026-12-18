@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import {
@@ -12,7 +12,6 @@ import {
   applyTextFormatCommand,
   applyTextLinkCommand,
   applyTextListCommand,
-  inlineToolbarPosition,
   textFormatState,
   type TextBlockFormat,
 } from '../textEditing.js';
@@ -22,12 +21,6 @@ const props = defineProps<{ blockId: string }>();
 
 const linkOpen = ref(false);
 const linkUrl = ref('');
-
-const toolbarStyle = computed(() => ({
-  top: `${inlineToolbarPosition.top}px`,
-  left: `${inlineToolbarPosition.left}px`,
-  transform: inlineToolbarPosition.below ? 'none' : 'translateY(-100%)',
-}));
 
 const blockTypeOptions: Array<{ value: TextBlockFormat; label: string }> = [
   { value: 'p', label: 'Paragraph' },
@@ -102,8 +95,6 @@ function clearFormatting() {
 <template>
   <div
     class="omb-inline-toolbar"
-    :class="{ 'is-below': inlineToolbarPosition.below }"
-    :style="toolbarStyle"
     role="toolbar"
     aria-label="Inline text formatting"
     data-testid="inline-text-toolbar"

@@ -57,7 +57,6 @@ export const textFormatState = reactive<TextFormatState>({
   backgroundColor: 'transparent',
 });
 export const inlineToolbarVisible = ref(false);
-export const inlineToolbarPosition = reactive({ top: 8, left: 0, below: true });
 
 const INLINE_TAGS = new Set([
   'STRONG',
@@ -286,23 +285,6 @@ function refreshFormatState() {
   if (highlighted) textFormatState.backgroundColor = highlighted.style.backgroundColor;
 }
 
-function updateToolbarPosition(range?: Range) {
-  const current = session.value;
-  if (!current) return;
-  const rootRect = current.element.getBoundingClientRect();
-  const rangeRect = range?.getBoundingClientRect();
-  const usable =
-    rangeRect && (rangeRect.width > 0 || rangeRect.height > 0 || rangeRect.top !== 0 || rangeRect.left !== 0)
-      ? rangeRect
-      : rootRect;
-  const above = usable.top - rootRect.top - 8;
-  const below = above < 44;
-  const maxLeft = Math.max(0, rootRect.width - 240);
-  inlineToolbarPosition.left = Math.max(0, Math.min(usable.left - rootRect.left, maxLeft));
-  inlineToolbarPosition.top = below ? usable.bottom - rootRect.top + 8 : above;
-  inlineToolbarPosition.below = below;
-}
-
 function selectionRangeInElement(element: HTMLElement): Range | null {
   if (typeof window === 'undefined') return null;
   const selection = window.getSelection();
@@ -315,16 +297,7 @@ export function syncTextSelectionFromDom() {
   const current = session.value;
   if (!current) return;
   const range = selectionRangeInElement(current.element);
-  if (range) {
-    saveSelectionFromRange(current.element, range);
-    updateToolbarPosition(range);
-  } else if (savedOffsets.value) {
-    updateToolbarPosition(
-      rangeFromOffsets(current.element, savedOffsets.value.start, savedOffsets.value.end),
-    );
-  } else {
-    updateToolbarPosition();
-  }
+  if (range) saveSelectionFromRange(current.element, range);
   refreshFormatState();
 }
 
@@ -336,7 +309,6 @@ function onDocumentSelectionChange() {
   const range = selection.getRangeAt(0);
   if (!current.element.contains(range.commonAncestorContainer)) return;
   saveSelectionFromRange(current.element, range);
-  updateToolbarPosition(range);
   refreshFormatState();
 }
 
@@ -358,7 +330,6 @@ export function registerTextSession(next: TextEditingSession) {
   session.value = next;
   inlineToolbarVisible.value = next.editing();
   bindSelectionListener();
-  updateToolbarPosition();
   refreshFormatState();
 }
 
@@ -374,7 +345,6 @@ export function unregisterTextSession(blockId: string) {
 export function setTextSessionEditing(blockId: string, editing: boolean) {
   if (session.value?.blockId !== blockId) return;
   inlineToolbarVisible.value = editing;
-  if (editing) updateToolbarPosition();
 }
 
 export function clearTextSelection(blockId?: string) {
@@ -404,7 +374,6 @@ function finishContentUpdate(current: TextEditingSession, offsets: { start: numb
         }
       }
     }
-    updateToolbarPosition();
     refreshFormatState();
   });
 }

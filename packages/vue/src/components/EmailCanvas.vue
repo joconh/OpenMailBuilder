@@ -9,6 +9,7 @@ import {
 } from '@openmailbuilder/core';
 import BlockView from './BlockView.vue';
 import AppIcon from './AppIcon.vue';
+import { inlineToolbarVisible } from '../textEditing.js';
 import { applyDrop, resolveDropTarget, type DropTarget } from '../dnd.js';
 import {
   dropHint,
@@ -41,6 +42,7 @@ const emailStyle = computed(() => ({
   width: isMobile.value ? '375px' : `${design.value.body.contentWidth}px`,
   backgroundColor: design.value.body.backgroundColor,
 }));
+const isEditingText = computed(() => inlineToolbarVisible.value);
 
 function paddingCss(padding: Row['padding'] | Column['padding'] | undefined): string {
   if (!padding) return '0px';
@@ -210,7 +212,7 @@ function addRow() {
 <template>
   <div
     class="omb-canvas"
-    :class="{ 'is-mobile': isMobile }"
+    :class="{ 'is-mobile': isMobile, 'is-editing-text': isEditingText }"
     data-testid="canvas"
     :style="{ backgroundColor: design.body.backgroundColor }"
     @click="selectDesign"
