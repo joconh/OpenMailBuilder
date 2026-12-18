@@ -146,6 +146,7 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
         fontSize: 16,
         lineHeight: 24,
         align: 'left',
+        backgroundColor: 'transparent',
         padding: { top: 8, right: 8, bottom: 8, left: 8 },
       };
     case 'image':
@@ -158,6 +159,7 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
         width: 100,
         align: 'center',
         borderRadius: 0,
+        backgroundColor: 'transparent',
         padding: { top: 8, right: 8, bottom: 8, left: 8 },
       };
     case 'button':
@@ -180,15 +182,17 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
         color: '#cbd5e1',
         thickness: 1,
         width: 100,
+        backgroundColor: 'transparent',
         padding: { top: 12, right: 8, bottom: 12, left: 8 },
       };
     case 'spacer':
-      return { id, type: 'spacer', height: 24 };
+      return { id, type: 'spacer', height: 24, backgroundColor: 'transparent' };
     case 'html':
       return {
         id,
         type: 'html',
         content: '<p>Custom HTML</p>',
+        backgroundColor: 'transparent',
         padding: { top: 8, right: 8, bottom: 8, left: 8 },
       };
     case 'social':
@@ -478,6 +482,7 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertNumber(value.lineHeight, `${path}.lineHeight`);
       assertAlign(value.align, `${path}.align`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'image':
@@ -487,6 +492,7 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.width, `${path}.width`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
       assertAlign(value.align, `${path}.align`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       assertOptionalString(value.caption, `${path}.caption`);
       break;
@@ -507,6 +513,7 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.color, `${path}.color`);
       assertNumber(value.thickness, `${path}.thickness`);
       assertNumber(value.width, `${path}.width`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       if (
         value.lineStyle !== undefined &&
@@ -543,6 +550,7 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.width, `${path}.width`);
       assertAlign(value.align, `${path}.align`);
       assertNumber(value.borderRadius, `${path}.borderRadius`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       if (value.showPlayIcon !== undefined && typeof value.showPlayIcon !== 'boolean') {
         throw new DesignValidationError(`${path}.showPlayIcon must be a boolean`);
@@ -553,6 +561,7 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.color, `${path}.color`);
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       if (!Array.isArray(value.items)) {
         throw new DesignValidationError(`${path}.items must be an array`);
@@ -569,6 +578,7 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.headerColor, `${path}.headerColor`);
       assertString(value.borderColor, `${path}.borderColor`);
       assertString(value.cellColor, `${path}.cellColor`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertNumber(value.fontSize, `${path}.fontSize`);
       assertPadding(value.padding, `${path}.padding`);
       if (!Array.isArray(value.headers)) {
@@ -586,9 +596,11 @@ function assertBlock(value: unknown, path: string): void {
       break;
     case 'spacer':
       assertNumber(value.height, `${path}.height`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       break;
     case 'html':
       assertString(value.content, `${path}.content`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertPadding(value.padding, `${path}.padding`);
       break;
     case 'custom':
@@ -596,6 +608,7 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.label, `${path}.label`);
       assertString(value.html, `${path}.html`);
       if (!isRecord(value.data)) throw new DesignValidationError(`${path}.data must be an object`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       if (value.padding !== undefined) assertPadding(value.padding, `${path}.padding`);
       break;
     default:

@@ -135,6 +135,8 @@ describe('column inspector and responsive visibility', () => {
     await bg.setValue('#0f766e');
     await nextTick();
     expect(editor.getState().design.rows[0]!.columns[1]!.backgroundColor).toBe('#0f766e');
+    expect(wrapper.find('[data-testid="column-bg-alpha"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="column-bg-swatch"]').trigger('click');
     expect(wrapper.find('[data-testid="column-bg-alpha"]').exists()).toBe(true);
     await wrapper.find('[data-testid="column-bg-alpha"]').setValue('50');
     await nextTick();
@@ -197,19 +199,30 @@ describe('column inspector and responsive visibility', () => {
 });
 
 describe('alpha color picker coverage', () => {
-  it('renders an alpha slider for every color control across panels', async () => {
+  it('renders a color swatch with picker and alpha slider inside a popover for every color control', async () => {
     const { wrapper } = setup();
-    const expectControls = (ids: string[]) => {
-      for (const id of ids) expect(wrapper.find(`[data-testid="${id}-alpha"]`).exists()).toBe(true);
+    const expectControls = async (ids: string[]) => {
+      for (const id of ids) {
+        expect(wrapper.find(`[data-testid="${id}-swatch"]`).exists(), id).toBe(true);
+        expect(wrapper.find(`[data-testid="${id}-popover"]`).exists(), id).toBe(false);
+        expect(wrapper.find(`[data-testid="${id}-alpha"]`).exists(), id).toBe(false);
+        await wrapper.find(`[data-testid="${id}-swatch"]`).trigger('click');
+        expect(wrapper.find(`[data-testid="${id}-popover"]`).exists(), id).toBe(true);
+        expect(wrapper.find(`[data-testid="${id}-picker"]`).exists(), id).toBe(true);
+        expect(wrapper.find(`[data-testid="${id}-alpha"]`).exists(), id).toBe(true);
+        await wrapper.find(`[data-testid="${id}-swatch"]`).trigger('click');
+        expect(wrapper.find(`[data-testid="${id}-alpha"]`).exists(), id).toBe(false);
+      }
     };
-    expectControls(['prop-body-bg', 'prop-body-text-color', 'prop-body-link-color']);
+    await expectControls(['prop-body-bg', 'prop-body-text-color', 'prop-body-link-color']);
 
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
-    expectControls(['prop-text-color']);
+    await expectControls(['prop-text-bg', 'prop-text-color']);
     await wrapper.find('[data-testid="palette-button"]').trigger('click');
-    expectControls(['prop-button-bg', 'prop-button-color', 'prop-button-border-color']);
+    await expectControls(['prop-button-bg', 'prop-button-color', 'prop-button-border-color']);
     await wrapper.find('[data-testid="palette-table"]').trigger('click');
-    expectControls([
+    await expectControls([
+      'prop-table-bg',
       'prop-table-header-bg',
       'prop-table-header-color',
       'prop-table-border-color',
@@ -217,20 +230,27 @@ describe('alpha color picker coverage', () => {
     ]);
     await wrapper.find('[data-testid="new-btn"]').trigger('click');
     await wrapper.find('[data-testid="add-row-2"]').trigger('click');
-    expectControls(['row-bg']);
+    await expectControls(['row-bg']);
+
     const controls = wrapper.findAll('.omb-color-control');
     expect(controls.length).toBeGreaterThan(0);
     for (const control of controls) {
-      expect(control.find('input[type="range"]').exists()).toBe(true);
+      expect(control.find('input[type="range"]').exists()).toBe(false);
+      expect(control.find('.omb-color-popover').exists()).toBe(false);
     }
     wrapper.unmount();
   });
 
-  it('updates colors via alpha slider, picker and text input', async () => {
+  it('updates colors via alpha slider, picker and text input inside the popover', async () => {
     const wrapper = mount(ColorField, {
       props: { modelValue: '#0f766e', label: 'Accent', testId: 'accent' },
+      attachTo: document.body,
     });
     expect((wrapper.find('[data-testid="accent"]').element as HTMLInputElement).value).toBe('#0f766e');
+    expect(wrapper.find('[data-testid="accent-picker"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="accent-alpha"]').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="accent-swatch"]').trigger('click');
     expect((wrapper.find('[data-testid="accent-picker"]').element as HTMLInputElement).value).toBe('#0f766e');
     expect((wrapper.find('[data-testid="accent-alpha"]').element as HTMLInputElement).value).toBe('100');
 
@@ -248,6 +268,15 @@ describe('alpha color picker coverage', () => {
 
     await wrapper.find('[data-testid="accent"]').setValue('#123456');
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['#123456']);
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="accent-alpha"]').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="accent-swatch"]').trigger('click');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="accent-alpha"]').exists()).toBe(false);
 
     expect(parseCssColor('transparent')).toEqual({ r: 255, g: 255, b: 255, a: 0 });
     expect(parseCssColor('#abc')).toEqual({ r: 170, g: 187, b: 204, a: 1 });

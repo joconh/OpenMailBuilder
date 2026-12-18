@@ -47,6 +47,7 @@ export function createVideoBlock(id: string): VideoBlock {
     width: 100,
     align: 'center',
     borderRadius: 0,
+    backgroundColor: 'transparent',
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };
 }
@@ -64,6 +65,7 @@ export function createMenuBlock(id: string): MenuBlock {
     color: '#0f766e',
     fontSize: 14,
     fontWeight: 600,
+    backgroundColor: 'transparent',
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };
 }
@@ -81,6 +83,7 @@ export function createTableBlock(id: string): TableBlock {
     headerColor: '#ffffff',
     borderColor: '#cbd5e1',
     cellColor: '#1e293b',
+    backgroundColor: 'transparent',
     fontSize: 14,
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };

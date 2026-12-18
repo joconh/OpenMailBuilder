@@ -31,6 +31,10 @@ function paddingCss(padding = ZERO_PADDING): string {
   return `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`;
 }
 
+function blockBg(color?: string): string | undefined {
+  return color && color !== 'transparent' ? color : undefined;
+}
+
 const textStyle = computed(() => {
   const block = textBlock.value;
   if (!block) return {};
@@ -40,6 +44,7 @@ const textStyle = computed(() => {
     lineHeight: `${block.lineHeight}px`,
     color: block.color,
     textAlign: block.align,
+    backgroundColor: blockBg(block.backgroundColor),
     padding: paddingCss(block.padding),
   };
 });
@@ -55,7 +60,13 @@ const isSelected = computed(
 
 const imageWrapStyle = computed(() => {
   const block = imageBlock.value;
-  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+  return block
+    ? {
+        textAlign: block.align,
+        backgroundColor: blockBg(block.backgroundColor),
+        padding: paddingCss(block.padding),
+      }
+    : {};
 });
 
 const imageFrameStyle = computed(() => {
@@ -165,7 +176,9 @@ const buttonStyle = computed(() => {
 
 const dividerWrapStyle = computed(() => {
   const block = dividerBlock.value;
-  return block ? { padding: paddingCss(block.padding) } : {};
+  return block
+    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    : {};
 });
 
 const dividerStyle = computed(() => {
@@ -180,12 +193,16 @@ const dividerStyle = computed(() => {
 
 const spacerStyle = computed(() => {
   const block = spacerBlock.value;
-  return block ? { height: `${block.height}px` } : {};
+  return block
+    ? { height: `${block.height}px`, backgroundColor: blockBg(block.backgroundColor) }
+    : {};
 });
 
 const htmlStyle = computed(() => {
   const block = htmlBlock.value;
-  return block ? { padding: paddingCss(block.padding) } : {};
+  return block
+    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    : {};
 });
 
 const safeHtml = computed(() => {
@@ -234,7 +251,13 @@ const socialLinkStyle = computed(() => {
 
 const videoWrapStyle = computed(() => {
   const block = videoBlock.value;
-  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+  return block
+    ? {
+        textAlign: block.align,
+        backgroundColor: blockBg(block.backgroundColor),
+        padding: paddingCss(block.padding),
+      }
+    : {};
 });
 
 const videoFrameStyle = computed(() => {
@@ -254,7 +277,13 @@ const videoHref = computed(() => {
 
 const menuWrapStyle = computed<CSSProperties>(() => {
   const block = menuBlock.value;
-  return block ? { textAlign: block.align, padding: paddingCss(block.padding) } : {};
+  return block
+    ? {
+        textAlign: block.align,
+        backgroundColor: blockBg(block.backgroundColor),
+        padding: paddingCss(block.padding),
+      }
+    : {};
 });
 
 const menuItems = computed(() => {
@@ -291,7 +320,9 @@ const menuLinkStyle = computed<CSSProperties>(() => {
 
 const tableWrapStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
-  return block ? { padding: paddingCss(block.padding) } : {};
+  return block
+    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    : {};
 });
 
 const tableStyle = computed<CSSProperties>(() => {
@@ -334,6 +365,15 @@ function customRenderer(block: CustomBlock): ((b: CustomBlock) => string) | unde
   }
   return undefined;
 }
+
+const customStyle = computed<CSSProperties>(() => {
+  const block = customBlock.value;
+  if (!block) return {};
+  return {
+    backgroundColor: blockBg(block.backgroundColor),
+    padding: paddingCss(block.padding ?? ZERO_PADDING),
+  };
+});
 
 const safeCustom = computed(() => {
   const block = customBlock.value;
@@ -526,5 +566,5 @@ function commitEditing() {
     </table>
   </div>
 
-  <div v-else-if="customBlock" class="omb-el omb-el-custom" v-html="safeCustom" />
+  <div v-else-if="customBlock" class="omb-el omb-el-custom" :style="customStyle" v-html="safeCustom" />
 </template>

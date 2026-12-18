@@ -40,6 +40,7 @@ export interface TextBlock extends ConditionalElement {
   lineHeight: number;
   align: Align;
   fontFamily?: string;
+  backgroundColor?: string;
   padding: Padding;
 }
 
@@ -52,6 +53,7 @@ export interface ImageBlock extends ConditionalElement {
   width: number;
   align: Align;
   borderRadius: number;
+  backgroundColor?: string;
   padding: Padding;
   caption?: string;
 }
@@ -78,6 +80,7 @@ export interface DividerBlock extends ConditionalElement {
   color: string;
   thickness: number;
   width: number;
+  backgroundColor?: string;
   padding: Padding;
   lineStyle?: 'solid' | 'dashed' | 'dotted';
 }
@@ -117,6 +120,7 @@ export interface VideoBlock extends ConditionalElement {
   width: number;
   align: Align;
   borderRadius: number;
+  backgroundColor?: string;
   padding: Padding;
   showPlayIcon?: boolean;
 }
@@ -134,6 +138,7 @@ export interface MenuBlock extends ConditionalElement {
   color: string;
   fontSize: number;
   fontWeight?: number;
+  backgroundColor?: string;
   padding: Padding;
 }
 
@@ -146,6 +151,7 @@ export interface TableBlock extends ConditionalElement {
   headerColor: string;
   borderColor: string;
   cellColor: string;
+  backgroundColor?: string;
   fontSize: number;
   padding: Padding;
 }
@@ -154,12 +160,14 @@ export interface SpacerBlock extends ConditionalElement {
   id: string;
   type: 'spacer';
   height: number;
+  backgroundColor?: string;
 }
 
 export interface HtmlBlock extends ConditionalElement {
   id: string;
   type: 'html';
   content: string;
+  backgroundColor?: string;
   padding: Padding;
 }
 
@@ -170,6 +178,7 @@ export interface CustomBlock extends ConditionalElement {
   label: string;
   html: string;
   data: Record<string, unknown>;
+  backgroundColor?: string;
   padding?: Padding;
 }
 

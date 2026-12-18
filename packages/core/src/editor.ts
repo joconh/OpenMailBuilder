@@ -367,6 +367,7 @@ export class Editor {
         block.data = applyCustomFieldDefaults(tool, block.data ?? {});
       }
       if (!block.padding) block.padding = { ...ZERO_PADDING };
+      if (!block.backgroundColor) block.backgroundColor = 'transparent';
     } else {
       block = createBlock(type as BuiltInBlockType, id);
     }

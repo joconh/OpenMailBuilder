@@ -39,7 +39,7 @@ const selectedColumnId = computed(() =>
 
 const emailStyle = computed(() => ({
   width: isMobile.value ? '375px' : `${design.value.body.contentWidth}px`,
-  backgroundColor: '#ffffff',
+  backgroundColor: design.value.body.backgroundColor,
 }));
 
 function paddingCss(padding: Row['padding'] | Column['padding'] | undefined): string {

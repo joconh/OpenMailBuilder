@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { colorToHex, formatCssColor, parseCssColor } from '../color.js';
 
 const props = withDefaults(
@@ -12,6 +12,9 @@ const props = withDefaults(
   { modelValue: '', label: 'Color', placeholder: undefined, testId: undefined },
 );
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>();
+
+const rootEl = ref<HTMLElement | null>(null);
+const open = ref(false);
 
 const parsed = computed(() => parseCssColor(props.modelValue));
 const hexValue = computed(() => colorToHex(parsed.value));
@@ -37,21 +40,61 @@ function onAlphaInput(event: Event) {
 function onTextInput(event: Event) {
   emit('update:modelValue', (event.target as HTMLInputElement).value);
 }
+
+function closePopover() {
+  open.value = false;
+}
+
+function onDocumentPointer(event: Event) {
+  if (!open.value) return;
+  const root = rootEl.value;
+  if (root && !root.contains(event.target as Node)) closePopover();
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closePopover();
+}
+
+watch(
+  open,
+  (isOpen) => {
+    if (typeof document === 'undefined') return;
+    if (isOpen) {
+      document.addEventListener('pointerdown', onDocumentPointer);
+      document.addEventListener('click', onDocumentPointer);
+      document.addEventListener('keydown', onDocumentKeydown);
+    } else {
+      document.removeEventListener('pointerdown', onDocumentPointer);
+      document.removeEventListener('click', onDocumentPointer);
+      document.removeEventListener('keydown', onDocumentKeydown);
+    }
+  },
+  { flush: 'sync' },
+);
+
+onBeforeUnmount(() => {
+  if (typeof document === 'undefined') return;
+  document.removeEventListener('pointerdown', onDocumentPointer);
+  document.removeEventListener('click', onDocumentPointer);
+  document.removeEventListener('keydown', onDocumentKeydown);
+});
 </script>
 
 <template>
-  <div class="omb-color-control">
+  <div ref="rootEl" class="omb-color-control">
     <div class="omb-color-row">
-      <span class="omb-color-preview" aria-hidden="true">
+      <button
+        type="button"
+        class="omb-color-preview"
+        :class="{ 'is-open': open }"
+        :aria-label="`${label} picker`"
+        :aria-expanded="open"
+        aria-haspopup="dialog"
+        :data-testid="testId ? `${testId}-swatch` : undefined"
+        @click="open = !open"
+      >
         <span class="omb-color-preview-fill" :style="previewStyle" />
-      </span>
-      <input
-        type="color"
-        :value="hexValue"
-        :aria-label="label"
-        :data-testid="testId ? `${testId}-picker` : undefined"
-        @input="onPickerInput"
-      />
+      </button>
       <input
         type="text"
         :value="modelValue"
@@ -61,18 +104,37 @@ function onTextInput(event: Event) {
         @input="onTextInput"
       />
     </div>
-    <div class="omb-alpha-row">
+    <div
+      v-if="open"
+      class="omb-color-popover"
+      role="dialog"
+      :aria-label="`${label} picker`"
+      :data-testid="testId ? `${testId}-popover` : undefined"
+    >
+      <div class="omb-color-popover-head">
+        <span>Color</span>
+        <span class="omb-color-code">{{ hexValue }}</span>
+      </div>
       <input
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        :value="alphaPercent"
-        :aria-label="`${label} opacity`"
-        :data-testid="testId ? `${testId}-alpha` : undefined"
-        @input="onAlphaInput"
+        type="color"
+        :value="hexValue"
+        :aria-label="label"
+        :data-testid="testId ? `${testId}-picker` : undefined"
+        @input="onPickerInput"
       />
-      <span class="omb-alpha-value">{{ alphaPercent }}%</span>
+      <div class="omb-alpha-row">
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          :value="alphaPercent"
+          :aria-label="`${label} opacity`"
+          :data-testid="testId ? `${testId}-alpha` : undefined"
+          @input="onAlphaInput"
+        />
+        <span class="omb-alpha-value">{{ alphaPercent }}%</span>
+      </div>
     </div>
   </div>
 </template>

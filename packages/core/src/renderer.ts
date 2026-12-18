@@ -21,7 +21,7 @@ function pad(padding: Padding): string {
   return `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`;
 }
 
-function bg(color: string): string {
+function bg(color?: string): string {
   if (!color || color === 'transparent') return '';
   return `background-color:${color};`;
 }
@@ -31,7 +31,7 @@ function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body'
   const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
   return (
     `<div style="font-family:${escapeAttr(font)};font-size:${block.fontSize}px;line-height:${block.lineHeight}px;` +
-    `color:${block.color};text-align:${block.align};padding:${pad(block.padding)};">` +
+    `color:${block.color};text-align:${block.align};${bg(block.backgroundColor)}padding:${pad(block.padding)};">` +
     `${content}</div>`
   );
 }
@@ -51,7 +51,7 @@ function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['bod
       `color:${escapeAttr(body.textColor)};padding-top:6px;">${escapeHtml(block.caption.trim())}</div>`
     : '';
   return (
-    `<div style="text-align:${block.align};padding:${pad(block.padding)};` +
+    `<div style="text-align:${block.align};${bg(block.backgroundColor)}padding:${pad(block.padding)};` +
     `font-size:0;line-height:0;">${content}${caption}</div>`
   );
 }
@@ -78,7 +78,7 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
 function renderDivider(block: Extract<Block, { type: 'divider' }>): string {
   const lineStyle = block.lineStyle ?? 'solid';
   return (
-    `<div style="padding:${pad(block.padding)};">` +
+    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}">` +
     `<table role="presentation" width="${block.width}%" cellpadding="0" cellspacing="0" border="0" ` +
     `style="width:${block.width}%;margin:0 auto;"><tr>` +
     `<td style="border-top:${block.thickness}px ${lineStyle} ${block.color};font-size:0;line-height:0;height:${block.thickness}px;">&nbsp;</td>` +
@@ -125,7 +125,7 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
     const fallback = href
       ? `<a href="${escapeAttr(href)}" target="_blank" style="color:#0f766e;text-decoration:underline;font-size:14px;line-height:20px;">Watch video</a>`
       : '';
-    return `<div style="text-align:${block.align};padding:${pad(block.padding)};font-family:Arial, Helvetica, sans-serif;">${fallback}</div>`;
+    return `<div style="text-align:${block.align};${bg(block.backgroundColor)}padding:${pad(block.padding)};font-family:Arial, Helvetica, sans-serif;">${fallback}</div>`;
   }
   const img =
     `<img src="${escapeAttr(thumb)}" alt="${escapeAttr(block.thumbnailAlt)}" ` +
@@ -142,7 +142,7 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
         `margin:-24px 0 0 -24px;border-radius:50%;background-color:#0f172a;color:#ffffff;` +
         `font-family:Arial, Helvetica, sans-serif;font-size:18px;line-height:48px;text-align:center;">▶</span>`;
   return (
-    `<div style="text-align:${block.align};padding:${pad(block.padding)};font-size:0;line-height:0;">` +
+    `<div style="text-align:${block.align};${bg(block.backgroundColor)}padding:${pad(block.padding)};font-size:0;line-height:0;">` +
     `<div style="position:relative;display:inline-block;max-width:100%;width:${block.width}%;line-height:0;">` +
     `${image}${play}</div></div>`
   );
@@ -161,10 +161,10 @@ function renderMenu(block: Extract<Block, { type: 'menu' }>, body: Design['body'
     })
     .join('');
   if (!cells) {
-    return `<div style="padding:${pad(block.padding)};"></div>`;
+    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}"></div>`;
   }
   return (
-    `<div style="padding:${pad(block.padding)};text-align:${block.align};">` +
+    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}text-align:${block.align};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
     `style="display:inline-table;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
     `font-size:${block.fontSize}px;line-height:1.4;font-weight:${fontWeight};">` +
@@ -203,22 +203,22 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
         `style="width:100%;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
         `font-size:${block.fontSize}px;">${header}${rows}</table>`
       : '';
-  return `<div style="padding:${pad(block.padding)};">${content}</div>`;
+  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}">${content}</div>`;
 }
 
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
-  return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;">&nbsp;</div>`;
+  return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;${bg(block.backgroundColor)}">&nbsp;</div>`;
 }
 
 function renderHtml(block: Extract<Block, { type: 'html' }>, body: Design['body']): string {
   const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
-  return `<div style="padding:${pad(block.padding)};">${content}</div>`;
+  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}">${content}</div>`;
 }
 
 function renderCustom(block: CustomBlock, options: RenderEmailOptions): string {
   const renderer = options.customRenderers?.[block.name];
   const inner = renderer ? sanitizeRichHtml(renderer(block)) : sanitizeRichHtml(block.html);
-  return `<div style="padding:${pad(block.padding ?? ZERO_PADDING)};">${inner}</div>`;
+  return `<div style="padding:${pad(block.padding ?? ZERO_PADDING)};${bg(block.backgroundColor)}">${inner}</div>`;
 }
 
 export function renderBlockHtml(block: Block, design: Design, options: RenderEmailOptions = {}): string {
@@ -319,7 +319,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${body.backgroundColor};">
 <tr>
 <td align="center" style="padding:24px 12px;">
-<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;background-color:#ffffff;">
+<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;background-color:${body.backgroundColor};">
 ${rows}
 </table>
 </td>

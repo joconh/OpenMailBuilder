@@ -331,6 +331,11 @@ test('edits column styling, transparency and responsive visibility and exports H
   await expect(second).toHaveClass(/is-selected/);
   await expect(page.getByTestId('condition-editor')).toBeVisible();
 
+  await expect(page.getByTestId('column-bg-alpha')).toHaveCount(0);
+  await page.getByTestId('column-bg-swatch').click();
+  await expect(page.getByTestId('column-bg-popover')).toBeVisible();
+  await expect(page.getByTestId('column-bg-picker')).toBeVisible();
+  await expect(page.getByTestId('column-bg-alpha')).toBeVisible();
   await page.getByTestId('column-bg').fill('#0f766e');
   await setRange(page.getByTestId('column-bg-alpha'), 50);
   await expect(page.getByTestId('column-bg')).toHaveValue('rgba(15, 118, 110, 0.5)');
@@ -382,5 +387,35 @@ test('edits column styling, transparency and responsive visibility and exports H
   const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
   expect(srcdoc).toContain('rgba(15, 118, 110, 0.5)');
   expect(srcdoc).toContain('omb-col-hide-desktop');
+  await page.getByTestId('modal-close').click();
+});
+
+test('applies component backgrounds and shows the email background through transparent rows', async ({ page }) => {
+  await page.getByTestId('new-btn').click();
+  await page.getByTestId('prop-body-bg').fill('#dbeafe');
+  await expect(page.getByTestId('email-canvas')).toHaveCSS('background-color', 'rgb(219, 234, 254)');
+
+  await page.getByTestId('add-row-1').click();
+  await expect(page.getByTestId('row-bg')).toHaveValue('transparent');
+  await expect(page.locator('.omb-row').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+
+  await page.getByTestId('palette-text').click();
+  await expect(page.getByTestId('prop-text-bg')).toBeVisible();
+  await page.getByTestId('prop-text-bg').fill('#fef3c7');
+  await expect(page.locator('[data-block-type="text"] .omb-text-content')).toHaveCSS(
+    'background-color',
+    'rgb(254, 243, 199)',
+  );
+
+  for (const type of ['image', 'button', 'divider', 'spacer', 'html', 'menu', 'table', 'social', 'video']) {
+    await page.getByTestId(`palette-${type}`).click();
+    await expect(page.getByTestId(`prop-${type}-bg`)).toBeVisible();
+  }
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await page.getByTestId('export-html-code').inputValue();
+  expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
+  expect(html).toContain('background-color:#fef3c7');
+  expect(html).not.toContain('background-color:#ffffff;');
   await page.getByTestId('modal-close').click();
 });

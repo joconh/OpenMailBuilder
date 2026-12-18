@@ -44,7 +44,7 @@ describe('email HTML renderer', () => {
   it('uses a fluid container capped at the configured content width', () => {
     const html = renderEmailHtml(buildDesign());
     expect(html).toContain('width="640"');
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:#ffffff;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:#f1f5f9;"');
     expect(html).not.toContain('style="width:640px;max-width:100%;');
     expect(html).toContain('word-break:break-word;');
   });

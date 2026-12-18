@@ -80,6 +80,11 @@ const customTool = computed(() => {
 const customGroups = computed(() =>
   customTool.value ? customToolGroups(customTool.value) : [],
 );
+const blockBackground = computed(() => {
+  const current = block.value;
+  if (!current || current.type === 'button' || current.type === 'social') return null;
+  return current;
+});
 
 const panelTitle = computed(() => {
   if (row.value) return 'Row settings';
@@ -538,6 +543,17 @@ async function onImageFile(event: Event) {
         Email
       </button>
     </div>
+
+    <!-- Background for block types without a dedicated color control -->
+    <label v-if="blockBackground" class="omb-field">
+      <span>Background</span>
+      <ColorField
+        :model-value="blockBackground.backgroundColor ?? 'transparent'"
+        label="Block background"
+        :test-id="`prop-${blockBackground.type}-bg`"
+        @update:model-value="updateBlockField('backgroundColor', $event)"
+      />
+    </label>
 
     <!-- Row settings -->
     <template v-if="row">
