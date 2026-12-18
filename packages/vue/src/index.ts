@@ -8,6 +8,7 @@ export { createBrowserEditor } from './createBrowserEditor.js';
 export { useEditorState } from './useEditorState.js';
 export { designHasWork } from './confirm.js';
 export type { ConfirmActionHandler, ConfirmActionRequest } from './confirm.js';
+export type { AutosaveState, AutosaveStatus } from './autosave.js';
 export type { DragPayload } from './drag.js';
 export type { CustomToolDefinition, EditorOptions, EditorState } from '@openmailbuilder/core';
 export * from '@openmailbuilder/core';

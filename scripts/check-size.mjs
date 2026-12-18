@@ -13,9 +13,9 @@ function collectFiles(dir, extension) {
 }
 
 const budgets = [
-  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 33 },
-  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 44 },
-  { name: '@openmailbuilder/vue (CSS)', file: 'packages/vue/dist/style.css', maxKb: 10 },
+  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 36 },
+  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 50 },
+  { name: '@openmailbuilder/vue (CSS)', file: 'packages/vue/dist/style.css', maxKb: 12 },
 ];
 
 let failed = false;

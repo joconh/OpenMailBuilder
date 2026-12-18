@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
@@ -21,6 +21,48 @@ import type { LinkTarget, TextFormat } from '@openmailbuilder/core';
 const props = defineProps<{ blockId: string }>();
 
 const linkOpen = ref(false);
+const toolbarEl = ref<HTMLElement | null>(null);
+const linkButtonEl = ref<HTMLButtonElement | null>(null);
+
+function closeLink(restoreFocus = false) {
+  linkOpen.value = false;
+  if (restoreFocus) linkButtonEl.value?.focus();
+}
+
+function onDocumentPointerDown(event: Event) {
+  if (!linkOpen.value) return;
+  const target = event.target as Node | null;
+  if (target && toolbarEl.value?.contains(target)) return;
+  closeLink();
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && linkOpen.value) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeLink(true);
+  }
+}
+
+watch(linkOpen, (open) => {
+  if (typeof document === 'undefined') return;
+  if (open) {
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    document.addEventListener('click', onDocumentPointerDown, true);
+    document.addEventListener('keydown', onDocumentKeydown, true);
+  } else {
+    document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+    document.removeEventListener('click', onDocumentPointerDown, true);
+    document.removeEventListener('keydown', onDocumentKeydown, true);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof document === 'undefined') return;
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+  document.removeEventListener('click', onDocumentPointerDown, true);
+  document.removeEventListener('keydown', onDocumentKeydown, true);
+});
 
 const blockTypeOptions: Array<{ value: TextBlockFormat; label: string }> = [
   { value: 'p', label: 'Paragraph' },
@@ -90,6 +132,7 @@ function clearFormatting() {
 
 <template>
   <div
+    ref="toolbarEl"
     class="omb-inline-toolbar"
     role="toolbar"
     aria-label="Inline text formatting"
@@ -281,6 +324,7 @@ function clearFormatting() {
     </div>
     <div class="omb-inline-link-wrap">
       <button
+        ref="linkButtonEl"
         type="button"
         class="omb-inline-btn"
         :class="{ active: linkOpen }"

@@ -587,6 +587,13 @@ describe('EmailEditor component', () => {
     const status = wrapper.find('[data-testid="autosave-status"]');
     expect(status.text()).toContain('Autosave failed');
     expect(status.attributes('title')).toContain('Storage full');
+    expect(wrapper.find('[data-testid="autosave-error"]').text()).toContain('Storage full');
+    saveSpy.mockResolvedValueOnce();
+    await wrapper.find('[data-testid="autosave-retry"]').trigger('click');
+    await flushPromises();
+    expect(saveSpy).toHaveBeenCalledTimes(3);
+    expect(wrapper.find('[data-testid="autosave-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="autosave-status"]').text()).toContain('Saved');
     wrapper.unmount();
   });
 
@@ -597,13 +604,16 @@ describe('EmailEditor component', () => {
       props: { editor, autosave: false },
       attachTo: document.body,
     });
-    expect(wrapper.find('[data-testid="autosave-status"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="autosave-off"]').text()).toContain('Manual save');
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="autosave-off"]').text()).toContain('Unsaved changes');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(saveSpy).not.toHaveBeenCalled();
     await wrapper.find('[data-testid="save-btn"]').trigger('click');
     await flushPromises();
     expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="autosave-off"]').text()).toContain('Manual save');
     wrapper.unmount();
   });
 

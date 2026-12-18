@@ -92,7 +92,7 @@ const editor = createBrowserEditor(); // localStorage stores + data-URL uploader
 </template>
 ```
 
-The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks, `autosave` (default `true`), `autosaveDelay` (ms, default `800`), `confirmAction` (a host-provided `(request) => boolean | Promise<boolean>` used for destructive replacements; defaults to an accessible built-in dialog), and a scoped `custom-inspector` slot (`{ block, editor, updateData }`) that renders inside the selected custom block's inspector.
+The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks, `autosave` (default `true`), `autosaveDelay` (ms, default `800`), `confirmAction` (a host-provided `(request) => boolean | Promise<boolean>` used for destructive replacements; defaults to an accessible built-in dialog), `closeOnBackdrop` (default `true`), an `autosave-change` event (`{ state, error }`), and a scoped `custom-inspector` slot (`{ block, editor, updateData }`) that renders inside the selected custom block's inspector.
 
 User-initiated replacements (New, template Use, version Restore, JSON Import) ask for confirmation when the design contains content and use `editor.replaceDesign()`, which keeps the previous design and selection on the undo stack. Programmatic `editor.setDesign()` still resets history.
 
