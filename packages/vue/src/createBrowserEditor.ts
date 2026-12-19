@@ -2,6 +2,7 @@ import { Editor, type EditorOptions } from '@openmailbuilder/core';
 import {
   DataUrlImageUploader,
   LocalStorageDesignStore,
+  LocalStorageMediaLibrary,
   LocalStorageSavedBlockStore,
   LocalStorageSavedRowStore,
   LocalStorageTemplateStore,
@@ -16,6 +17,7 @@ export function createBrowserEditor(options: EditorOptions = {}): Editor {
     templateStore: new LocalStorageTemplateStore(),
     versionStore: new LocalStorageVersionHistoryStore(),
     imageUploader: new DataUrlImageUploader(),
+    mediaLibrary: new LocalStorageMediaLibrary(),
     ...options,
   });
 }

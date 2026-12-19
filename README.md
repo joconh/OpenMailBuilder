@@ -32,7 +32,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with unsubscribe, plus named design snapshots you can save, list, restore and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
 - **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
-- **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
+- **Media library & upload workflow** — optional `MediaLibraryPort` (`list`/`upload`/`remove` + status) backed by the exported accessible `MediaLibraryDialog` picker: searchable thumbnails, upload/drag-drop with progress, cancel and retry, type/size/dimension validation, delete confirmation, alt-text prompt, replacing the selected image or video thumbnail, and graceful storage-quota errors with near-limit warnings. `LocalStorageMediaLibrary` is the built-in browser adapter; existing `ImageUploadPort` / direct upload stay supported, and upload controls respect `allowImageUpload`.
 - **Responsive editor shell** — sidebars become overlay drawers on tablet widths, the inspector becomes a bottom sheet on phones, and secondary toolbar actions collapse into a More menu.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore, and 44px touch targets on coarse pointers across toolbars, panels, layers, popovers and inline editing. The Rows panel includes a keyboard-operable Layers tree (rows → columns → blocks) with expand/collapse, selection, reordering and deletion.
 
@@ -118,7 +118,7 @@ User-initiated replacements (New, template Use, version Restore, JSON Import) as
 </EmailEditor>
 ```
 
-The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `InspectorSection`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
+The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `InspectorSection`, `MediaLibraryDialog`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
 
 ### Custom tools
 
@@ -163,7 +163,12 @@ Core only knows ports; provide your own implementations via `EditorOptions`:
 
 ```ts
 import { Editor } from '@openmailbuilder/core';
-import type { DesignStorePort, ImageUploadPort, SendTestPort } from '@openmailbuilder/core';
+import type {
+  DesignStorePort,
+  ImageUploadPort,
+  MediaLibraryPort,
+  SendTestPort,
+} from '@openmailbuilder/core';
 
 const editor = new Editor({
   designStore: myDesignStore,     // save(design) / load() / clear()
@@ -172,6 +177,7 @@ const editor = new Editor({
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
   versionStore: myVersionStore,   // list() / save(version) / remove(id)
   imageUploader: myUploader,      // upload(file) -> { url }
+  mediaLibrary: myMediaLibrary,   // list({ search? }) / upload(file, { onProgress, signal }) / remove(id) / status?()
   sendTestPort: mySendTest,       // send({ to, subject, html, text, design }) -> Promise<void>
   config: {
     theme: 'dark',
@@ -199,6 +205,26 @@ await editor.restoreVersion(versions[0]!.id);
 await editor.deleteVersion(versions[0]!.id);
 off(); // unsubscribe
 ```
+
+### Media library
+
+Plug in `MediaLibraryPort` to give users a searchable, accessible media picker with upload progress, cancel/retry, validation errors, delete confirmation and an alt-text prompt. `createBrowserEditor()` wires `LocalStorageMediaLibrary` by default (data URLs in `localStorage`, quota-safe errors and a near-limit warning via `status()`); hosts can replace it with S3/Cloudinary/CDN adapters or omit/restrict uploading with `restrictions.allowImageUpload`.
+
+```ts
+const editor = new Editor({
+  mediaLibrary: {
+    async list({ search } = {}) { return myCdn.list(search); },
+    async upload(file, { onProgress, signal }) { return myCdn.upload(file, { onProgress, signal }); },
+    async remove(id) { await myCdn.delete(id); },
+    async status() { return { usedBytes: 0, quotaBytes: 10_000_000 }; },
+  },
+});
+await editor.uploadMedia(file, { onProgress: (p) => console.log(p.percent) });
+const assets = await editor.listMedia({ search: 'hero' });
+await editor.deleteMedia(assets[0]!.id);
+```
+
+`MediaLibraryDialog` (props `editor`, optional `title`, `alt`, `teleportTo`; emits `select` with `{ asset, alt }` and `close`) can also be mounted directly in host-owned chrome; validation helpers `validateMediaFile` and `readImageDimensions` are exported from core and dom.
 
 ### Send test email
 
@@ -252,7 +278,7 @@ See [docs/architecture.md](docs/architecture.md) for the full write-up. In short
 
 - **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
-- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`.
+- **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`, `MediaLibraryPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
 
 SOLID in practice: each use case module has one reason to change, new block renderers/tools are additive, tool and adapter registries depend on interfaces, and the UI talks to the `Editor` facade rather than mutating design state directly.

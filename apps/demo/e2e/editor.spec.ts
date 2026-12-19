@@ -829,6 +829,7 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await page.getByTestId('toggle-blocks-panel').click();
   await expect(page.locator('.omb-sidebar-left')).toHaveClass(/is-open/);
   await expectTouchTargets('blocks panel');
+  await page.getByTestId('palette-image').click();
   await page.getByTestId('rows-tab').click();
   await expectTouchTargets('rows and layers panel');
   await page.getByTestId('audit-tab').click();
@@ -838,6 +839,11 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await page.getByTestId('toggle-properties-panel').click();
   await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
   await expectTouchTargets('properties sheet');
+  await page.getByTestId('prop-image-library').click();
+  await expect(page.getByTestId('media-dialog')).toBeVisible();
+  await expectTouchTargets('media library dialog');
+  await page.getByTestId('media-close').click();
+  await expect(page.getByTestId('media-dialog')).toHaveCount(0);
   await page.getByTestId('close-right-panel').click();
 
   const textBlock = page.locator('.omb-text-content').first();
@@ -1069,4 +1075,66 @@ test('edits labels, captions, menu items and table cells inline with cancel and 
   await cell.press('Tab');
   await expect(cell).toHaveAttribute('contenteditable', 'false');
   await expect(page.getByTestId('prop-table-cell-0-0')).toHaveValue('Basic plan');
+});
+
+
+const PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nB0AAAAASUVORK5CYII=',
+  'base64',
+);
+
+test('uploads, validates, searches, replaces and deletes media from the library', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-image').click();
+  await page.getByTestId('prop-image-library').click();
+  await expect(page.getByTestId('media-dialog')).toBeVisible();
+  await expect(page.getByTestId('media-empty')).toBeVisible();
+  await expect(page.getByTestId('media-use-btn')).toBeDisabled();
+
+  await page.getByTestId('media-upload-input').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: PIXEL_PNG,
+  });
+  const card = page.locator('.omb-media-asset').first();
+  await expect(card).toContainText('pixel.png');
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  const uploadedSrc = await card.locator('img').getAttribute('src');
+  expect(uploadedSrc).toMatch(/^data:image\/png;base64,/);
+  await page.getByTestId('media-alt-input').fill('Team photo');
+  await page.getByTestId('media-use-btn').click();
+  await expect(page.getByTestId('media-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('prop-image-src')).toHaveValue(uploadedSrc!);
+  await expect(page.getByTestId('prop-image-alt')).toHaveValue('Team photo');
+
+  await page.getByTestId('prop-image-library').click();
+  await expect(page.getByTestId('media-dialog')).toBeVisible();
+  await page.getByTestId('media-upload-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not an image'),
+  });
+  await expect(page.getByTestId('media-upload-error')).toContainText('Only image files can be uploaded');
+
+  await page.getByTestId('media-search').fill('missing');
+  await expect(page.getByTestId('media-empty')).toContainText('No images match your search');
+  await page.getByTestId('media-search').fill('pixel');
+  await expect(page.locator('.omb-media-asset')).toHaveCount(1);
+  await page.locator('.omb-media-asset').first().click();
+  await page.getByTestId('media-alt-input').fill('Replaced alt');
+  await page.getByTestId('media-use-btn').click();
+  await expect(page.getByTestId('prop-image-alt')).toHaveValue('Replaced alt');
+  await expect(page.getByTestId('prop-image-src')).toHaveValue(uploadedSrc!);
+
+  await page.getByTestId('prop-image-library').click();
+  await expect(page.locator('.omb-media-asset')).toHaveCount(1);
+  await page.locator('.omb-media-delete').first().click();
+  await expect(page.getByTestId('media-delete-confirm-panel')).toBeVisible();
+  await page.getByTestId('media-delete-cancel').click();
+  await expect(page.locator('.omb-media-asset')).toHaveCount(1);
+  await page.locator('.omb-media-delete').first().click();
+  await page.getByTestId('media-delete-confirm').click();
+  await expect(page.getByTestId('media-empty')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('media-dialog')).toHaveCount(0);
 });

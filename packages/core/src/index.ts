@@ -15,5 +15,6 @@ export * from './renderer.js';
 export * from './plain-text.js';
 export * from './merge-tags.js';
 export * from './rich-text.js';
+export * from './media.js';
 export * from './templates.js';
 export * from './editor.js';

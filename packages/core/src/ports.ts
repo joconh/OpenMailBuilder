@@ -5,4 +5,10 @@ export type {
   TemplateStorePort,
   ImageUploadPort,
   UploadedImage,
+  MediaAsset,
+  MediaLibraryPort,
+  MediaLibraryQuery,
+  MediaLibraryStatus,
+  MediaUploadOptions,
+  MediaUploadProgress,
 } from './types.js';

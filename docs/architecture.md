@@ -22,6 +22,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 │                                                                          │
 │  Ports:        DesignStorePort  SavedRowStorePort  SavedBlockStorePort  │
 │                TemplateStorePort  VersionHistoryStorePort  ImageUploadPort│
+│                MediaLibraryPort (list/upload/remove/status)              │
 └────────────────────────────────────┬─────────────────────────────────────┘
                                      │ implemented by
                  ┌───────────────────▼──────────────────────┐
@@ -50,6 +51,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 - **Plain-text renderer (`renderEmailText`)** — produces a readable multipart text alternative from all block types (including custom renderers), with optional merge-data substitution and entity decoding.
 - **Merge tags (`merge-tags.ts`)** — `applyMergeTags` (HTML-escaped substitution), `applyMergeDataPlain` and `collectMergeTags` (declared tags plus tags embedded in content/data).
 - **Rich text helpers (`rich-text.ts`)** — `applyTextFormat` for bold/italic/underline/H1/H2/paragraph wrappers and `linkTextHtml` with safe-URL validation.
+- **Media helpers (`media.ts`)** — pure `validateMediaFile` checks MIME type, byte size, min/max width and height limits; `Editor` exposes `hasMediaLibrary`, `listMedia`, `uploadMedia`, `deleteMedia` and `getMediaStatus` over the optional `MediaLibraryPort`.
 - **Use cases (`Editor`)** — the single façade the UI depends on:
   - selection, preview mode and subscriptions
   - row/column/block commands
@@ -60,7 +62,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
   - named design versions (`saveVersion`, `listVersions`, `restoreVersion`, `deleteVersion`)
   - custom tool registry (schema groups/fields, defaults, display modes and audit validators)
   - configuration, branding, defaults, localization and content restrictions
-- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`. The core never imports a browser API or Vue.
+- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`, `MediaLibraryPort` (`list`, `upload` with progress/cancel signal, `remove`, optional `status`). The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
 
@@ -68,6 +70,7 @@ Concrete driven adapters:
 
 - `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore`, `LocalStorageVersionHistoryStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
 - `DataUrlImageUploader` (validates image type and 2 MB max size, uses `FileReader` or a `Blob` fallback)
+- `LocalStorageMediaLibrary` (persisted data-URL media assets with search/pagination, max items, dimension/type/size validation via `validateMediaFile`, progress and abort signal handling, graceful `QuotaExceededError` messages and near-limit `status()` warnings) and `readImageDimensions`
 - `downloadTextFile`, `copyToClipboard` helpers with fallbacks
 
 ### `@openmailbuilder/vue`
@@ -77,7 +80,8 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - `EmailEditor.vue` — shell, toolbar, ARIA tabs (including History version snapshots), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; single-click rich text editing plus select-then-double-click/Enter/F2 inline editing for button labels, image captions, menu items and table cells (Enter/blur commits, Escape cancels, commits are undoable editor commands); selected-image resize handles on canvas; sanitized `v-html`.
-- `PropertiesPanel.vue` — design, row and per-block inspectors grouped into collapsible native `<details>` sections with persisted open state, rich-text formatting toolbar, column resizing, image upload (respects restrictions), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
+- `PropertiesPanel.vue` — design, row and per-block inspectors grouped into collapsible native `<details>` sections with persisted open state, rich-text formatting toolbar, column resizing, image/video thumbnail upload and media-library replacement (respecting `allowImageUpload`), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
+- `MediaLibraryDialog.vue` — teleported, focus-trapped accessible picker with search, thumbnail grid, drag-drop/upload progress with cancel and retry, validation/error announcements, inline delete confirmation, storage warning banner and alt-text prompt; exported for host-owned chrome.
 - `InspectorSection.vue` — accessible disclosure section primitive (native `<details>`/`<summary>`, shared collapse state via provide/inject, optional hint and test id) exported for host-built inspectors.
 - `BlocksPanel.vue` — built-in and display-mode/restriction-filtered custom tools palette plus restricted column layouts, with pointer/touch drag support.
 - `LayersPanel.vue` — accessible ARIA tree outline of rows → columns → blocks with expand/collapse, roving arrow-key navigation, selection, row reordering and deletion.
