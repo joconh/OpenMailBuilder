@@ -854,3 +854,21 @@ test('validates inline links, edits existing UTM values and removes links', asyn
   await expect(page.getByTestId('prop-content')).not.toHaveValue(/<a/);
   await expect(page.getByTestId('prop-content')).toHaveValue(/Read docs now/);
 });
+
+test('filters audit findings by severity', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-image').click();
+  await page.getByTestId('prop-image-src').fill('');
+  await page.getByTestId('prop-image-alt').fill('');
+  await page.getByTestId('audit-tab').click();
+  await expect(page.getByTestId('audit-count-error')).toHaveText('1');
+  await expect(page.getByTestId('audit-count-warning')).toHaveText('1');
+  await page.getByTestId('audit-filter-error').click();
+  await expect(page.getByTestId('audit-filter-error')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('audit-issue-0')).toContainText('Image block has no source');
+  await page.getByTestId('audit-issue-0').click();
+  await expect(page.getByTestId('prop-image-src')).toBeVisible();
+  await page.getByTestId('audit-tab').click();
+  await page.getByTestId('audit-filter-warning').click();
+  await expect(page.getByTestId('audit-issue-0')).toContainText('Image is missing alt text');
+});
