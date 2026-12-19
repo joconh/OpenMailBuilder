@@ -1312,15 +1312,39 @@
   transition: opacity 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-.omb-row:hover .omb-col-add,
-.omb-col-add:focus-visible {
-  opacity: 1;
-}
-
 .omb-col-add:hover {
   border-color: var(--omb-accent);
   color: var(--omb-accent);
   background: var(--omb-surface-accent);
+}
+
+.omb-canvas-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: calc(100% - 16px);
+  margin: 8px 8px 10px;
+  padding: 7px 10px;
+  border: 1px dashed var(--omb-border-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--omb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.omb-canvas-add-row:hover {
+  border-color: var(--omb-accent);
+  background: var(--omb-surface-accent);
+  color: var(--omb-accent);
+}
+
+.omb-row.is-selected .omb-col-add,
+.omb-row:hover .omb-col-add,
+.omb-col-add:focus-visible {
+  opacity: 1;
 }
 
 /* Properties panel */
@@ -2516,6 +2540,18 @@
   .omb-shell .omb-icon-btn,
   .omb-shell .omb-count-btn,
   .omb-shell .omb-color-preview {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .omb-shell .omb-col-add,
+  .omb-shell .omb-canvas-add-row {
+    min-height: 44px;
+    opacity: 1;
+  }
+
+  .omb-shell .omb-row-toolbar .omb-icon-btn,
+  .omb-shell .omb-block-toolbar .omb-icon-btn {
     min-width: 44px;
     min-height: 44px;
   }

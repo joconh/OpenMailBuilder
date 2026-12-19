@@ -183,12 +183,16 @@ function onCanvasDragLeave(event: DragEvent) {
   if (!event.relatedTarget && !pointerDragPayload.value) dropHint.value = null;
 }
 
-function addTextTo(row: Row, column: Column) {
-  props.editor.addBlock('text', { rowId: row.id, columnId: column.id });
+function addTextTo(row: Row, column: Column, index?: number) {
+  props.editor.addBlock('text', { rowId: row.id, columnId: column.id, index });
 }
 
-function addRow() {
-  props.editor.addRow(1);
+function addRow(index?: number) {
+  if (props.editor.getConfig().restrictions.maxRows !== undefined) {
+    const max = props.editor.getConfig().restrictions.maxRows;
+    if (max !== undefined && props.state.design.rows.length >= max) return;
+  }
+  props.editor.addRow(1, index);
 }
 
 function removeRow(rowId: string) {
@@ -219,7 +223,7 @@ function removeBlock(blockId: string) {
         <h2>Start building your email</h2>
         <p>Add a row, drop in a block, or pick a template to get going.</p>
         <div class="omb-empty-actions">
-          <button type="button" class="omb-btn omb-btn-primary" data-testid="empty-add-row" @click.stop="addRow">
+          <button type="button" class="omb-btn omb-btn-primary" data-testid="empty-add-row" @click.stop="addRow()">
             <AppIcon name="plus" :size="16" /> Add a row
           </button>
           <button type="button" class="omb-btn" data-testid="empty-templates" @click.stop="emit('open-templates')">
@@ -289,10 +293,22 @@ function removeBlock(blockId: string) {
           </span>
           <button
             type="button"
+            class="omb-icon-btn"
+            title="Insert row below"
+            aria-label="Insert row below"
+            :data-testid="`insert-row-after-${rowIndex}`"
+            @mousedown.prevent
+            @click.stop="addRow(rowIndex + 1)"
+          >
+            <AppIcon name="plus" :size="15" />
+          </button>
+          <button
+            type="button"
             class="omb-icon-btn omb-danger"
             title="Delete row"
             aria-label="Delete row"
             :data-testid="`delete-row-${rowIndex}`"
+            @mousedown.prevent
             @click.stop="removeRow(row.id)"
           >
             <AppIcon name="trash" :size="15" />
@@ -370,8 +386,20 @@ function removeBlock(blockId: string) {
                 <button
                   type="button"
                   class="omb-icon-btn"
+                  title="Insert text block below"
+                  aria-label="Insert text block below"
+                  :data-testid="`insert-block-after-${block.id}`"
+                  @mousedown.prevent
+                  @click.stop="addTextTo(row, column, blockIndex + 1)"
+                >
+                  <AppIcon name="plus" :size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="omb-icon-btn"
                   title="Duplicate block"
                   aria-label="Duplicate block"
+                  @mousedown.prevent
                   @click.stop="editor.duplicateBlock(block.id)"
                 >
                   <AppIcon name="copy" :size="15" />
@@ -382,6 +410,7 @@ function removeBlock(blockId: string) {
                   title="Delete block"
                   aria-label="Delete block"
                   :data-testid="`delete-block-${block.id}`"
+                  @mousedown.prevent
                   @click.stop="removeBlock(block.id)"
                 >
                   <AppIcon name="trash" :size="15" />
@@ -394,7 +423,9 @@ function removeBlock(blockId: string) {
               type="button"
               class="omb-col-add"
               title="Add text block"
+              aria-label="Add text block"
               :data-testid="`col-add-${column.id}`"
+              @mousedown.prevent
               @click.stop="addTextTo(row, column)"
             >
               <AppIcon name="plus" :size="14" /> Text
@@ -402,6 +433,17 @@ function removeBlock(blockId: string) {
           </div>
         </div>
       </div>
+      <button
+        v-if="rows.length > 0"
+        type="button"
+        class="omb-canvas-add-row"
+        data-testid="canvas-add-row"
+        title="Add row"
+        @mousedown.prevent
+        @click.stop="addRow()"
+      >
+        <AppIcon name="plus" :size="14" /> Add row
+      </button>
     </div>
   </div>
 </template>
