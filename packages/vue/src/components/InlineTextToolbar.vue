@@ -13,6 +13,8 @@ import {
   applyTextFormatCommand,
   applyTextLinkCommand,
   applyTextListCommand,
+  currentTextLink,
+  removeTextLinkCommand,
   textFormatState,
   type TextBlockFormat,
 } from '../textEditing.js';
@@ -114,8 +116,24 @@ function onList(tag: 'ul' | 'ol') {
   applyTextListCommand(tag);
 }
 
+const linkDraft = ref<{ href: string; target: LinkTarget; noFollow: boolean }>({
+  href: '',
+  target: '_blank',
+  noFollow: false,
+});
+
 function toggleLink() {
+  if (!linkOpen.value) {
+    const existing = currentTextLink();
+    linkDraft.value = existing ?? { href: '', target: '_blank', noFollow: false };
+  }
   linkOpen.value = !linkOpen.value;
+}
+
+function removeLink() {
+  if (!guard()) return;
+  if (!removeTextLinkCommand()) return;
+  linkOpen.value = false;
 }
 
 function applyLink(payload: { url: string; target: LinkTarget; noFollow: boolean }) {
@@ -346,7 +364,13 @@ function clearFormatting() {
           test-id-prefix="inline-link"
           url-test-id="inline-link-input"
           button-test-id="inline-link-apply"
+          :model-value="linkDraft.href"
+          :target-value="linkDraft.target"
+          :no-follow="linkDraft.noFollow"
+          :show-remove="Boolean(linkDraft.href)"
+          remove-test-id="inline-link-remove"
           @submit="applyLink"
+          @remove="removeLink"
         />
       </div>
     </div>

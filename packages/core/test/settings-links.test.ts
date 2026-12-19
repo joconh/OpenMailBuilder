@@ -11,6 +11,8 @@ import {
   createEmptyDesign,
   createRow,
   parseDesign,
+  parseUtmParams,
+  stripUtmParams,
   renderEmailHtml,
   validateLinkUrl,
   type Design,
@@ -160,6 +162,21 @@ describe('link helpers', () => {
     expect(appendUtmParams('https://example.com/', {})).toBe('https://example.com/');
     expect(appendUtmParams('mailto:hi@example.com', { source: 'mail' })).toBe('mailto:hi@example.com');
     expect(appendUtmParams('/docs?a=1', { source: 'mail' })).toBe('/docs?a=1');
+  });
+
+  it('parses and strips existing UTM parameters for editing', () => {
+    const tracked =
+      'https://example.com/article?id=4&utm_source=newsletter&utm_medium=email&utm_campaign=spring%20sale&utm_term=running+shoes#top';
+    expect(parseUtmParams(tracked)).toEqual({
+      source: 'newsletter',
+      medium: 'email',
+      campaign: 'spring sale',
+      term: 'running shoes',
+    });
+    expect(stripUtmParams(tracked)).toBe('https://example.com/article?id=4#top');
+    expect(stripUtmParams('https://example.com/?utm_source=mail')).toBe('https://example.com/');
+    expect(stripUtmParams('mailto:hi@example.com')).toBe('mailto:hi@example.com');
+    expect(parseUtmParams('mailto:hi@example.com?utm_source=mail')).toEqual({});
   });
 
   it('builds normalized, tracked links', () => {
