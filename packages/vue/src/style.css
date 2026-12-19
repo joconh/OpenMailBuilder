@@ -429,6 +429,68 @@
   line-height: 1;
 }
 
+.omb-audit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.omb-audit-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--omb-border);
+  border-radius: 999px;
+  background: var(--omb-surface);
+  color: var(--omb-ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.omb-audit-filter:hover {
+  background: var(--omb-surface-subtle);
+  border-color: var(--omb-border-strong);
+}
+
+.omb-audit-filter-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--omb-surface-muted);
+  color: var(--omb-muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.omb-audit-filter.active {
+  border-color: var(--omb-accent);
+  background: var(--omb-surface-accent);
+  color: var(--omb-accent-strong);
+}
+
+.omb-audit-filter.is-error.active {
+  border-color: var(--omb-danger);
+  background: var(--omb-danger-soft);
+  color: var(--omb-danger-strong);
+}
+
+.omb-audit-filter.is-warning.active {
+  border-color: var(--omb-warning);
+  background: var(--omb-warning-soft);
+  color: var(--omb-warning-text);
+}
+
+.omb-audit-filter.is-info.active {
+  border-color: var(--omb-info);
+  background: var(--omb-surface-subtle);
+  color: var(--omb-info-text);
+}
+
 .omb-audit-item {
   width: 100%;
   text-align: left;
@@ -2428,6 +2490,11 @@
   .omb-shell .omb-link-btn {
     min-height: 44px;
     padding: 0 6px;
+  }
+
+  .omb-shell .omb-audit-filter {
+    min-height: 44px;
+    padding: 0 12px;
   }
 
   .omb-shell .omb-icon-btn,

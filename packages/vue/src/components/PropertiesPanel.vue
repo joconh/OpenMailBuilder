@@ -1096,6 +1096,7 @@ async function onImageFile(event: Event) {
         <input
           type="text"
           :value="imageBlock.alt"
+          data-testid="prop-image-alt"
           @input="updateBlockField('alt', inputValue($event))"
         />
       </label>

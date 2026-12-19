@@ -195,6 +195,29 @@ const auditIssues = computed<AuditIssue[]>(() => {
   return editor.audit();
 });
 const auditErrorCount = computed(() => auditIssues.value.filter((issue) => issue.severity === 'error').length);
+type AuditFilter = 'all' | AuditIssue['severity'];
+const auditFilter = ref<AuditFilter>('all');
+const auditCounts = computed(() => {
+  const counts = { all: auditIssues.value.length, error: 0, warning: 0, info: 0 };
+  for (const issue of auditIssues.value) counts[issue.severity] += 1;
+  return counts;
+});
+const auditFilters = computed<Array<{ id: AuditFilter; label: string; count: number }>>(() => [
+  { id: 'all', label: 'All', count: auditCounts.value.all },
+  { id: 'error', label: 'Errors', count: auditCounts.value.error },
+  { id: 'warning', label: 'Warnings', count: auditCounts.value.warning },
+  { id: 'info', label: 'Info', count: auditCounts.value.info },
+]);
+const visibleAuditIssues = computed(() =>
+  auditFilter.value === 'all'
+    ? auditIssues.value
+    : auditIssues.value.filter((issue) => issue.severity === auditFilter.value),
+);
+function auditSeverityLabel(severity: AuditIssue['severity']): string {
+  if (severity === 'error') return 'Error';
+  if (severity === 'warning') return 'Warning';
+  return 'Info';
+}
 
 function selectAuditIssue(issue: AuditIssue) {
   if (issue.blockId) {
@@ -1466,23 +1489,48 @@ onBeforeUnmount(() => {
               <h3 class="omb-panel-title">{{ messages.auditTitle }}</h3>
               <span class="omb-panel-hint">{{ auditIssues.length }} issue{{ auditIssues.length === 1 ? '' : 's' }}</span>
             </div>
+            <div class="omb-audit-summary" role="group" aria-label="Filter audit issues">
+              <button
+                v-for="filter in auditFilters"
+                :key="filter.id"
+                type="button"
+                class="omb-audit-filter"
+                :class="[`is-${filter.id}`, { active: auditFilter === filter.id }]"
+                :aria-pressed="auditFilter === filter.id"
+                :data-testid="`audit-filter-${filter.id}`"
+                @click="auditFilter = filter.id"
+              >
+                <span>{{ filter.label }}</span>
+                <span class="omb-audit-filter-count" :data-testid="`audit-count-${filter.id}`">
+                  {{ filter.count }}
+                </span>
+              </button>
+            </div>
             <p v-if="auditIssues.length === 0" class="omb-panel-hint" data-testid="audit-empty">
               No issues found. Your email looks ready.
             </p>
+            <p
+              v-else-if="visibleAuditIssues.length === 0"
+              class="omb-panel-hint"
+              data-testid="audit-filter-empty"
+            >
+              No {{ auditFilter }} issues found.
+            </p>
             <div v-else class="omb-list">
               <button
-                v-for="(issue, index) in auditIssues"
+                v-for="(issue, index) in visibleAuditIssues"
                 :key="`${issue.code}-${issue.blockId ?? issue.rowId ?? index}`"
                 type="button"
                 class="omb-list-item omb-audit-item"
                 :class="`is-${issue.severity}`"
+                :aria-label="`${auditSeverityLabel(issue.severity)}: ${issue.message} (${issue.code}). Select to edit`"
                 :data-testid="`audit-issue-${index}`"
                 @click="selectAuditIssue(issue)"
               >
                 <span class="omb-audit-main">
                   <span class="omb-audit-severity">{{ issue.severity }}</span>
                   <strong>{{ issue.message }}</strong>
-                  <span>{{ issue.code }}</span>
+                  <span>{{ issue.code }} · Select to edit</span>
                 </span>
               </button>
             </div>
