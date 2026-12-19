@@ -786,32 +786,69 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await expect(page.getByTestId('email-editor')).toBeVisible();
   await expect(page.locator('.omb-block-toolbar').first()).toHaveCSS('visibility', 'hidden');
 
-  const touchMetrics = await page.evaluate(() => {
-    const selectors = [
-      '.omb-topbar .omb-icon-btn',
-      '.omb-topbar .omb-btn',
-      '.omb-tabs button',
-      '.omb-row-grip',
-    ];
-    return selectors.flatMap((selector) =>
-      Array.from(document.querySelectorAll<HTMLElement>(selector))
-        .map((el) => {
-          const rect = el.getBoundingClientRect();
-          return { selector, width: rect.width, height: rect.height };
-        })
-        .filter((metric) => metric.width > 0 && metric.height > 0),
-    );
-  });
-  for (const metric of touchMetrics) {
-    expect(metric.width, metric.selector).toBeGreaterThanOrEqual(44);
-    expect(metric.height, metric.selector).toBeGreaterThanOrEqual(44);
-  }
+  const expectTouchTargets = async (state: string) => {
+    const tooSmall = await page.evaluate(() => {
+      const root = document.querySelector('.omb-shell');
+      if (!root) return [];
+      const selector = [
+        'button',
+        'a[href]',
+        '[role="button"]',
+        '[role="tab"]',
+        '[role="treeitem"]',
+        'input:not([type="checkbox"]):not([type="hidden"])',
+        'select',
+        'textarea',
+        'label.omb-toggle',
+      ].join(',');
+      return Array.from(root.querySelectorAll<HTMLElement>(selector)).flatMap((el) => {
+        if (el.closest('.omb-email, .omb-preview-frame, .omb-preview-stage')) return [];
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return [];
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return [];
+        if (rect.width >= 44 && rect.height >= 44) return [];
+        return [
+          {
+            selector: el.dataset.testid || el.getAttribute('aria-label') || el.className || el.tagName,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          },
+        ];
+      });
+    });
+    expect(tooSmall, state).toEqual([]);
+  };
+
+  await expectTouchTargets('initial shell');
+  await page.getByTestId('more-actions-btn').click();
+  await expectTouchTargets('more menu');
+  await page.getByTestId('more-actions-btn').click();
+
+  await page.getByTestId('toggle-blocks-panel').click();
+  await expect(page.locator('.omb-sidebar-left')).toHaveClass(/is-open/);
+  await expectTouchTargets('blocks panel');
+  await page.getByTestId('rows-tab').click();
+  await expectTouchTargets('rows and layers panel');
+  await page.getByTestId('audit-tab').click();
+  await expectTouchTargets('audit panel');
+  await page.getByTestId('close-left-panel').click();
+
+  await page.getByTestId('toggle-properties-panel').click();
+  await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
+  await expectTouchTargets('properties sheet');
+  await page.getByTestId('close-right-panel').click();
 
   const textBlock = page.locator('.omb-text-content').first();
   await textBlock.focus();
   await page.keyboard.press('Enter');
   await expect(textBlock).toHaveAttribute('aria-readonly', 'false');
   await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
+  await expectTouchTargets('inline editing toolbar');
+  await page.getByTestId('inline-format-link').click();
+  await expect(page.getByTestId('inline-link-popover')).toBeVisible();
+  await expectTouchTargets('inline link popover');
+  await page.keyboard.press('Escape');
   await context.close();
 });
 
