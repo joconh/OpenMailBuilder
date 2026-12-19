@@ -402,6 +402,49 @@ export interface ImageUploadPort {
   upload(file: Blob): Promise<UploadedImage>;
 }
 
+export interface MediaAsset {
+  id: string;
+  url: string;
+  name: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  size?: number;
+  mimeType?: string;
+  createdAt?: number;
+}
+
+export interface MediaLibraryQuery {
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface MediaUploadProgress {
+  loaded: number;
+  total?: number;
+  percent?: number;
+}
+
+export interface MediaUploadOptions {
+  signal?: AbortSignal;
+  onProgress?: (progress: MediaUploadProgress) => void;
+}
+
+export interface MediaLibraryStatus {
+  count?: number;
+  usedBytes?: number;
+  quotaBytes?: number;
+  warning?: string;
+}
+
+export interface MediaLibraryPort {
+  list(query?: MediaLibraryQuery): Promise<MediaAsset[]>;
+  upload(file: Blob, options?: MediaUploadOptions): Promise<MediaAsset>;
+  remove(id: string): Promise<void>;
+  status?(): Promise<MediaLibraryStatus>;
+}
+
 export interface DesignStorePort {
   save(design: Design): Promise<void>;
   load(): Promise<Design | null>;
@@ -599,6 +642,7 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
+  mediaLibrary?: MediaLibraryPort;
   sendTestPort?: SendTestPort;
   initialDesign?: Design;
   auditValidators?: AuditValidator[];

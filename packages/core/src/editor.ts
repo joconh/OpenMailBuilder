@@ -65,6 +65,10 @@ import {
   type Selection,
   type Template,
   type UploadedImage,
+  type MediaAsset,
+  type MediaLibraryQuery,
+  type MediaLibraryStatus,
+  type MediaUploadOptions,
 } from './types.js';
 
 export interface DetailsPatchOptions {
@@ -846,6 +850,36 @@ export class Editor {
     }
     if (!this.options.imageUploader) throw new Error('No image uploader configured');
     return this.options.imageUploader.upload(file);
+  }
+
+  hasMediaLibrary(): boolean {
+    return Boolean(this.options.mediaLibrary);
+  }
+
+  private requireMediaLibrary() {
+    if (!this.options.mediaLibrary) throw new Error('No media library configured');
+    return this.options.mediaLibrary;
+  }
+
+  async listMedia(query: MediaLibraryQuery = {}): Promise<MediaAsset[]> {
+    return this.requireMediaLibrary().list(query);
+  }
+
+  async uploadMedia(file: Blob, options?: MediaUploadOptions): Promise<MediaAsset> {
+    if (this.config.restrictions.allowImageUpload === false) {
+      throw new Error('Image uploads are disabled');
+    }
+    return this.requireMediaLibrary().upload(file, options);
+  }
+
+  async deleteMedia(id: string): Promise<void> {
+    await this.requireMediaLibrary().remove(id);
+  }
+
+  async getMediaStatus(): Promise<MediaLibraryStatus | null> {
+    const port = this.options.mediaLibrary;
+    if (!port?.status) return null;
+    return port.status();
   }
 
   // --- Custom tools --------------------------------------------------------

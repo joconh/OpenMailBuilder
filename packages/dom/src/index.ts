@@ -1,9 +1,17 @@
 import {
+  DEFAULT_MEDIA_MAX_BYTES,
   parseDesign,
+  validateMediaFile,
   type Design,
   type DesignStorePort,
   type DesignVersion,
   type ImageUploadPort,
+  type MediaAsset,
+  type MediaDimensionLimits,
+  type MediaLibraryPort,
+  type MediaLibraryQuery,
+  type MediaLibraryStatus,
+  type MediaUploadOptions,
   type SavedBlock,
   type SavedBlockStorePort,
   type SavedRow,
@@ -207,6 +215,219 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
+}
+
+export interface MediaSize {
+  width: number;
+  height: number;
+}
+
+export async function readImageDimensions(file: Blob): Promise<MediaSize> {
+  if (typeof createImageBitmap === 'function') {
+    const bitmap = await createImageBitmap(file);
+    const result = { width: bitmap.width, height: bitmap.height };
+    bitmap.close?.();
+    return result;
+  }
+  if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height });
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not read image dimensions'));
+      };
+      image.src = url;
+    });
+  }
+  return { width: 0, height: 0 };
+}
+
+function isQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: string; code?: number; message?: string };
+  return (
+    candidate.name === 'QuotaExceededError' ||
+    candidate.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    candidate.code === 22 ||
+    candidate.code === 1014 ||
+    /quota/i.test(candidate.message ?? '')
+  );
+}
+
+function mediaQuotaError(): Error {
+  const error = new Error('Storage quota exceeded. Delete unused images or upload a smaller file.');
+  error.name = 'QuotaExceededError';
+  return error;
+}
+
+function mediaAbortError(): Error {
+  const error = new Error('Upload canceled');
+  error.name = 'AbortError';
+  return error;
+}
+
+function uploadedFileName(file: Blob): string {
+  const candidate = (file as File).name;
+  return typeof candidate === 'string' && candidate.trim() ? candidate : 'Uploaded image';
+}
+
+export interface LocalStorageMediaLibraryOptions extends MediaDimensionLimits {
+  maxItems?: number;
+  uploader?: ImageUploadPort;
+  readDimensions?: (file: Blob) => Promise<{ width?: number; height?: number }>;
+  idGenerator?: () => string;
+  now?: () => number;
+  quotaBytes?: number;
+  warningRatio?: number;
+}
+
+export class LocalStorageMediaLibrary implements MediaLibraryPort {
+  private readonly maxItems: number | undefined;
+  private readonly uploader: ImageUploadPort;
+  private readonly readDimensions:
+    | ((file: Blob) => Promise<{ width?: number; height?: number }>)
+    | undefined;
+  private readonly idGenerator: () => string;
+  private readonly now: () => number;
+  private readonly quotaBytes: number;
+  private readonly warningRatio: number;
+  private readonly limits: MediaDimensionLimits;
+  private sequence = 0;
+
+  constructor(
+    private readonly storage: StorageLike | null = defaultStorage(),
+    private readonly key = 'openmailbuilder:media',
+    options: LocalStorageMediaLibraryOptions = {},
+  ) {
+    this.maxItems = options.maxItems;
+    this.limits = {
+      maxBytes: options.maxBytes ?? DEFAULT_MEDIA_MAX_BYTES,
+      minWidth: options.minWidth,
+      maxWidth: options.maxWidth,
+      minHeight: options.minHeight,
+      maxHeight: options.maxHeight,
+    };
+    this.uploader =
+      options.uploader ??
+      new DataUrlImageUploader({ maxBytes: this.limits.maxBytes });
+    this.readDimensions = options.readDimensions;
+    this.idGenerator =
+      options.idGenerator ?? (() => `media-${Date.now()}-${++this.sequence}`);
+    this.now = options.now ?? (() => Date.now());
+    this.quotaBytes = options.quotaBytes ?? 5 * 1024 * 1024;
+    this.warningRatio = options.warningRatio ?? 0.78;
+  }
+
+  private read(): MediaAsset[] {
+    if (!this.storage) return [];
+    const raw = this.storage.getItem(this.key);
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as MediaAsset[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private write(items: MediaAsset[]): void {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(this.key, JSON.stringify(items));
+    } catch (error) {
+      if (isQuotaError(error)) throw mediaQuotaError();
+      throw error;
+    }
+  }
+
+  async list(query: MediaLibraryQuery = {}): Promise<MediaAsset[]> {
+    let items = this.read();
+    const search = query.search?.trim().toLowerCase();
+    if (search) {
+      items = items.filter(
+        (asset) =>
+          asset.name.toLowerCase().includes(search) ||
+          (asset.alt ?? '').toLowerCase().includes(search),
+      );
+    }
+    const offset = Math.max(0, query.offset ?? 0);
+    if (query.limit !== undefined) {
+      return items.slice(offset, offset + Math.max(0, query.limit));
+    }
+    return items.slice(offset);
+  }
+
+  async upload(file: Blob, options: MediaUploadOptions = {}): Promise<MediaAsset> {
+    if (options.signal?.aborted) throw mediaAbortError();
+    const name = uploadedFileName(file);
+    const descriptor = { name, type: file.type, size: file.size };
+    const basicError = validateMediaFile(descriptor, undefined, this.limits);
+    if (basicError) throw new Error(basicError);
+    const existing = this.read();
+    if (this.maxItems !== undefined && existing.length >= this.maxItems) {
+      throw new Error(`Media library is full (max ${this.maxItems} images)`);
+    }
+    const needsDimensions =
+      this.limits.minWidth !== undefined ||
+      this.limits.maxWidth !== undefined ||
+      this.limits.minHeight !== undefined ||
+      this.limits.maxHeight !== undefined;
+    let dimensions: { width?: number; height?: number } | undefined;
+    if (needsDimensions && this.readDimensions) {
+      dimensions = await this.readDimensions(file);
+    }
+    if (options.signal?.aborted) throw mediaAbortError();
+    const dimensionError = validateMediaFile(descriptor, dimensions, this.limits);
+    if (dimensionError) throw new Error(dimensionError);
+    const report = (percent: number, loaded: number) => {
+      options.onProgress?.({ loaded, total: file.size, percent });
+    };
+    report(0, 0);
+    report(25, Math.round(file.size * 0.25));
+    const uploaded = await this.uploader.upload(file);
+    if (options.signal?.aborted) throw mediaAbortError();
+    report(75, Math.round(file.size * 0.75));
+    const asset: MediaAsset = {
+      id: this.idGenerator(),
+      url: uploaded.url,
+      name,
+      alt: uploaded.alt,
+      width: dimensions?.width,
+      height: dimensions?.height,
+      size: file.size,
+      mimeType: file.type,
+      createdAt: this.now(),
+    };
+    this.write([asset, ...existing]);
+    report(100, file.size);
+    return asset;
+  }
+
+  async remove(id: string): Promise<void> {
+    const existing = this.read();
+    const next = existing.filter((asset) => asset.id !== id);
+    if (next.length === existing.length) return;
+    this.write(next);
+  }
+
+  async status(): Promise<MediaLibraryStatus> {
+    const items = this.read();
+    const usedBytes = JSON.stringify(items).length * 2;
+    return {
+      count: items.length,
+      usedBytes,
+      quotaBytes: this.quotaBytes,
+      warning:
+        usedBytes >= this.quotaBytes * this.warningRatio
+          ? 'Browser storage is almost full. Delete unused images or connect a hosted media library.'
+          : undefined,
+    };
+  }
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType = 'text/plain'): void {

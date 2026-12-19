@@ -15,6 +15,7 @@ import {
   type Editor,
   type EditorState,
   type LinkTarget,
+  type MediaAsset,
   type MenuItem,
   type Padding,
   type SocialLink,
@@ -24,6 +25,7 @@ import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
 import InspectorSection from './InspectorSection.vue';
+import MediaLibraryDialog from './MediaLibraryDialog.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
   activeTextBlockId,
@@ -91,6 +93,7 @@ const customBlock = computed(() => (block.value?.type === 'custom' ? block.value
 const config = computed(() => props.editor.getConfig());
 const messages = computed(() => config.value.messages);
 const allowImageUpload = computed(() => config.value.restrictions.allowImageUpload !== false);
+const hasMediaLibrary = computed(() => props.editor.hasMediaLibrary());
 const customTool = computed(() => {
   const current = customBlock.value;
   if (!current) return null;
@@ -154,6 +157,11 @@ const colorGroups = computed(() => config.value.colorGroups);
 
 const newTag = ref('');
 const uploadError = ref('');
+const panelRoot = ref<HTMLElement | null>(null);
+const mediaDialog = ref<null | { context: 'image' | 'video'; title: string; alt: string }>(null);
+const mediaOverlayTarget = computed<string | HTMLElement>(
+  () => panelRoot.value?.closest('.omb-shell') ?? 'body',
+);
 
 const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
 
@@ -545,6 +553,38 @@ function applyTextLink(payload: { url: string; target: LinkTarget; noFollow: boo
   );
 }
 
+function openMediaDialog(context: 'image' | 'video') {
+  if (context === 'image') {
+    const current = imageBlock.value;
+    if (!current) return;
+    mediaDialog.value = { context, title: 'Choose image', alt: current.alt };
+    return;
+  }
+  const current = videoBlock.value;
+  if (!current) return;
+  mediaDialog.value = { context, title: 'Choose video thumbnail', alt: current.thumbnailAlt };
+}
+
+function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
+  const dialog = mediaDialog.value;
+  if (!dialog) return;
+  if (dialog.context === 'image') {
+    const current = imageBlock.value;
+    if (current) {
+      props.editor.updateBlock(current.id, { src: payload.asset.url, alt: payload.alt });
+    }
+  } else {
+    const current = videoBlock.value;
+    if (current) {
+      props.editor.updateBlock(current.id, {
+        thumbnailSrc: payload.asset.url,
+        thumbnailAlt: payload.alt,
+      });
+    }
+  }
+  mediaDialog.value = null;
+}
+
 async function onImageFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -562,7 +602,7 @@ async function onImageFile(event: Event) {
 </script>
 
 <template>
-<div class="omb-props" data-testid="properties-panel">
+<div ref="panelRoot" class="omb-props" data-testid="properties-panel">
   <div class="omb-props-head">
     <span class="omb-props-icon"><AppIcon :name="panelIcon" :size="16" /></span>
     <h3>{{ panelTitle }}</h3>
@@ -1027,6 +1067,17 @@ async function onImageFile(event: Event) {
         <input type="file" accept="image/*" data-testid="prop-image-file" @change="onImageFile" />
       </label>
       <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
+      <div v-if="hasMediaLibrary" class="omb-media-picker-actions">
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="prop-image-library"
+          @click="openMediaDialog('image')"
+        >
+          <AppIcon name="image" :size="14" />
+          Replace image
+        </button>
+      </div>
       <label class="omb-field">
         <span>Alt text</span>
         <input
@@ -1821,6 +1872,17 @@ async function onImageFile(event: Event) {
         />
       </label>
       <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
+      <div v-if="hasMediaLibrary" class="omb-media-picker-actions">
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="prop-video-library"
+          @click="openMediaDialog('video')"
+        >
+          <AppIcon name="upload" :size="14" />
+          Choose from library
+        </button>
+      </div>
       <label class="omb-field">
         <span>Thumbnail alt text</span>
         <input
@@ -2442,5 +2504,14 @@ async function onImageFile(event: Event) {
       </div>
     </div>
   </template>
+  <MediaLibraryDialog
+    v-if="mediaDialog"
+    :editor="editor"
+    :title="mediaDialog.title"
+    :alt="mediaDialog.alt"
+    :teleport-to="mediaOverlayTarget"
+    @select="onMediaSelect"
+    @close="mediaDialog = null"
+  />
 </div>
 </template>
