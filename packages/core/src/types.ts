@@ -432,6 +432,18 @@ export interface VersionHistoryStorePort {
   remove(id: string): Promise<void>;
 }
 
+export interface TestEmailMessage {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  design: Design;
+}
+
+export interface SendTestPort {
+  send(message: TestEmailMessage): Promise<void>;
+}
+
 export interface RenderEmailOptions {
   title?: string;
   lang?: string;
@@ -440,6 +452,8 @@ export interface RenderEmailOptions {
   customTools?: CustomToolDefinition[];
   displayMode?: DisplayMode;
   mergeData?: Record<string, unknown>;
+  /** Preview-only color translation. Exported emails default to `light`. */
+  colorScheme?: 'light' | 'dark';
 }
 
 export type AuditSeverity = 'error' | 'warning' | 'info';
@@ -513,6 +527,7 @@ export interface EditorMessages {
   desktop: string;
   mobile: string;
   preview: string;
+  sendTest: string;
   exportHtml: string;
   plainText: string;
   json: string;
@@ -584,6 +599,7 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
+  sendTestPort?: SendTestPort;
   initialDesign?: Design;
   auditValidators?: AuditValidator[];
   displayMode?: DisplayMode;

@@ -2069,8 +2069,24 @@
   background: transparent;
 }
 
+.omb-preview-stage.is-dark {
+  background: #0b1120;
+}
+
 .omb-preview-stage.is-dark .omb-preview-frame {
-  filter: invert(0.92) hue-rotate(180deg);
+  border-color: #334155;
+  background: #0b1120;
+}
+
+.omb-send-test-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.omb-send-test-form .omb-btn {
+  align-self: flex-start;
 }
 
 .omb-preview-frame {

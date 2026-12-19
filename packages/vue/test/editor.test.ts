@@ -248,8 +248,15 @@ describe('EmailEditor component', () => {
 
     const stage = () => wrapper.find('[data-testid="preview-stage"]');
     expect(stage().classes()).not.toContain('is-dark');
+    const lightPreview = wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc') ?? '';
     await wrapper.find('[data-testid="preview-dark-toggle"]').setValue(true);
     expect(stage().classes()).toContain('is-dark');
+    const darkPreview = wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc') ?? '';
+    expect(darkPreview).not.toBe(lightPreview);
+    expect(lightPreview).toContain('background-color:#f1f5f9');
+    expect(lightPreview).not.toContain('background-color:#1b2937');
+    expect(darkPreview).not.toContain('background-color:#f1f5f9');
+    expect(darkPreview).toContain('background-color:#1b2937');
 
     await wrapper.find('[data-testid="preview-mobile-btn"]').trigger('click');
     expect(stage().classes()).toContain('is-mobile');

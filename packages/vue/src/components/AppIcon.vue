@@ -46,6 +46,7 @@ const paths: Record<string, string> = {
   link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.5 1.5M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.5-1.5',
   clearFormat: 'M4 7V5h16v2M9 5l4 14M7 19h10M4 15l16-6',
   sliders: 'M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5M14 5v4M8 10v4M13 15v4',
+  send: 'M21 3L10 14M21 3l-6 18-5-7-7-5z',
 };
 
 const d = (name: string) => paths[name] ?? paths.blocks;

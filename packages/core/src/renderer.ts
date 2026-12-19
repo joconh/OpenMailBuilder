@@ -361,6 +361,133 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
   );
 }
 
+type DarkColorKind = 'text' | 'bg' | 'border';
+
+interface RgbaColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+const CSS_COLOR_TOKEN = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g;
+
+function parseCssColor(token: string): RgbaColor | null {
+  const value = token.trim();
+  if (value.startsWith('#')) {
+    const hex = value.slice(1);
+    if (![3, 4, 6, 8].includes(hex.length)) return null;
+    const full =
+      hex.length <= 4
+        ? hex
+            .split('')
+            .map((char) => char + char)
+            .join('')
+        : hex;
+    const r = Number.parseInt(full.slice(0, 2), 16);
+    const g = Number.parseInt(full.slice(2, 4), 16);
+    const b = Number.parseInt(full.slice(4, 6), 16);
+    const a = full.length === 8 ? Number.parseInt(full.slice(6, 8), 16) / 255 : 1;
+    if ([r, g, b].some((channel) => Number.isNaN(channel))) return null;
+    return { r, g, b, a };
+  }
+  const match = /^rgba?\(([^)]+)\)$/i.exec(value);
+  if (!match) return null;
+  const parts = (match[1] ?? '').split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3) return null;
+  const channel = (part: string) =>
+    part.endsWith('%') ? Math.round(Number.parseFloat(part) * 2.55) : Number.parseFloat(part);
+  const r = channel(parts[0]!);
+  const g = channel(parts[1]!);
+  const b = channel(parts[2]!);
+  const alphaPart = parts[3];
+  const a = alphaPart === undefined
+    ? 1
+    : alphaPart.endsWith('%')
+      ? Number.parseFloat(alphaPart) / 100
+      : Number.parseFloat(alphaPart);
+  if ([r, g, b, a].some((number) => Number.isNaN(number))) return null;
+  return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+}
+
+function rgbToHsl({ r, g, b }: RgbaColor): [number, number, number] {
+  const red = r / 255;
+  const green = g / 255;
+  const blue = b / 255;
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const delta = max - min;
+  const s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let h = 0;
+  if (max === red) h = (green - blue) / delta + (green < blue ? 6 : 0);
+  else if (max === green) h = (blue - red) / delta + 2;
+  else h = (red - green) / delta + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgbString(h: number, s: number, l: number, alpha: number): string {
+  const hue = ((h % 1) + 1) % 1;
+  const sat = Math.max(0, Math.min(1, s));
+  const light = Math.max(0, Math.min(1, l));
+  const channel = (offset: number) => {
+    const k = (offset + hue * 12) % 12;
+    const a = sat * Math.min(light, 1 - light);
+    const value = light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255);
+  };
+  const r = channel(0);
+  const g = channel(8);
+  const b = channel(4);
+  if (alpha >= 1) {
+    return `#${[r, g, b].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return `rgba(${r},${g},${b},${Number(alpha.toFixed(3))})`;
+}
+
+function darkColor(token: string, kind: DarkColorKind): string {
+  const color = parseCssColor(token);
+  if (!color || color.a === 0) return token;
+  const [h, s, l] = rgbToHsl(color);
+  if (kind === 'text') {
+    if (l > 0.62) return token;
+    if (s > 0.16) {
+      return hslToRgbString(h, Math.max(0.4, Math.min(0.85, s)), l < 0.35 ? 0.72 : 0.78, color.a);
+    }
+    return color.a >= 1 ? (l < 0.25 ? '#f8fafc' : '#cbd5e1') : hslToRgbString(0, 0, l < 0.25 ? 0.97 : 0.8, color.a);
+  }
+  if (kind === 'bg') {
+    if (l < 0.68) return token;
+    if (s > 0.16) {
+      return hslToRgbString(h, Math.max(0.18, Math.min(0.35, s)), 0.16, color.a);
+    }
+    return color.a >= 1 ? (l > 0.94 ? '#111827' : '#1e293b') : hslToRgbString(0, 0, l > 0.94 ? 0.09 : 0.14, color.a);
+  }
+  if (l > 0.62) return color.a >= 1 ? '#334155' : hslToRgbString(0, 0, 0.22, color.a);
+  return token;
+}
+
+function transformStyleForDark(style: string): string {
+  return style.replace(
+    /(^|;)(\s*)([a-zA-Z-]+)\s*:\s*([^;]*)/g,
+    (match, lead: string, space: string, rawProp: string, value: string) => {
+      const prop = rawProp.toLowerCase();
+      let kind: DarkColorKind | null = null;
+      if (prop === 'color') kind = 'text';
+      else if (prop === 'background-color' || prop === 'background') kind = 'bg';
+      else if (prop === 'border' || prop === 'outline' || prop.startsWith('border-')) kind = 'border';
+      if (!kind) return match;
+      const transformed = value.replace(CSS_COLOR_TOKEN, (token) => darkColor(token, kind as DarkColorKind));
+      return `${lead}${space}${rawProp}:${transformed}`;
+    },
+  );
+}
+
+function applyDarkColorScheme(html: string): string {
+  return html.replace(/style="([^"]*)"/g, (_match, style: string) => `style="${transformStyleForDark(style)}"`);
+}
+
 export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}): string {
   const conditioned = applyDisplayConditions(design, options.mergeData);
   const { body } = conditioned;
@@ -411,5 +538,6 @@ ${rows}
 </body>
 </html>
 `;
-  return applyMergeTags(html, options.mergeData);
+  const rendered = applyMergeTags(html, options.mergeData);
+  return options.colorScheme === 'dark' ? applyDarkColorScheme(rendered) : rendered;
 }
