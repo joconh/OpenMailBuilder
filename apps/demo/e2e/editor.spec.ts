@@ -252,8 +252,13 @@ test('formats text, previews merge data in dark mobile mode and exports plain te
   expect(srcdoc).toContain('Hello Ada &amp; Co');
   expect(srcdoc).not.toContain('{{first_name}}');
 
+  const lightSrcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
   await page.getByTestId('preview-dark-toggle').check();
   await expect(page.getByTestId('preview-stage')).toHaveClass(/is-dark/);
+  const darkSrcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
+  expect(darkSrcdoc).not.toBe(lightSrcdoc);
+  expect(darkSrcdoc).not.toContain('background-color:#f1f5f9');
+  expect(darkSrcdoc).toContain('background-color:#1b2937');
   await page.getByTestId('preview-mobile-btn').click();
   await expect(page.getByTestId('preview-stage')).toHaveClass(/is-mobile/);
   await page.getByTestId('modal-close').click();

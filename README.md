@@ -20,13 +20,13 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Content audit** — pure `auditDesign()` checks missing image alt text, empty content, missing CTAs, broken video/social content and unsafe URLs; custom validators can be registered via `auditValidators`, and the editor's Audit tab summarizes error/warning/info counts, filters by severity and selects the offending block.
 - **Merge tags** — manage design-level tags, insert `{{tag}}` tokens into text/HTML blocks (at the active text caret/selection when editing), suggest merge fields in display-condition pickers, and preview personalization with sample values.
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
-- **Responsive preview** — desktop/mobile canvas widths with automatic mobile switching on narrow windows, plus a sandboxed iframe preview with manual desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle.
+- **Responsive preview** — desktop/mobile canvas widths with automatic mobile switching on narrow windows, plus a sandboxed iframe preview with manual desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle backed by preview-only color translation (`exportHtml({ colorScheme: 'dark' })`; regular exports stay light unless requested).
 - **Email settings & link tools** — preheader text, configurable HTML language, page title priority (export option → body setting → email name); pure link helpers for web/email/phone/SMS/file/special links, validation and UTM parameter building.
 - **Video & social polish** — automatic YouTube/Vimeo URL parsing (auto-fills YouTube thumbnails), email-safe play overlay toggle, link-only video fallback and optional per-network social icon URLs with safe URL handling.
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
 - **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
-- **Persistence ports** — save/load designs, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator.
+- **Persistence ports** — save/load designs, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator. An optional `sendTestPort` enables a validated "Send test" action from the toolbar.
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
 - **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with unsubscribe, plus named design snapshots you can save, list, restore and delete from the History tab.
@@ -161,7 +161,7 @@ Core only knows ports; provide your own implementations via `EditorOptions`:
 
 ```ts
 import { Editor } from '@openmailbuilder/core';
-import type { DesignStorePort, ImageUploadPort } from '@openmailbuilder/core';
+import type { DesignStorePort, ImageUploadPort, SendTestPort } from '@openmailbuilder/core';
 
 const editor = new Editor({
   designStore: myDesignStore,     // save(design) / load() / clear()
@@ -170,6 +170,7 @@ const editor = new Editor({
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
   versionStore: myVersionStore,   // list() / save(version) / remove(id)
   imageUploader: myUploader,      // upload(file) -> { url }
+  sendTestPort: mySendTest,       // send({ to, subject, html, text, design }) -> Promise<void>
   config: {
     theme: 'dark',
     branding: { name: 'Acme Mail', accentColor: '#ef4444' },
@@ -196,6 +197,23 @@ await editor.restoreVersion(versions[0]!.id);
 await editor.deleteVersion(versions[0]!.id);
 off(); // unsubscribe
 ```
+
+### Send test email
+
+Provide a `SendTestPort` to let users send the current design to a test recipient without wiring up an SMTP client in the UI. The port receives the rendered HTML and plain text (with preview sample data applied), subject and a cloned design snapshot. The toolbar shows a "Send test" action only when a port is configured, validates the recipient address and surfaces port errors in the modal.
+
+```ts
+const editor = new Editor({
+  sendTestPort: {
+    async send({ to, subject, html, text }) {
+      await myMailer.send({ to, subject, html, text });
+    },
+  },
+});
+await editor.sendTestEmail('qa@example.com', { mergeData: { first_name: 'Ada' } });
+```
+
+`exportHtml({ colorScheme: 'dark' })` applies the dark email color translation used by the preview dark-mode toggle; it is opt-in so automated light/dark color-scheme meta tags and existing exports remain unchanged by default.
 
 ### Framework-agnostic core
 

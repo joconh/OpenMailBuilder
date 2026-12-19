@@ -72,6 +72,7 @@ const canAddRow = computed(() => {
 type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit' | 'history';
 type ModalState =
   | { type: 'preview' }
+  | { type: 'send-test' }
   | { type: 'export-html' }
   | { type: 'export-text' }
   | { type: 'export-json' }
@@ -132,6 +133,9 @@ const versionName = ref('');
 const importText = ref('');
 const importError = ref('');
 const previewDark = ref(false);
+const sendTestTo = ref('');
+const sendTestError = ref('');
+const sendTestSending = ref(false);
 const sampleData = reactive<Record<string, string>>({});
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -247,7 +251,7 @@ function parsePreviewValue(value: string): unknown {
   return value;
 }
 
-const previewHtml = computed(() => {
+const previewMergeData = computed(() => {
   const mergeData: Record<string, unknown> = {};
   for (const tag of previewTags.value) {
     const value = sampleData[tag];
@@ -255,8 +259,15 @@ const previewHtml = computed(() => {
     const parsed = parsePreviewValue(value);
     if (parsed !== undefined) mergeData[tag] = parsed;
   }
-  return editor.exportHtml({ mergeData });
+  return mergeData;
 });
+const previewHtml = computed(() =>
+  editor.exportHtml({
+    mergeData: previewMergeData.value,
+    colorScheme: previewDark.value ? 'dark' : 'light',
+  }),
+);
+const canSendTest = computed(() => editor.hasSendTestPort());
 const safeFilename = computed(() => {
   const slug = design.value.name
     .trim()
@@ -421,7 +432,27 @@ function openModal(type: Exclude<ModalState, null>['type']) {
     importText.value = '';
     importError.value = '';
   }
+  if (type === 'send-test') {
+    sendTestError.value = '';
+    sendTestSending.value = false;
+  }
   modal.value = { type } as ModalState;
+}
+
+async function submitSendTest() {
+  if (sendTestSending.value) return;
+  sendTestError.value = '';
+  sendTestSending.value = true;
+  try {
+    const recipient = sendTestTo.value.trim();
+    await editor.sendTestEmail(recipient, { mergeData: previewMergeData.value });
+    modal.value = null;
+    setStatus(`Test email sent to ${recipient}`);
+  } catch (error) {
+    sendTestError.value = error instanceof Error ? error.message : 'Could not send test email';
+  } finally {
+    sendTestSending.value = false;
+  }
 }
 
 async function closeModal() {
@@ -446,6 +477,7 @@ const topbarActions = {
   redo: () => editor.redo(),
   setPreviewMode: (mode: 'desktop' | 'mobile') => editor.setPreviewMode(mode),
   openModal: (type: Exclude<ModalState, null>['type']) => openModal(type),
+  sendTest: () => openModal('send-test'),
   save: saveDesign,
   load: loadDesign,
   createNew: newDesign,
@@ -1034,6 +1066,15 @@ onBeforeUnmount(() => {
             :class="{ 'is-open': moreOpen }"
             @click="moreOpen = false"
           >
+            <button
+              v-if="canSendTest"
+              type="button"
+              class="omb-btn"
+              data-testid="send-test-btn"
+              @click="openModal('send-test')"
+            >
+              <AppIcon name="send" :size="16" /> {{ messages.sendTest }}
+            </button>
             <button type="button" class="omb-btn" data-testid="export-html-btn" @click="openModal('export-html')">
               <AppIcon name="code" :size="16" /> {{ messages.exportHtml }}
             </button>
@@ -1680,6 +1721,7 @@ onBeforeUnmount(() => {
       >
         <header class="omb-modal-head">
           <h2 id="omb-modal-title" v-if="modal.type === 'preview'">Email preview</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'send-test'">Send test email</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">Export HTML</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">Plain-text version</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-json'">Design JSON</h2>
@@ -1745,6 +1787,38 @@ onBeforeUnmount(() => {
               :srcdoc="previewHtml"
             />
           </div>
+        </div>
+
+        <div v-else-if="modal.type === 'send-test'" class="omb-modal-body">
+          <p class="omb-panel-hint">
+            Sends the current email with preview sample data applied through your configured send
+            test port. The exported merge tags and layout remain unchanged.
+          </p>
+          <form class="omb-send-test-form" novalidate @submit.prevent="submitSendTest">
+            <label class="omb-field">
+              <span>Recipient email</span>
+              <input
+                v-model="sendTestTo"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="you@example.com"
+                aria-label="Recipient email"
+                data-testid="send-test-to"
+              />
+            </label>
+            <p v-if="sendTestError" class="omb-error" role="alert" data-testid="send-test-error">
+              {{ sendTestError }}
+            </p>
+            <button
+              type="submit"
+              class="omb-btn omb-btn-primary"
+              :disabled="sendTestSending"
+              data-testid="send-test-submit"
+            >
+              {{ sendTestSending ? 'Sending…' : 'Send test' }}
+            </button>
+          </form>
         </div>
 
         <div v-else-if="modal.type === 'export-html'" class="omb-modal-body">

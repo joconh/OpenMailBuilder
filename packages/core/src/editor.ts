@@ -599,6 +599,31 @@ export class Editor {
     });
   }
 
+  hasSendTestPort(): boolean {
+    return Boolean(this.options.sendTestPort);
+  }
+
+  async sendTestEmail(to: string, options: RenderEmailOptions = {}): Promise<void> {
+    const port = this.options.sendTestPort;
+    if (!port) throw new Error('No send test port configured');
+    const recipient = to.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      throw new Error('Enter a valid email address');
+    }
+    const subject =
+      options.title?.trim() ||
+      this.state.design.body.pageTitle?.trim() ||
+      this.state.design.name?.trim() ||
+      'Email preview';
+    await port.send({
+      to: recipient,
+      subject,
+      html: this.exportHtml(options),
+      text: this.exportText(options),
+      design: deepClone(this.state.design),
+    });
+  }
+
   audit(options: AuditOptions = {}): AuditIssue[] {
     return auditDesign(this.state.design, {
       validators: options.validators ?? this.options.auditValidators,
