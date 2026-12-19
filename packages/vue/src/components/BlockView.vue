@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   ZERO_PADDING,
   parseVideoUrl,
@@ -534,9 +534,165 @@ const safeCustom = computed(() => {
   }
 });
 
+type InlineLabelTarget =
+  | { kind: 'button-text' }
+  | { kind: 'image-caption' }
+  | { kind: 'menu-label'; index: number }
+  | { kind: 'table-header'; column: number }
+  | { kind: 'table-cell'; row: number; column: number };
+
+interface InlineLabelEdit {
+  key: string;
+  target: InlineLabelTarget;
+  blockId: string;
+  el: HTMLElement;
+  original: string;
+}
+
+const inlineLabelEdit = shallowRef<InlineLabelEdit | null>(null);
+
+function labelKey(target: InlineLabelTarget): string {
+  if (target.kind === 'menu-label') return `${target.kind}:${target.index}`;
+  if (target.kind === 'table-header') return `${target.kind}:${target.column}`;
+  if (target.kind === 'table-cell') return `${target.kind}:${target.row}:${target.column}`;
+  return target.kind;
+}
+
+function currentLabel(target: InlineLabelTarget): string {
+  if (target.kind === 'button-text') return buttonBlock.value?.text ?? '';
+  if (target.kind === 'image-caption') return imageBlock.value?.caption ?? '';
+  if (target.kind === 'menu-label') return menuBlock.value?.items[target.index]?.label ?? '';
+  if (target.kind === 'table-header') {
+    return tableBlock.value?.headers[target.column] ?? '';
+  }
+  return tableBlock.value?.rows[target.row]?.[target.column] ?? '';
+}
+
+function isEditingLabel(target: InlineLabelTarget): boolean {
+  return inlineLabelEdit.value?.key === labelKey(target);
+}
+
+function applyLabelEdit(target: InlineLabelTarget, blockId: string, value: string) {
+  if (target.kind === 'button-text') {
+    props.editor.updateBlock(blockId, { text: value });
+    return;
+  }
+  if (target.kind === 'image-caption') {
+    props.editor.updateBlock(blockId, { caption: value });
+    return;
+  }
+  if (target.kind === 'menu-label') {
+    const block = menuBlock.value;
+    if (!block || block.id !== blockId) return;
+    props.editor.updateBlock(blockId, {
+      items: block.items.map((item, index) =>
+        index === target.index ? { ...item, label: value } : item,
+      ),
+    });
+    return;
+  }
+  const block = tableBlock.value;
+  if (!block || block.id !== blockId) return;
+  if (target.kind === 'table-header') {
+    props.editor.updateBlock(blockId, {
+      headers: block.headers.map((header, index) =>
+        index === target.column ? value : header,
+      ),
+    });
+    return;
+  }
+  props.editor.updateBlock(blockId, {
+    rows: block.rows.map((row, rowIndex) =>
+      rowIndex === target.row
+        ? row.map((cell, cellIndex) => (cellIndex === target.column ? value : cell))
+        : row,
+    ),
+  });
+}
+
+async function beginLabelEdit(el: HTMLElement | null, target: InlineLabelTarget) {
+  if (!el) return;
+  const key = labelKey(target);
+  if (inlineLabelEdit.value?.key === key) return;
+  if (inlineLabelEdit.value) commitLabelEdit();
+  const blockId = props.block.id;
+  if (!isSelected.value) props.editor.select({ kind: 'block', id: blockId });
+  inlineLabelEdit.value = {
+    key,
+    target,
+    blockId,
+    el,
+    original: currentLabel(target),
+  };
+  await nextTick();
+  if (inlineLabelEdit.value?.key !== key) return;
+  el.focus();
+  try {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  } catch {
+    // Selection API is not available in every test environment.
+  }
+}
+
+function onLabelDblClick(event: MouseEvent, target: InlineLabelTarget) {
+  void beginLabelEdit(event.currentTarget as HTMLElement | null, target);
+}
+
+function onLabelBlur(target: InlineLabelTarget) {
+  const current = inlineLabelEdit.value;
+  if (!current || current.key !== labelKey(target)) return;
+  commitLabelEdit();
+}
+
+function onLabelKeydown(event: KeyboardEvent, target: InlineLabelTarget) {
+  const key = labelKey(target);
+  const el = event.currentTarget as HTMLElement | null;
+  if (inlineLabelEdit.value?.key !== key) {
+    if (event.key === 'Enter' || event.key === 'F2') {
+      event.preventDefault();
+      event.stopPropagation();
+      void beginLabelEdit(el, target);
+    }
+    return;
+  }
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    commitLabelEdit();
+    el?.blur();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    cancelLabelEdit();
+  }
+}
+
+function commitLabelEdit() {
+  const current = inlineLabelEdit.value;
+  if (!current) return;
+  const next = (current.el.textContent ?? '').trim();
+  inlineLabelEdit.value = null;
+  if (next !== current.original.trim()) {
+    applyLabelEdit(current.target, current.blockId, next);
+  }
+}
+
+function cancelLabelEdit() {
+  const current = inlineLabelEdit.value;
+  if (!current) return;
+  inlineLabelEdit.value = null;
+  current.el.textContent = current.original;
+  current.el.blur();
+}
+
 const editing = ref(false);
 const textEl = ref<HTMLElement | null>(null);
 const textWrapEl = ref<HTMLElement | null>(null);
+let originalTextHtml = '';
 
 function ensureTextSession() {
   const block = textBlock.value;
@@ -571,6 +727,7 @@ async function startEditing(options: { selectAll?: boolean; point?: { x: number;
   await nextTick();
   const el = textEl.value;
   if (!el) return;
+  originalTextHtml = el.innerHTML;
   ensureTextSession();
   setTextSessionEditing(props.block.id, true);
   el.focus();
@@ -645,15 +802,37 @@ function commitEditing() {
   }
 }
 
+function cancelEditing() {
+  if (!editing.value) return;
+  const block = textBlock.value;
+  const el = textEl.value;
+  editing.value = false;
+  if (block) setTextSessionEditing(block.id, false);
+  if (el) {
+    el.innerHTML = originalTextHtml;
+    el.blur();
+  }
+  window.getSelection()?.removeAllRanges();
+}
+
 watch(
   () => props.state.selected,
   (selected) => {
-    if (!textBlock.value) return;
     const selectedHere = selected?.kind === 'block' && selected.id === props.block.id;
     if (!selectedHere) {
-      if (editing.value) commitEditing();
-      unregisterTextSession(props.block.id);
+      if (inlineLabelEdit.value) commitLabelEdit();
+      if (textBlock.value) {
+        if (editing.value) commitEditing();
+        unregisterTextSession(props.block.id);
+      }
     }
+  },
+);
+
+watch(
+  () => props.block.id,
+  () => {
+    if (inlineLabelEdit.value) commitLabelEdit();
   },
 );
 
@@ -677,6 +856,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (inlineLabelEdit.value) commitLabelEdit();
   unregisterTextSession(props.block.id);
 });
 
@@ -704,7 +884,7 @@ onBeforeUnmount(() => {
       @keyup="syncTextSelectionFromDom"
       @input="onTextInput"
       @blur="onTextBlur"
-      @keydown.esc.stop="($event.target as HTMLElement).blur()"
+      @keydown.esc.stop.prevent="cancelEditing"
     />
     <InlineTextToolbar v-if="editing" :block-id="block.id" />
   </div>
@@ -746,13 +926,39 @@ onBeforeUnmount(() => {
       class="omb-image-caption"
       :style="imageCaptionStyle"
     >
-      {{ imageBlock.caption }}
+      <span
+        class="omb-inline-edit"
+        :class="{ 'is-editing': isEditingLabel({ kind: 'image-caption' }) }"
+        role="textbox"
+        aria-multiline="false"
+        aria-label="Image caption"
+        :aria-readonly="!isEditingLabel({ kind: 'image-caption' })"
+        :contenteditable="isEditingLabel({ kind: 'image-caption' }) ? 'true' : 'false'"
+        tabindex="0"
+        data-testid="inline-image-caption"
+        @dblclick.stop="onLabelDblClick($event, { kind: 'image-caption' })"
+        @keydown="onLabelKeydown($event, { kind: 'image-caption' })"
+        @blur="onLabelBlur({ kind: 'image-caption' })"
+      >{{ imageBlock.caption }}</span>
     </div>
   </div>
 
   <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">
     <a :href="buttonHref" :style="buttonStyle" v-bind="buttonLinkAttrs" draggable="false" @click.prevent>
-      {{ buttonBlock.text }}
+      <span
+        class="omb-inline-edit"
+        :class="{ 'is-editing': isEditingLabel({ kind: 'button-text' }) }"
+        role="textbox"
+        aria-multiline="false"
+        aria-label="Button label"
+        :aria-readonly="!isEditingLabel({ kind: 'button-text' })"
+        :contenteditable="isEditingLabel({ kind: 'button-text' }) ? 'true' : 'false'"
+        tabindex="0"
+        data-testid="inline-button-label"
+        @dblclick.stop="onLabelDblClick($event, { kind: 'button-text' })"
+        @keydown="onLabelKeydown($event, { kind: 'button-text' })"
+        @blur="onLabelBlur({ kind: 'button-text' })"
+      >{{ buttonBlock.text }}</span>
     </a>
   </div>
 
@@ -813,11 +1019,43 @@ onBeforeUnmount(() => {
 
   <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle">
     <nav :style="menuListStyle" aria-label="Email menu" @click.prevent>
-      <template v-for="item in menuItems" :key="item.key">
+      <template v-for="(item, index) in menuItems" :key="item.key">
         <a v-if="item.href" :href="item.href" :style="menuLinkStyle" v-bind="item.attrs" draggable="false">
-          {{ item.label }}
+          <span
+            class="omb-inline-edit"
+            :class="{ 'is-editing': isEditingLabel({ kind: 'menu-label', index }) }"
+            role="textbox"
+            aria-multiline="false"
+            :aria-label="`Menu item ${index + 1} label`"
+            :aria-readonly="!isEditingLabel({ kind: 'menu-label', index })"
+            :contenteditable="
+              isEditingLabel({ kind: 'menu-label', index }) ? 'true' : 'false'
+            "
+            tabindex="0"
+            :data-testid="`inline-menu-label-${index}`"
+            @dblclick.stop="onLabelDblClick($event, { kind: 'menu-label', index })"
+            @keydown="onLabelKeydown($event, { kind: 'menu-label', index })"
+            @blur="onLabelBlur({ kind: 'menu-label', index })"
+          >{{ item.label }}</span>
         </a>
-        <span v-else :style="menuLinkStyle">{{ item.label }}</span>
+        <span v-else :style="menuLinkStyle">
+          <span
+            class="omb-inline-edit"
+            :class="{ 'is-editing': isEditingLabel({ kind: 'menu-label', index }) }"
+            role="textbox"
+            aria-multiline="false"
+            :aria-label="`Menu item ${index + 1} label`"
+            :aria-readonly="!isEditingLabel({ kind: 'menu-label', index })"
+            :contenteditable="
+              isEditingLabel({ kind: 'menu-label', index }) ? 'true' : 'false'
+            "
+            tabindex="0"
+            :data-testid="`inline-menu-label-${index}`"
+            @dblclick.stop="onLabelDblClick($event, { kind: 'menu-label', index })"
+            @keydown="onLabelKeydown($event, { kind: 'menu-label', index })"
+            @blur="onLabelBlur({ kind: 'menu-label', index })"
+          >{{ item.label }}</span>
+        </span>
       </template>
     </nav>
   </div>
@@ -827,13 +1065,49 @@ onBeforeUnmount(() => {
       <thead v-if="tableBlock.headers.length && tableBlock.headerRow !== false">
         <tr>
           <th v-for="(header, i) in tableBlock.headers" :key="`h-${i}`" :style="tableHeaderCellStyle">
-            {{ header }}
+            <span
+              class="omb-inline-edit"
+              :class="{ 'is-editing': isEditingLabel({ kind: 'table-header', column: i }) }"
+              role="textbox"
+              aria-multiline="false"
+              :aria-label="`Table column ${i + 1} header`"
+              :aria-readonly="!isEditingLabel({ kind: 'table-header', column: i })"
+              :contenteditable="
+                isEditingLabel({ kind: 'table-header', column: i }) ? 'true' : 'false'
+              "
+              tabindex="0"
+              :data-testid="`inline-table-header-${i}`"
+              @dblclick.stop="onLabelDblClick($event, { kind: 'table-header', column: i })"
+              @keydown="onLabelKeydown($event, { kind: 'table-header', column: i })"
+              @blur="onLabelBlur({ kind: 'table-header', column: i })"
+            >{{ header }}</span>
           </th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="(row, r) in tableBlock.rows" :key="`r-${r}`">
-          <td v-for="(cell, c) in row" :key="`c-${r}-${c}`" :style="tableCellStyle">{{ cell }}</td>
+          <td v-for="(cell, c) in row" :key="`c-${r}-${c}`" :style="tableCellStyle">
+            <span
+              class="omb-inline-edit"
+              :class="{
+                'is-editing': isEditingLabel({ kind: 'table-cell', row: r, column: c }),
+              }"
+              role="textbox"
+              aria-multiline="false"
+              :aria-label="`Table cell row ${r + 1}, column ${c + 1}`"
+              :aria-readonly="
+                !isEditingLabel({ kind: 'table-cell', row: r, column: c })
+              "
+              :contenteditable="
+                isEditingLabel({ kind: 'table-cell', row: r, column: c }) ? 'true' : 'false'
+              "
+              tabindex="0"
+              :data-testid="`inline-table-cell-${r}-${c}`"
+              @dblclick.stop="onLabelDblClick($event, { kind: 'table-cell', row: r, column: c })"
+              @keydown="onLabelKeydown($event, { kind: 'table-cell', row: r, column: c })"
+              @blur="onLabelBlur({ kind: 'table-cell', row: r, column: c })"
+            >{{ cell }}</span>
+          </td>
         </tr>
       </tbody>
     </table>

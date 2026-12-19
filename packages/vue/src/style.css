@@ -1244,6 +1244,23 @@
   word-break: break-word;
 }
 
+.omb-inline-edit {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 4px;
+  outline: none;
+  cursor: text;
+}
+
+.omb-inline-edit:focus-visible {
+  outline: 2px solid var(--omb-accent);
+  outline-offset: 2px;
+}
+
+.omb-inline-edit.is-editing {
+  box-shadow: 0 0 0 2px var(--omb-accent-border);
+}
+
 .omb-el-social {
   font-size: 0;
   line-height: 0;
