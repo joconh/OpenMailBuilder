@@ -877,3 +877,18 @@ test('filters audit findings by severity', async ({ page }) => {
   await page.getByTestId('audit-filter-warning').click();
   await expect(page.getByTestId('audit-issue-0')).toContainText('Image is missing alt text');
 });
+
+test('inserts rows and blocks from visible insertion affordances', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await expect(page.locator('.omb-block')).toHaveCount(1);
+  await page.locator('[data-testid^="insert-block-after-"]').click();
+  await expect(page.locator('.omb-block')).toHaveCount(2);
+  await expect(page.locator('.omb-block.is-selected')).toHaveCount(1);
+  await page.getByTestId('add-row-1').click();
+  await expect(page.locator('.omb-row')).toHaveCount(2);
+  await page.getByTestId('insert-row-after-1').click();
+  await expect(page.locator('.omb-row')).toHaveCount(3);
+  await page.getByTestId('canvas-add-row').click();
+  await expect(page.locator('.omb-row')).toHaveCount(4);
+});
