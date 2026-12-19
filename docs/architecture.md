@@ -99,6 +99,10 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - **Interface segregation** — small focused ports instead of one storage god-interface.
 - **Dependency inversion** — `Editor` receives ports through `EditorOptions`; core depends only on abstractions.
 
+## Parity scope
+
+See [parity-matrix.md](parity-matrix.md) for the Unlayer/Stripo capability comparison and the locked scope of PAR-2 through PAR-7.
+
 ## Testing strategy (TDD)
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).

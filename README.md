@@ -36,6 +36,8 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Responsive editor shell** — sidebars become overlay drawers on tablet widths, the inspector becomes a bottom sheet on phones, and secondary toolbar actions collapse into a More menu.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore, and 44px touch targets on coarse pointers across toolbars, panels, layers, popovers and inline editing. The Rows panel includes a keyboard-operable Layers tree (rows → columns → blocks) with expand/collapse, selection, reordering and deletion.
 
+See [docs/parity-matrix.md](docs/parity-matrix.md) for the Unlayer/Stripo capability comparison, intentional host-owned boundaries, and the signed scope for parity work.
+
 ### Out of scope for v1
 
 AI features, realtime multi-user collaboration, and hosted accounts/backends. All three can be added later behind ports without changing the core.
