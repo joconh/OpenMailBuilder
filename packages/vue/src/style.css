@@ -1824,6 +1824,112 @@
 }
 
 /* Lists */
+.omb-layers {
+  margin-top: 14px;
+}
+
+.omb-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.omb-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 6px 4px calc(6px + var(--omb-tree-level, 0) * 14px);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--omb-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.omb-tree-item:hover {
+  background: var(--omb-surface-hover);
+}
+
+.omb-tree-item.is-selected {
+  border-color: var(--omb-accent);
+  background: var(--omb-surface-accent);
+  color: var(--omb-accent-strong);
+}
+
+.omb-tree-item:focus-visible {
+  outline: 2px solid var(--omb-accent);
+  outline-offset: -2px;
+}
+
+.omb-tree-item.is-column {
+  color: var(--omb-muted);
+}
+
+.omb-tree-item.is-block {
+  color: var(--omb-ink-soft);
+}
+
+.omb-tree-toggle,
+.omb-tree-action {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--omb-muted);
+  cursor: pointer;
+  flex: none;
+}
+
+.omb-tree-toggle:hover,
+.omb-tree-action:hover {
+  background: var(--omb-surface-muted);
+  color: var(--omb-ink);
+}
+
+.omb-tree-action.omb-danger:hover {
+  background: var(--omb-danger-soft);
+  color: var(--omb-danger-strong);
+}
+
+.omb-tree-item .omb-tree-toggle .omb-icon {
+  transition: transform 0.12s ease;
+}
+
+.omb-tree-item[aria-expanded='false'] .omb-tree-toggle .omb-icon {
+  transform: rotate(-90deg);
+}
+
+.omb-tree-spacer {
+  width: 22px;
+  flex: none;
+}
+
+.omb-tree-label {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.omb-tree-meta {
+  color: var(--omb-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.omb-tree-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
 .omb-list {
   display: flex;
   flex-direction: column;
@@ -2615,6 +2721,16 @@
   .omb-shell .omb-tag button {
     min-width: 32px;
     min-height: 32px;
+  }
+
+  .omb-shell .omb-tree-item {
+    min-height: 44px;
+  }
+
+  .omb-shell .omb-tree-toggle,
+  .omb-shell .omb-tree-action {
+    width: 36px;
+    height: 36px;
   }
 
   .omb-shell .omb-field input[type='text'],

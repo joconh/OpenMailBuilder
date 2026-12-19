@@ -79,6 +79,7 @@ Driving adapter. Components only call `Editor` methods and read `EditorState` sn
 - `BlockView.vue` — previews each block type with inline styles; double-click inline text editing; selected-image resize handles on canvas; sanitized `v-html`.
 - `PropertiesPanel.vue` — design, row and per-block inspectors, rich-text formatting toolbar, column resizing, image upload (respects restrictions), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
 - `BlocksPanel.vue` — built-in and display-mode/restriction-filtered custom tools palette plus restricted column layouts, with pointer/touch drag support.
+- `LayersPanel.vue` — accessible ARIA tree outline of rows → columns → blocks with expand/collapse, roving arrow-key navigation, selection, row reordering and deletion.
 - `drag.ts` / `dnd.ts` — shared drag payload, pointer drag controller, drop-target resolution and drop application.
 - `resize.ts` — image width clamping and pointer-delta resize math.
 
