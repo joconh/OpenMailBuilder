@@ -7,6 +7,7 @@ export { default as PropertiesPanel } from './components/PropertiesPanel.vue';
 export { default as ConfirmDialog } from './components/ConfirmDialog.vue';
 export { default as ColorField } from './components/ColorField.vue';
 export { default as LinkEditor } from './components/LinkEditor.vue';
+export { default as InspectorSection } from './components/InspectorSection.vue';
 export { default as InlineTextToolbar } from './components/InlineTextToolbar.vue';
 export { createBrowserEditor } from './createBrowserEditor.js';
 export { useEditorState } from './useEditorState.js';
