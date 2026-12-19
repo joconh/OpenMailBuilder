@@ -16,6 +16,7 @@ import {
 import { copyToClipboard, downloadTextFile } from '@openmailbuilder/dom';
 import AppIcon from './AppIcon.vue';
 import BlocksPanel from './BlocksPanel.vue';
+import LayersPanel from './LayersPanel.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import EmailCanvas from './EmailCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
@@ -1281,56 +1282,12 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <h3 class="omb-panel-title omb-mt">Rows in this email</h3>
-            <p v-if="design.rows.length === 0" class="omb-panel-hint">No rows yet.</p>
-            <div v-else class="omb-list">
-              <div
-                v-for="(row, index) in design.rows"
-                :key="row.id"
-                class="omb-list-item"
-                :class="{ active: state.selected?.kind === 'row' && state.selected.id === row.id }"
-              >
-                <button
-                  type="button"
-                  class="omb-list-main"
-                  @click="editor.select({ kind: 'row', id: row.id })"
-                >
-                  <strong>Row {{ index + 1 }}</strong>
-                  <span>{{ row.columns.length }} col · {{ row.columns.reduce((s, c) => s + c.blocks.length, 0) }} blocks</span>
-                </button>
-                <div class="omb-list-actions">
-                  <button
-                    v-if="index > 0"
-                    type="button"
-                    class="omb-icon-btn"
-                    title="Move up"
-                    aria-label="Move row up"
-                    @click="editor.moveRow(row.id, index - 1)"
-                  >
-                    <AppIcon name="chevronUp" :size="14" />
-                  </button>
-                  <button
-                    v-if="index < design.rows.length - 1"
-                    type="button"
-                    class="omb-icon-btn"
-                    title="Move down"
-                    aria-label="Move row down"
-                    @click="editor.moveRow(row.id, index + 1)"
-                  >
-                    <AppIcon name="chevronDown" :size="14" />
-                  </button>
-                  <button
-                    type="button"
-                    class="omb-icon-btn omb-danger"
-                    title="Delete row"
-                    aria-label="Delete row"
-                    @click="removeRowWithUndo(row.id)"
-                  >
-                    <AppIcon name="trash" :size="14" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            <LayersPanel
+              class="omb-mt"
+              :editor="editor"
+              :state="state"
+              @delete-row="removeRowWithUndo"
+            />
 
             <h3 class="omb-panel-title omb-mt">Save selected row</h3>
             <p v-if="!selectedRowForSave" class="omb-panel-hint">

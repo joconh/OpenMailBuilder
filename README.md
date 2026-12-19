@@ -34,7 +34,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
 - **Image upload port** — default data-URL uploader (max 2 MB), or plug in S3/Cloudinary/etc.
 - **Responsive editor shell** — sidebars become overlay drawers on tablet widths, the inspector becomes a bottom sheet on phones, and secondary toolbar actions collapse into a More menu.
-- **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore.
+- **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore. The Rows panel includes a keyboard-operable Layers tree (rows → columns → blocks) with expand/collapse, selection, reordering and deletion.
 
 ### Out of scope for v1
 

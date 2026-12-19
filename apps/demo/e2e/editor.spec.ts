@@ -396,7 +396,7 @@ test('preserves blocks when reducing column count and supports undo and redo', a
   await expect(columns).toHaveCount(4);
   await page.getByTestId('rows-tab').click();
   for (let index = 0; index < 4; index++) {
-    await page.locator('.omb-list-main').first().click();
+    await page.locator('[role="treeitem"][aria-level="1"]').first().click();
     await page.getByTestId(`row-column-${index}`).click();
     await page.getByTestId('blocks-tab').click();
     await page.getByTestId('palette-text').click();
@@ -404,7 +404,7 @@ test('preserves blocks when reducing column count and supports undo and redo', a
   }
   await expect(page.locator('[data-block-type="text"]')).toHaveCount(4);
 
-  await page.locator('.omb-list-main').first().click();
+  await page.locator('[role="treeitem"][aria-level="1"]').first().click();
   await expect(page.getByTestId('properties-panel')).toContainText('Row settings');
   await page.getByTestId('row-column-count-2').click();
   await expect(columns).toHaveCount(2);
@@ -891,4 +891,40 @@ test('inserts rows and blocks from visible insertion affordances', async ({ page
   await expect(page.locator('.omb-row')).toHaveCount(3);
   await page.getByTestId('canvas-add-row').click();
   await expect(page.locator('.omb-row')).toHaveCount(4);
+});
+
+test('navigates and edits structure from the keyboard-accessible layers tree', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('palette-image').click();
+  await page.getByTestId('rows-tab').click();
+  await expect(page.getByTestId('layers-tree')).toHaveAttribute('role', 'tree');
+  const rows = page.locator('[role="treeitem"][aria-level="1"]');
+  const columns = page.locator('[role="treeitem"][aria-level="2"]');
+  const blocks = page.locator('[role="treeitem"][aria-level="3"]');
+  await expect(rows).toHaveCount(1);
+  await expect(columns).toHaveCount(1);
+  await expect(blocks).toHaveCount(2);
+
+  await blocks.first().click();
+  await expect(blocks.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-block-type="text"]')).toHaveClass(/is-selected/);
+  await blocks.first().focus();
+  await blocks.first().press('ArrowDown');
+  await expect(blocks.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(blocks.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-block-type="image"]')).toHaveClass(/is-selected/);
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(columns.first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(columns.first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(blocks).toHaveCount(0);
+  await columns.first().press('ArrowRight');
+  await expect(blocks).toHaveCount(2);
+
+  await rows.first().locator('.omb-tree-toggle').click();
+  await expect(rows.first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(columns).toHaveCount(0);
 });
