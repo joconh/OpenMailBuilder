@@ -2667,9 +2667,48 @@
     height: 44px;
   }
 
+  .omb-shell .omb-row-toolbar .omb-handle,
+  .omb-shell .omb-block-toolbar .omb-handle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .omb-shell .omb-count-btn,
+  .omb-shell .omb-column-item,
+  .omb-shell .omb-audit-item,
+  .omb-shell .omb-list-item,
+  .omb-shell .omb-template-card {
+    min-height: 44px;
+  }
+
+  .omb-shell .omb-list-main {
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .omb-shell .omb-toast-action {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
   .omb-shell .omb-inline-toolbar .omb-inline-select,
   .omb-shell .omb-inline-toolbar .omb-inline-size {
     height: 44px;
+  }
+
+  .omb-shell .omb-inline-link-popover input {
+    height: 44px;
+    width: 100%;
+  }
+
+  .omb-shell .omb-link-editor.is-compact .omb-field-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .omb-shell .omb-link-editor.is-compact select {
+    min-width: 0;
+    width: 100%;
   }
 
   .omb-shell .omb-inline-toolbar .omb-color-control.is-compact .omb-color-preview {
@@ -2710,34 +2749,56 @@
   }
 
   .omb-shell .omb-color-swatch {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .omb-shell .omb-field input[type='range'],
+  .omb-shell .omb-alpha-row input[type='range'] {
+    min-height: 44px;
+  }
+
+  .omb-shell .omb-color-popover input[type='color'] {
+    height: 44px;
+  }
+
+  .omb-shell .omb-toggle input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
   }
 
   .omb-shell .omb-tabs button {
     min-height: 56px;
   }
 
+  .omb-shell .omb-tag,
+  .omb-shell .omb-tag-btn {
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
   .omb-shell .omb-tag button {
-    min-width: 32px;
-    min-height: 32px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .omb-shell .omb-tree-item {
-    min-height: 44px;
+    min-height: 52px;
   }
 
   .omb-shell .omb-tree-toggle,
   .omb-shell .omb-tree-action {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 
   .omb-shell .omb-field input[type='text'],
   .omb-shell .omb-field input[type='number'],
   .omb-shell .omb-field select,
   .omb-shell .omb-field textarea,
-  .omb-shell .omb-inline-form input {
+  .omb-shell .omb-inline-form input,
+  .omb-shell .omb-inline-form select {
     font-size: 16px;
     min-height: 44px;
   }
