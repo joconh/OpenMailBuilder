@@ -1016,3 +1016,57 @@ test('organizes the inspector into collapsible keyboard-accessible sections', as
   await expect(page.getByTestId('section-visibility')).not.toHaveAttribute('open', '');
   await expect(page.getByTestId('prop-image-src')).toBeVisible();
 });
+
+test('edits labels, captions, menu items and table cells inline with cancel and undo', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-button').click();
+  await page.getByTestId('prop-button-text').fill('Original label');
+  const buttonLabel = page.getByTestId('inline-button-label');
+  await expect(buttonLabel).toHaveAttribute('contenteditable', 'false');
+  await buttonLabel.click();
+  await expect(buttonLabel).toHaveAttribute('contenteditable', 'false');
+  await buttonLabel.dblclick();
+  await expect(buttonLabel).toHaveAttribute('contenteditable', 'true');
+  await buttonLabel.fill('Buy now');
+  await page.keyboard.press('Enter');
+  await expect(buttonLabel).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByTestId('prop-button-text')).toHaveValue('Buy now');
+  await page.getByTestId('undo-btn').click();
+  await expect(page.getByTestId('prop-button-text')).toHaveValue('Original label');
+
+  await page.getByTestId('palette-image').click();
+  await page.getByTestId('prop-image-caption').fill('Original caption');
+  const caption = page.getByTestId('inline-image-caption');
+  await caption.dblclick();
+  await expect(caption).toHaveAttribute('contenteditable', 'true');
+  await caption.fill('Updated caption');
+  await page.keyboard.press('Enter');
+  await expect(caption).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByTestId('prop-image-caption')).toHaveValue('Updated caption');
+  await caption.dblclick();
+  await caption.fill('Discard this caption');
+  await page.keyboard.press('Escape');
+  await expect(caption).toHaveAttribute('contenteditable', 'false');
+  await expect(caption).toHaveText('Updated caption');
+  await expect(page.getByTestId('prop-image-caption')).toHaveValue('Updated caption');
+
+  await page.getByTestId('palette-menu').click();
+  const menuLabel = page.getByTestId('inline-menu-label-0');
+  await menuLabel.dblclick();
+  await menuLabel.fill('Start');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('prop-menu-label-0')).toHaveValue('Start');
+
+  await page.getByTestId('palette-table').click();
+  const header = page.getByTestId('inline-table-header-0');
+  await header.dblclick();
+  await header.fill('Tier');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('prop-table-header-0')).toHaveValue('Tier');
+  const cell = page.getByTestId('inline-table-cell-0-0');
+  await cell.dblclick();
+  await cell.fill('Basic plan');
+  await cell.press('Tab');
+  await expect(cell).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByTestId('prop-table-cell-0-0')).toHaveValue('Basic plan');
+});
