@@ -1068,6 +1068,18 @@
 
 .omb-link-editor .omb-inline-form {
   margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.omb-link-error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.omb-link-editor input[aria-invalid='true'] {
+  border-color: var(--omb-danger);
+  box-shadow: 0 0 0 1px var(--omb-danger);
 }
 
 .omb-link-editor.is-compact {

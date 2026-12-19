@@ -2,7 +2,11 @@
 import { computed, ref, watch } from 'vue';
 import {
   LINK_TYPES,
+  applyLinkType,
   buildLinkUrl,
+  parseUtmParams,
+  stripUtmParams,
+  validateLinkUrl,
   type LinkType,
   type LinkTarget,
 } from '@openmailbuilder/core';
@@ -20,11 +24,15 @@ const props = withDefaults(
     utmPrefix?: string;
     targetTestId?: string;
     noFollowTestId?: string;
+    errorTestId?: string;
+    removeTestId?: string;
     showType?: boolean;
     showTarget?: boolean;
     showUtm?: boolean;
     showAction?: boolean;
+    showRemove?: boolean;
     actionLabel?: string;
+    removeLabel?: string;
     compact?: boolean;
   }>(),
   {
@@ -39,11 +47,15 @@ const props = withDefaults(
     utmPrefix: undefined,
     targetTestId: undefined,
     noFollowTestId: undefined,
+    errorTestId: undefined,
+    removeTestId: undefined,
     showType: true,
     showTarget: true,
     showUtm: true,
     showAction: false,
+    showRemove: false,
     actionLabel: 'Link',
+    removeLabel: 'Remove link',
     compact: false,
   },
 );
@@ -53,6 +65,7 @@ const emit = defineEmits<{
   (e: 'update:targetValue', value: LinkTarget): void;
   (e: 'update:noFollow', value: boolean): void;
   (e: 'submit', value: { url: string; target: LinkTarget; noFollow: boolean }): void;
+  (e: 'remove'): void;
 }>();
 
 function inferLinkType(value: string): LinkType {
@@ -60,14 +73,28 @@ function inferLinkType(value: string): LinkType {
   if (lower.startsWith('mailto:')) return 'email';
   if (lower.startsWith('tel:')) return 'tel';
   if (lower.startsWith('sms:')) return 'sms';
+  if (lower.startsWith('#') || value.includes('{{')) return 'special';
   return 'web';
 }
 
-const urlValue = ref(props.modelValue);
+function initialUtm(value: string) {
+  const parsed = parseUtmParams(value);
+  return {
+    source: parsed.source ?? '',
+    medium: parsed.medium ?? '',
+    campaign: parsed.campaign ?? '',
+    term: parsed.term ?? '',
+    content: parsed.content ?? '',
+  };
+}
+
+const urlValue = ref(stripUtmParams(props.modelValue));
 const typeValue = ref<LinkType>(props.linkType ?? inferLinkType(props.modelValue));
 const targetLocal = ref<LinkTarget>(props.targetValue);
 const noFollowLocal = ref(props.noFollow);
-const utm = ref({ source: '', medium: '', campaign: '', term: '', content: '' });
+const utm = ref(initialUtm(props.modelValue));
+const touched = ref(false);
+const submitAttempted = ref(false);
 let lastEmitted: string | null = null;
 
 const typeId = computed(() => props.typeTestId ?? `${props.testIdPrefix}-type`);
@@ -76,13 +103,37 @@ const buttonId = computed(() => props.buttonTestId ?? `${props.testIdPrefix}-app
 const utmBase = computed(() => props.utmPrefix ?? `${props.testIdPrefix}-utm`);
 const targetId = computed(() => props.targetTestId ?? `${props.testIdPrefix}-target`);
 const noFollowId = computed(() => props.noFollowTestId ?? `${props.testIdPrefix}-nofollow`);
+const errorId = computed(() => props.errorTestId ?? `${props.testIdPrefix}-error`);
+const removeId = computed(() => props.removeTestId ?? `${props.testIdPrefix}-remove`);
+
+const placeholder = computed(
+  () => LINK_TYPES.find((type) => type.id === typeValue.value)?.placeholder ?? 'https://example.com',
+);
+
+const validationError = computed(() => {
+  const raw = urlValue.value.trim();
+  if (!raw) return '';
+  const typed = applyLinkType(raw, typeValue.value);
+  const result = validateLinkUrl(typed);
+  if (!result.valid) return result.reason || 'Enter a valid URL';
+  return '';
+});
+
+const showError = computed(
+  () => Boolean(validationError.value) && (touched.value || submitAttempted.value),
+);
+
+function hydrateFromModel(value: string) {
+  urlValue.value = stripUtmParams(value);
+  utm.value = initialUtm(value);
+  if (!props.showAction) typeValue.value = props.linkType ?? inferLinkType(value);
+}
 
 watch(
   () => props.modelValue,
   (value) => {
     if (value === lastEmitted) return;
-    urlValue.value = value;
-    if (!props.showAction) typeValue.value = props.linkType ?? inferLinkType(value);
+    hydrateFromModel(value);
   },
 );
 watch(
@@ -95,6 +146,12 @@ watch(
   () => props.noFollow,
   (value) => {
     noFollowLocal.value = value;
+  },
+);
+watch(
+  () => props.linkType,
+  (value) => {
+    if (value) typeValue.value = value;
   },
 );
 
@@ -119,6 +176,7 @@ function emitLiveUpdate() {
 
 function onUrlInput(event: Event) {
   urlValue.value = (event.target as HTMLInputElement).value;
+  touched.value = true;
   emitLiveUpdate();
 }
 
@@ -142,19 +200,28 @@ function onNoFollowChange(event: Event) {
 }
 
 function submit() {
+  submitAttempted.value = true;
+  if (validationError.value) return;
   const built = buildValue();
   emit('submit', { url: built, target: targetLocal.value, noFollow: noFollowLocal.value });
   if (built && built !== '#') {
     urlValue.value = '';
+    utm.value = initialUtm('');
     lastEmitted = '';
+    touched.value = false;
+    submitAttempted.value = false;
     emit('update:modelValue', '');
   }
+}
+
+function remove() {
+  emit('remove');
 }
 </script>
 
 <template>
   <div class="omb-link-editor" :class="{ 'is-compact': compact }">
-    <form class="omb-inline-form" @submit.prevent="submit">
+    <form class="omb-inline-form" novalidate @submit.prevent="submit">
       <select
         v-if="showType"
         :value="typeValue"
@@ -167,8 +234,10 @@ function submit() {
       <input
         type="text"
         :value="urlValue"
-        placeholder="https://example.com"
+        :placeholder="placeholder"
         aria-label="Link URL"
+        :aria-invalid="showError"
+        :aria-describedby="showError ? errorId : undefined"
         :data-testid="urlId"
         @input="onUrlInput"
       />
@@ -180,7 +249,26 @@ function submit() {
       >
         {{ actionLabel }}
       </button>
+      <button
+        v-if="showRemove"
+        type="button"
+        class="omb-btn omb-btn-small omb-btn-ghost"
+        :aria-label="removeLabel"
+        :data-testid="removeId"
+        @click="remove"
+      >
+        {{ removeLabel }}
+      </button>
     </form>
+    <p
+      v-if="showError"
+      :id="errorId"
+      class="omb-error omb-link-error"
+      role="alert"
+      :data-testid="errorId"
+    >
+      {{ validationError }}
+    </p>
     <template v-if="showTarget">
       <div class="omb-field-grid">
         <label class="omb-field">

@@ -105,6 +105,53 @@ export function appendUtmParams(url: string, params: UtmParams): string {
   return `${base}?${pairs.join('&')}${hash}`;
 }
 
+const UTM_KEYS = ['source', 'medium', 'campaign', 'term', 'content'] as const;
+
+function splitHttpUrl(url: string): { base: string; pairs: string[]; hash: string } | null {
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  const hashIndex = trimmed.indexOf('#');
+  const hash = hashIndex >= 0 ? trimmed.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+  const queryIndex = withoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const query = queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : '';
+  return { base, pairs: query ? query.split('&').filter(Boolean) : [], hash };
+}
+
+function decodeQueryValue(value: string): string {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, ' '));
+  } catch {
+    return value;
+  }
+}
+
+export function parseUtmParams(url: string): UtmParams {
+  const parts = splitHttpUrl(url);
+  if (!parts) return {};
+  const params: UtmParams = {};
+  for (const pair of parts.pairs) {
+    const [rawKey, ...rest] = pair.split('=');
+    const decodedKey = decodeQueryValue(rawKey ?? '').toLowerCase();
+    const name = decodedKey.startsWith('utm_') ? decodedKey.slice(4) : '';
+    if (!(UTM_KEYS as readonly string[]).includes(name)) continue;
+    (params as Record<string, string>)[name] = decodeQueryValue(rest.join('='));
+  }
+  return params;
+}
+
+export function stripUtmParams(url: string): string {
+  const parts = splitHttpUrl(url);
+  if (!parts) return url.trim();
+  const kept = parts.pairs.filter((pair) => {
+    const key = decodeQueryValue(pair.split('=')[0] ?? '').toLowerCase();
+    return !(key.startsWith('utm_') && (UTM_KEYS as readonly string[]).includes(key.slice(4)));
+  });
+  if (kept.length === 0) return `${parts.base}${parts.hash}`;
+  return `${parts.base}?${kept.join('&')}${parts.hash}`;
+}
+
 export interface BuildLinkOptions {
   type?: LinkType;
   utm?: UtmParams;

@@ -781,3 +781,48 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await expect(page.getByTestId('inline-text-toolbar')).toBeVisible();
   await context.close();
 });
+
+test('validates inline links, edits existing UTM values and removes links', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Hello world</p>');
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+
+  await selectContentText(content, 6, 11);
+  await page.getByTestId('inline-format-link').click();
+  await page.getByTestId('inline-link-input').fill('javascript:alert(1)');
+  await page.getByTestId('inline-link-apply').click();
+  await expect(page.getByTestId('inline-link-error')).toHaveAttribute('role', 'alert');
+  await expect(page.getByTestId('inline-link-input')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('prop-content')).not.toHaveValue(/<a/);
+
+  await page.getByTestId('inline-link-input').fill('example.com');
+  await page.getByTestId('inline-link-apply').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/href="https:\/\/example.com"/);
+  await expect(page.getByTestId('inline-link-popover')).toHaveCount(0);
+
+  await page
+    .getByTestId('prop-content')
+    .fill(
+      '<p>Read <a href="https://example.com/docs?utm_source=old&amp;utm_campaign=launch#top" target="_self" rel="nofollow">docs</a> now</p>',
+    );
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await selectContentText(content, 5, 9);
+  await page.getByTestId('inline-format-link').click();
+  await expect(page.getByTestId('inline-link-input')).toHaveValue('https://example.com/docs#top');
+  await expect(page.getByTestId('inline-link-utm-source')).toHaveValue('old');
+  await expect(page.getByTestId('inline-link-utm-campaign')).toHaveValue('launch');
+  await page.getByTestId('inline-link-utm-source').fill('updated');
+  await page.getByTestId('inline-link-apply').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue(/utm_source=updated/);
+  await expect(page.getByTestId('prop-content')).not.toHaveValue(/utm_source=old/);
+
+  await selectContentText(content, 5, 9);
+  await page.getByTestId('inline-format-link').click();
+  await page.getByTestId('inline-link-remove').click();
+  await expect(page.getByTestId('prop-content')).not.toHaveValue(/<a/);
+  await expect(page.getByTestId('prop-content')).toHaveValue(/Read docs now/);
+});

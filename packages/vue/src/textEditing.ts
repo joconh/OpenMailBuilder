@@ -1271,6 +1271,75 @@ export function applyTextLinkCommand(
   });
 }
 
+export interface ActiveTextLink {
+  href: string;
+  target: LinkTarget;
+  noFollow: boolean;
+}
+
+function anchorFromRange(root: HTMLElement, range: Range): HTMLElement | null {
+  const isAnchor = (element: HTMLElement) => element.tagName === 'A';
+  const direct = closestElement(range.startContainer, root, isAnchor);
+  if (direct) return direct;
+  if (range.commonAncestorContainer.nodeType === 1) {
+    const common = closestElement(range.commonAncestorContainer, root, isAnchor);
+    if (common) return common;
+  }
+  for (const anchor of Array.from(root.querySelectorAll<HTMLElement>('a'))) {
+    try {
+      if (range.intersectsNode(anchor)) return anchor;
+    } catch {
+      // Ignore ranges that cannot intersect detached nodes.
+    }
+  }
+  return null;
+}
+
+function activeRangeInSession(current: TextEditingSession): Range | null {
+  const live = selectionRangeInElement(current.element);
+  if (live) return live;
+  const offsets = savedOffsets.value;
+  if (!offsets) return null;
+  const clamped = clampOffsets(current.element, offsets);
+  return rangeFromOffsets(current.element, clamped.start, clamped.end);
+}
+
+export function currentTextLink(): ActiveTextLink | null {
+  const current = session.value;
+  if (!current) return null;
+  const range = activeRangeInSession(current);
+  const anchor = range ? anchorFromRange(current.element, range) : null;
+  if (!range || !anchor) return null;
+  const rel = (anchor.getAttribute('rel') ?? '').split(/\s+/);
+  return {
+    href: anchor.getAttribute('href') ?? '',
+    target: anchor.getAttribute('target') === '_self' ? '_self' : '_blank',
+    noFollow: rel.includes('nofollow'),
+  };
+}
+
+export function removeTextLinkCommand(): boolean {
+  const current = session.value;
+  if (!current) return false;
+  const range = activeRangeInSession(current);
+  const anchor = range ? anchorFromRange(current.element, range) : null;
+  if (!range || !anchor) return false;
+  return mutateDom((root) => {
+    const anchors = new Set<HTMLElement>([anchor]);
+    for (const candidate of Array.from(root.querySelectorAll<HTMLElement>('a'))) {
+      try {
+        if (range.intersectsNode(candidate)) anchors.add(candidate);
+      } catch {
+        // Ignore ranges that cannot intersect detached nodes.
+      }
+    }
+    for (const element of anchors) {
+      if (!element.isConnected) continue;
+      element.replaceWith(...Array.from(element.childNodes));
+    }
+  });
+}
+
 function removeEmptyInlineElements(root: HTMLElement) {
   const selector = Array.from(INLINE_TAGS, (tag) => tag.toLowerCase()).join(',');
   for (const element of Array.from(root.querySelectorAll<HTMLElement>(selector)).reverse()) {
