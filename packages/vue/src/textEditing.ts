@@ -1347,6 +1347,41 @@ function removeEmptyInlineElements(root: HTMLElement) {
   }
 }
 
+export function insertTextSnippetCommand(snippet: string): boolean {
+  const current = session.value;
+  if (!current) return false;
+  if (!snippet) return false;
+  const root = current.element;
+  const length = root.textContent?.length ?? 0;
+  let start = 0;
+  let end = 0;
+  if (savedOffsets.value) {
+    const clamped = clampOffsets(root, savedOffsets.value);
+    start = clamped.start;
+    end = clamped.end;
+  } else {
+    const live = selectionRangeInElement(root);
+    if (live) {
+      const from = offsetAtPoint(root, live.startContainer, live.startOffset);
+      const to = offsetAtPoint(root, live.endContainer, live.endOffset);
+      start = Math.min(from, to);
+      end = Math.max(from, to);
+    } else {
+      start = length;
+      end = length;
+    }
+  }
+  const range = rangeFromOffsets(root, start, end);
+  range.deleteContents();
+  const node = root.ownerDocument.createTextNode(snippet);
+  range.insertNode(node);
+  const html = sanitizeRichHtml(root.innerHTML);
+  const caret = start + snippet.length;
+  current.updateContent(html);
+  finishContentUpdate(current, { start: caret, end: caret });
+  return true;
+}
+
 export function applyClearFormattingCommand(): boolean {
   const current = session.value;
   if (!current) return false;
