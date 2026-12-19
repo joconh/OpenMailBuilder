@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, provide, reactive, ref } from 'vue';
 import {
   CONDITION_OPERATORS,
   SOCIAL_NETWORKS,
@@ -23,6 +23,7 @@ import {
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
+import InspectorSection from './InspectorSection.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
   activeTextBlockId,
@@ -33,6 +34,9 @@ import {
 } from '../textEditing.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
+
+const sectionState = reactive<Record<string, boolean>>({});
+provide('ombInspectorSections', sectionState);
 
 const design = computed(() => props.state.design);
 const row = computed(() => {
@@ -558,113 +562,32 @@ async function onImageFile(event: Event) {
 </script>
 
 <template>
-  <div class="omb-props" data-testid="properties-panel">
-    <div class="omb-props-head">
-      <span class="omb-props-icon"><AppIcon :name="panelIcon" :size="16" /></span>
-      <h3>{{ panelTitle }}</h3>
-      <button
-        v-if="selectedColumn"
-        type="button"
-        class="omb-link-btn"
-        data-testid="column-back-to-row"
-        @click="editor.select({ kind: 'row', id: selectedColumn.row.id })"
-      >
-        Row
-      </button>
-      <button
-        v-if="row || block || selectedColumn"
-        type="button"
-        class="omb-link-btn"
-        @click="editor.select({ kind: 'design' })"
-      >
-        Email
-      </button>
-    </div>
+<div class="omb-props" data-testid="properties-panel">
+  <div class="omb-props-head">
+    <span class="omb-props-icon"><AppIcon :name="panelIcon" :size="16" /></span>
+    <h3>{{ panelTitle }}</h3>
+    <button
+      v-if="selectedColumn"
+      type="button"
+      class="omb-link-btn"
+      data-testid="column-back-to-row"
+      @click="editor.select({ kind: 'row', id: selectedColumn.row.id })"
+    >
+      Row
+    </button>
+    <button
+      v-if="row || block || selectedColumn"
+      type="button"
+      class="omb-link-btn"
+      @click="editor.select({ kind: 'design' })"
+    >
+      Email
+    </button>
+  </div>
 
-    <!-- Background for block types without a dedicated color control -->
-    <label v-if="blockBackground" class="omb-field">
-      <span>Background</span>
-      <ColorField
-        :model-value="blockBackground.backgroundColor ?? 'transparent'"
-        label="Block background"
-        :test-id="`prop-${blockBackground.type}-bg`"
-        @update:model-value="updateBlockField('backgroundColor', $event)"
-      />
-    </label>
-
-    <template v-if="block">
-      <div class="omb-field-grid">
-        <label class="omb-toggle">
-          <input
-            type="checkbox"
-            :checked="block.hideOnDesktop ?? false"
-            data-testid="prop-block-hide-desktop"
-            @change="updateBlockField('hideOnDesktop', inputChecked($event))"
-          />
-          <span>Hide on desktop</span>
-        </label>
-        <label class="omb-toggle">
-          <input
-            type="checkbox"
-            :checked="block.hideOnMobile ?? false"
-            data-testid="prop-block-hide-mobile"
-            @change="updateBlockField('hideOnMobile', inputChecked($event))"
-          />
-          <span>Hide on mobile</span>
-        </label>
-      </div>
-      <template v-if="blockBoxStyle">
-        <div class="omb-field-grid">
-          <label class="omb-field">
-            <span>Border width</span>
-            <input
-              type="number"
-              min="0"
-              max="20"
-              :value="blockBoxStyle.borderWidth ?? 0"
-              :data-testid="`prop-${blockBoxStyle.type}-border-width`"
-              @input="updateBlockField('borderWidth', inputNumber($event))"
-            />
-          </label>
-          <label class="omb-field">
-            <span>Border style</span>
-            <select
-              :value="blockBoxStyle.borderStyle ?? 'solid'"
-              :data-testid="`prop-${blockBoxStyle.type}-border-style`"
-              @change="updateBlockField('borderStyle', inputValue($event))"
-            >
-              <option value="solid">Solid</option>
-              <option value="dashed">Dashed</option>
-              <option value="dotted">Dotted</option>
-            </select>
-          </label>
-        </div>
-        <label class="omb-field">
-          <span>Border color</span>
-          <ColorField
-            :model-value="blockBoxStyle.borderColor ?? ''"
-            label="Block border color"
-            placeholder="None"
-            :test-id="`prop-${blockBoxStyle.type}-border-color`"
-            @update:model-value="updateBlockField('borderColor', $event || undefined)"
-          />
-        </label>
-        <label v-if="blockBoxStyle.type !== 'image'" class="omb-field">
-          <span>Corner radius</span>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            :value="blockBoxStyle.borderRadius ?? 0"
-            :data-testid="`prop-${blockBoxStyle.type}-border-radius`"
-            @input="updateBlockField('borderRadius', inputNumber($event))"
-          />
-        </label>
-      </template>
-    </template>
-
-    <!-- Row settings -->
-    <template v-if="row">
+  <!-- Row settings -->
+  <template v-if="row">
+    <InspectorSection title="Appearance" section-id="appearance">
       <label class="omb-field">
         <span>Background</span>
         <ColorField
@@ -751,6 +674,8 @@ async function onImageFile(event: Event) {
           @update:model-value="updateRowField('borderColor', $event || undefined)"
         />
       </label>
+    </InspectorSection>
+    <InspectorSection title="Visibility" section-id="visibility">
       <div class="omb-field-grid">
         <label class="omb-toggle">
           <input
@@ -771,7 +696,8 @@ async function onImageFile(event: Event) {
           <span>Hide on mobile</span>
         </label>
       </div>
-
+    </InspectorSection>
+    <InspectorSection title="Layout" section-id="row-layout" :hint="`${row.columns.length} columns`">
       <div class="omb-field" data-testid="row-columns-editor">
         <span>Columns</span>
         <div class="omb-column-count" role="group" aria-label="Column count">
@@ -853,10 +779,12 @@ async function onImageFile(event: Event) {
           />
         </div>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Column settings -->
-    <template v-else-if="selectedColumn">
+  <!-- Column settings -->
+  <template v-else-if="selectedColumn">
+    <InspectorSection title="Appearance" section-id="appearance">
       <label class="omb-field">
         <span>Background</span>
         <ColorField
@@ -958,9 +886,9 @@ async function onImageFile(event: Event) {
           <option value="bottom">Bottom</option>
         </select>
       </label>
-
+    </InspectorSection>
+    <InspectorSection title="Visibility" section-id="visibility">
       <div class="omb-field">
-        <span>Visibility</span>
         <label class="omb-toggle">
           <input
             type="checkbox"
@@ -980,10 +908,12 @@ async function onImageFile(event: Event) {
           <span>Hide on mobile</span>
         </label>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Text block -->
-    <template v-else-if="textBlock">
+  <!-- Text block -->
+  <template v-else-if="textBlock">
+    <InspectorSection title="Content" section-id="content">
       <label class="omb-field">
         <span>Content (HTML supported)</span>
         <textarea
@@ -993,6 +923,22 @@ async function onImageFile(event: Event) {
           @input="onTextContentInput"
         />
       </label>
+      <div v-if="design.mergeTags.length" class="omb-field">
+        <span>Insert merge tag</span>
+        <div class="omb-tag-list">
+          <button
+            v-for="tag in design.mergeTags"
+            :key="tag"
+            type="button"
+            class="omb-tag omb-tag-btn"
+            @click="appendMergeTag(tag)"
+          >
+            {{ tag }}
+          </button>
+        </div>
+      </div>
+    </InspectorSection>
+    <InspectorSection title="Link & tracking" section-id="link">
       <div class="omb-field">
         <span>Link</span>
         <LinkEditor
@@ -1004,6 +950,8 @@ async function onImageFile(event: Event) {
           @submit="applyTextLink"
         />
       </div>
+    </InspectorSection>
+    <InspectorSection title="Typography" section-id="typography">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Line height</span>
@@ -1059,24 +1007,12 @@ async function onImageFile(event: Event) {
           </option>
         </select>
       </label>
-      <div v-if="design.mergeTags.length" class="omb-field">
-        <span>Insert merge tag</span>
-        <div class="omb-tag-list">
-          <button
-            v-for="tag in design.mergeTags"
-            :key="tag"
-            type="button"
-            class="omb-tag omb-tag-btn"
-            @click="appendMergeTag(tag)"
-          >
-            {{ tag }}
-          </button>
-        </div>
-      </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Image block -->
-    <template v-else-if="imageBlock">
+  <!-- Image block -->
+  <template v-else-if="imageBlock">
+    <InspectorSection title="Content" section-id="content">
       <label class="omb-field">
         <span>Image URL</span>
         <input
@@ -1100,6 +1036,18 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('alt', inputValue($event))"
         />
       </label>
+      <label class="omb-field">
+        <span>Caption</span>
+        <input
+          type="text"
+          :value="imageBlock.caption ?? ''"
+          placeholder="Optional caption"
+          data-testid="prop-image-caption"
+          @input="updateBlockField('caption', inputValue($event) || undefined)"
+        />
+      </label>
+    </InspectorSection>
+    <InspectorSection title="Link & tracking" section-id="link">
       <div class="omb-field">
         <span>Link</span>
         <LinkEditor
@@ -1113,16 +1061,8 @@ async function onImageFile(event: Event) {
           @update:no-follow="updateBlockField('noFollow', $event)"
         />
       </div>
-      <label class="omb-field">
-        <span>Caption</span>
-        <input
-          type="text"
-          :value="imageBlock.caption ?? ''"
-          placeholder="Optional caption"
-          data-testid="prop-image-caption"
-          @input="updateBlockField('caption', inputValue($event) || undefined)"
-        />
-      </label>
+    </InspectorSection>
+    <InspectorSection title="Size & alignment" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Width: {{ imageBlock.width }}%</span>
@@ -1164,10 +1104,12 @@ async function onImageFile(event: Event) {
           </select>
         </label>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Button block -->
-    <template v-else-if="buttonBlock">
+  <!-- Button block -->
+  <template v-else-if="buttonBlock">
+    <InspectorSection title="Content" section-id="content">
       <label class="omb-field">
         <span>Label</span>
         <input
@@ -1177,6 +1119,8 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('text', inputValue($event))"
         />
       </label>
+    </InspectorSection>
+    <InspectorSection title="Link & tracking" section-id="link">
       <div class="omb-field">
         <span>Link</span>
         <LinkEditor
@@ -1190,6 +1134,8 @@ async function onImageFile(event: Event) {
           @update:no-follow="updateBlockField('noFollow', $event)"
         />
       </div>
+    </InspectorSection>
+    <InspectorSection title="Style" section-id="block-style">
       <label class="omb-field">
         <span>Background color</span>
         <ColorField
@@ -1331,10 +1277,12 @@ async function onImageFile(event: Event) {
           <option value="right">Right</option>
         </select>
       </label>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Divider block -->
-    <template v-else-if="dividerBlock">
+  <!-- Divider block -->
+  <template v-else-if="dividerBlock">
+    <InspectorSection title="Style" section-id="block-style">
       <label class="omb-field">
         <span>Color</span>
         <ColorField
@@ -1390,10 +1338,12 @@ async function onImageFile(event: Event) {
           <option value="dotted">Dotted</option>
         </select>
       </label>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Menu block -->
-    <template v-else-if="menuBlock">
+  <!-- Menu block -->
+  <template v-else-if="menuBlock">
+    <InspectorSection title="Items" section-id="menu-items">
       <div class="omb-field">
         <span>Menu items</span>
         <div v-for="(item, index) in menuBlock.items" :key="`${index}-${item.label}`" class="omb-menu-item-row">
@@ -1432,6 +1382,8 @@ async function onImageFile(event: Event) {
           <AppIcon name="plus" :size="14" /> Add item
         </button>
       </div>
+    </InspectorSection>
+    <InspectorSection title="Typography & style" section-id="typography">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Font size</span>
@@ -1510,10 +1462,12 @@ async function onImageFile(event: Event) {
           <option value="right">Right</option>
         </select>
       </label>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Table block -->
-    <template v-else-if="tableBlock">
+  <!-- Table block -->
+  <template v-else-if="tableBlock">
+    <InspectorSection title="Content" section-id="content">
       <div class="omb-field">
         <span>Headers</span>
         <div class="omb-table-header-grid">
@@ -1586,6 +1540,8 @@ async function onImageFile(event: Event) {
         />
         <span>Show header row</span>
       </label>
+    </InspectorSection>
+    <InspectorSection title="Style" section-id="block-style">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Cell padding</span>
@@ -1693,10 +1649,12 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('fontSize', inputNumber($event))"
         />
       </label>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Social block -->
-    <template v-else-if="socialBlock">
+  <!-- Social block -->
+  <template v-else-if="socialBlock">
+    <InspectorSection title="Links" section-id="social-links">
       <div class="omb-field">
         <span>Links</span>
         <div
@@ -1754,6 +1712,8 @@ async function onImageFile(event: Event) {
           <AppIcon name="plus" :size="14" /> Add link
         </button>
       </div>
+    </InspectorSection>
+    <InspectorSection title="Style" section-id="block-style">
       <label class="omb-field">
         <span>Text color</span>
         <ColorField
@@ -1836,10 +1796,12 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('iconRadius', inputOptionalNumber($event))"
         />
       </label>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Video block -->
-    <template v-else-if="videoBlock">
+  <!-- Video block -->
+  <template v-else-if="videoBlock">
+    <InspectorSection title="Content" section-id="content">
       <label class="omb-field">
         <span>Thumbnail URL</span>
         <input
@@ -1868,6 +1830,8 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('thumbnailAlt', inputValue($event))"
         />
       </label>
+    </InspectorSection>
+    <InspectorSection title="Link & tracking" section-id="link">
       <div class="omb-field">
         <span>Link</span>
         <LinkEditor
@@ -1881,6 +1845,8 @@ async function onImageFile(event: Event) {
           @update:no-follow="updateBlockField('noFollow', $event)"
         />
       </div>
+    </InspectorSection>
+    <InspectorSection title="Playback" section-id="video-playback">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Provider</span>
@@ -1949,6 +1915,8 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
+    </InspectorSection>
+    <InspectorSection title="Size & alignment" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Width: {{ videoBlock.width }}%</span>
@@ -1991,10 +1959,12 @@ async function onImageFile(event: Event) {
           </select>
         </label>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Spacer block -->
-    <template v-else-if="spacerBlock">
+  <!-- Spacer block -->
+  <template v-else-if="spacerBlock">
+    <InspectorSection title="Size" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Height: {{ spacerBlock.height }}px</span>
@@ -2019,10 +1989,12 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- HTML block -->
-    <template v-else-if="htmlBlock">
+  <!-- HTML block -->
+  <template v-else-if="htmlBlock">
+    <InspectorSection title="Content" section-id="content">
       <label class="omb-field">
         <span>Raw HTML</span>
         <textarea
@@ -2047,80 +2019,83 @@ async function onImageFile(event: Event) {
           </button>
         </div>
       </div>
-    </template>
+    </InspectorSection>
+  </template>
 
-    <!-- Custom block -->
-    <template v-else-if="customBlock">
-      <p class="omb-panel-hint">{{ customBlock.label }} (custom block)</p>
-      <template v-if="customGroups.length">
-        <details
-          v-for="group in customGroups"
-          :key="group.title"
-          class="omb-custom-group"
-          :open="!group.collapsed"
-          :data-testid="`custom-group-${group.title}`"
-        >
-          <summary>{{ group.title }}</summary>
-          <label v-for="field in group.fields" :key="field.key" class="omb-field">
-            <span>{{ field.label }}</span>
-            <select
-              v-if="field.type === 'select'"
-              :value="String(customBlock.data[field.key] ?? '')"
-              :data-testid="`prop-custom-${field.key}`"
-              @change="updateCustomData(field.key, inputValue($event))"
+  <!-- Custom block -->
+  <template v-else-if="customBlock">
+    <p class="omb-panel-hint">{{ customBlock.label }} (custom block)</p>
+    <template v-if="customGroups.length">
+      <InspectorSection
+        v-for="group in customGroups"
+        :key="group.title"
+        class="omb-custom-group"
+        :title="group.title"
+        :section-id="`custom-${group.title}`"
+        :default-open="!group.collapsed"
+        :test-id="`custom-group-${group.title}`"
+      >
+        <label v-for="field in group.fields" :key="field.key" class="omb-field">
+          <span>{{ field.label }}</span>
+          <select
+            v-if="field.type === 'select'"
+            :value="String(customBlock.data[field.key] ?? '')"
+            :data-testid="`prop-custom-${field.key}`"
+            @change="updateCustomData(field.key, inputValue($event))"
+          >
+            <option
+              v-for="option in customFieldOptions(field)"
+              :key="option.value"
+              :value="option.value"
             >
-              <option
-                v-for="option in customFieldOptions(field)"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </select>
-            <textarea
-              v-else-if="field.type === 'textarea'"
-              rows="3"
-              :value="String(customBlock.data[field.key] ?? '')"
-              :placeholder="field.placeholder"
-              :data-testid="`prop-custom-${field.key}`"
-              @input="updateCustomData(field.key, inputValue($event))"
-            />
-            <ColorField
-              v-else-if="field.type === 'color'"
-              :model-value="String(customBlock.data[field.key] ?? '#000000')"
-              :label="field.label"
-              :test-id="`prop-custom-${field.key}`"
-              @update:model-value="updateCustomData(field.key, $event)"
-            />
-            <input
-              v-else-if="field.type === 'number'"
-              type="number"
-              :min="field.min"
-              :max="field.max"
-              :value="Number(customBlock.data[field.key] ?? 0)"
-              :data-testid="`prop-custom-${field.key}`"
-              @input="updateCustomData(field.key, inputNumber($event))"
-            />
-            <input
-              v-else-if="field.type === 'boolean'"
-              type="checkbox"
-              :checked="Boolean(customBlock.data[field.key])"
-              :data-testid="`prop-custom-${field.key}`"
-              @change="updateCustomData(field.key, inputChecked($event))"
-            />
-            <input
-              v-else
-              type="text"
-              :value="String(customBlock.data[field.key] ?? '')"
-              :placeholder="field.placeholder"
-              :data-testid="`prop-custom-${field.key}`"
-              @input="updateCustomData(field.key, inputValue($event))"
-            />
-            <small v-if="field.helpText" class="omb-panel-hint">{{ field.helpText }}</small>
-          </label>
-        </details>
-      </template>
-      <template v-else>
+              {{ option.label }}
+            </option>
+          </select>
+          <textarea
+            v-else-if="field.type === 'textarea'"
+            rows="3"
+            :value="String(customBlock.data[field.key] ?? '')"
+            :placeholder="field.placeholder"
+            :data-testid="`prop-custom-${field.key}`"
+            @input="updateCustomData(field.key, inputValue($event))"
+          />
+          <ColorField
+            v-else-if="field.type === 'color'"
+            :model-value="String(customBlock.data[field.key] ?? '#000000')"
+            :label="field.label"
+            :test-id="`prop-custom-${field.key}`"
+            @update:model-value="updateCustomData(field.key, $event)"
+          />
+          <input
+            v-else-if="field.type === 'number'"
+            type="number"
+            :min="field.min"
+            :max="field.max"
+            :value="Number(customBlock.data[field.key] ?? 0)"
+            :data-testid="`prop-custom-${field.key}`"
+            @input="updateCustomData(field.key, inputNumber($event))"
+          />
+          <input
+            v-else-if="field.type === 'boolean'"
+            type="checkbox"
+            :checked="Boolean(customBlock.data[field.key])"
+            :data-testid="`prop-custom-${field.key}`"
+            @change="updateCustomData(field.key, inputChecked($event))"
+          />
+          <input
+            v-else
+            type="text"
+            :value="String(customBlock.data[field.key] ?? '')"
+            :placeholder="field.placeholder"
+            :data-testid="`prop-custom-${field.key}`"
+            @input="updateCustomData(field.key, inputValue($event))"
+          />
+          <small v-if="field.helpText" class="omb-panel-hint">{{ field.helpText }}</small>
+        </label>
+      </InspectorSection>
+    </template>
+    <template v-else>
+      <InspectorSection title="Content" section-id="custom-content">
         <label v-for="(value, key) in customBlock.data" :key="key" class="omb-field">
           <span>{{ key }}</span>
           <input
@@ -2130,17 +2105,135 @@ async function onImageFile(event: Event) {
             @input="updateCustomData(key, inputValue($event))"
           />
         </label>
-      </template>
-      <slot
-        name="custom-inspector"
-        :block="customBlock"
-        :editor="editor"
-        :update-data="updateCustomData"
-      />
+      </InspectorSection>
     </template>
+    <slot
+      name="custom-inspector"
+      :block="customBlock"
+      :editor="editor"
+      :update-data="updateCustomData"
+    />
+  </template>
 
-    <!-- Display conditions for rows, columns and blocks -->
-    <div v-if="row || selectedColumn || block" class="omb-field omb-condition-editor" data-testid="condition-editor">
+  <!-- Shared block appearance -->
+  <InspectorSection
+    v-if="block && (blockBackground || blockBoxStyle)"
+    title="Appearance"
+    section-id="block-appearance"
+    :hint="block.type"
+  >
+    <!-- Background for block types without a dedicated color control -->
+    <label v-if="blockBackground" class="omb-field">
+      <span>Background</span>
+      <ColorField
+        :model-value="blockBackground.backgroundColor ?? 'transparent'"
+        label="Block background"
+        :test-id="`prop-${blockBackground.type}-bg`"
+        @update:model-value="updateBlockField('backgroundColor', $event)"
+      />
+    </label>
+
+    <template v-if="blockBoxStyle">
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>Border width</span>
+          <input
+            type="number"
+            min="0"
+            max="20"
+            :value="blockBoxStyle.borderWidth ?? 0"
+            :data-testid="`prop-${blockBoxStyle.type}-border-width`"
+            @input="updateBlockField('borderWidth', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>Border style</span>
+          <select
+            :value="blockBoxStyle.borderStyle ?? 'solid'"
+            :data-testid="`prop-${blockBoxStyle.type}-border-style`"
+            @change="updateBlockField('borderStyle', inputValue($event))"
+          >
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+            <option value="dotted">Dotted</option>
+          </select>
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>Border color</span>
+        <ColorField
+          :model-value="blockBoxStyle.borderColor ?? ''"
+          label="Block border color"
+          placeholder="None"
+          :test-id="`prop-${blockBoxStyle.type}-border-color`"
+          @update:model-value="updateBlockField('borderColor', $event || undefined)"
+        />
+      </label>
+      <label v-if="blockBoxStyle.type !== 'image'" class="omb-field">
+        <span>Corner radius</span>
+        <input
+          type="number"
+          min="0"
+          max="100"
+          :value="blockBoxStyle.borderRadius ?? 0"
+          :data-testid="`prop-${blockBoxStyle.type}-border-radius`"
+          @input="updateBlockField('borderRadius', inputNumber($event))"
+        />
+      </label>
+    </template>
+  </InspectorSection>
+
+  <InspectorSection
+    v-if="block && 'padding' in block && block.padding"
+    title="Spacing"
+    section-id="spacing"
+  >
+    <div class="omb-field omb-padding-section">
+      <span>Padding</span>
+      <div class="omb-padding-grid">
+        <label v-for="side in paddingSides" :key="side">
+          <span>{{ side }}</span>
+          <input
+            type="number"
+            min="0"
+            :value="block.padding[side]"
+            @input="updateBlockPadding(side, inputNumber($event))"
+          />
+        </label>
+      </div>
+    </div>
+  </InspectorSection>
+
+  <InspectorSection v-if="block" title="Visibility" section-id="visibility">
+    <div class="omb-field-grid">
+      <label class="omb-toggle">
+        <input
+          type="checkbox"
+          :checked="block.hideOnDesktop ?? false"
+          data-testid="prop-block-hide-desktop"
+          @change="updateBlockField('hideOnDesktop', inputChecked($event))"
+        />
+        <span>Hide on desktop</span>
+      </label>
+      <label class="omb-toggle">
+        <input
+          type="checkbox"
+          :checked="block.hideOnMobile ?? false"
+          data-testid="prop-block-hide-mobile"
+          @change="updateBlockField('hideOnMobile', inputChecked($event))"
+        />
+        <span>Hide on mobile</span>
+      </label>
+    </div>
+  </InspectorSection>
+
+  <InspectorSection
+    v-if="row || selectedColumn || block"
+    title="Display condition"
+    section-id="condition"
+    hint="Optional"
+  >
+    <div class="omb-field omb-condition-editor" data-testid="condition-editor">
       <span>Display condition</span>
       <template v-if="condition">
         <div class="omb-condition-grid">
@@ -2196,28 +2289,11 @@ async function onImageFile(event: Event) {
       </button>
       <p class="omb-panel-hint">Show this content only when a merge field matches the preview data.</p>
     </div>
+  </InspectorSection>
 
-    <!-- Padding for blocks with padding -->
-    <div
-      v-if="block && 'padding' in block && block.padding"
-      class="omb-field omb-padding-section"
-    >
-      <span>Padding</span>
-      <div class="omb-padding-grid">
-        <label v-for="side in paddingSides" :key="side">
-          <span>{{ side }}</span>
-          <input
-            type="number"
-            min="0"
-            :value="block.padding[side]"
-            @input="updateBlockPadding(side, inputNumber($event))"
-          />
-        </label>
-      </div>
-    </div>
-
-    <!-- Design settings -->
-    <template v-if="!row && !block">
+  <!-- Design settings -->
+  <template v-if="!row && !block && !selectedColumn">
+    <InspectorSection title="Details" section-id="design-details">
       <label class="omb-field">
         <span>Email name</span>
         <input
@@ -2259,6 +2335,8 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
+    </InspectorSection>
+    <InspectorSection title="Layout & typography" section-id="design-theme">
       <label class="omb-field">
         <span>Background</span>
         <ColorField
@@ -2329,7 +2407,8 @@ async function onImageFile(event: Event) {
           @update:model-value="updateBodyField('linkColor', $event || undefined)"
         />
       </label>
-
+    </InspectorSection>
+    <InspectorSection title="Merge tags" section-id="design-merge-tags">
       <div class="omb-field">
         <span>Merge tags</span>
         <div v-if="design.mergeTags.length" class="omb-tag-list">
@@ -2351,17 +2430,17 @@ async function onImageFile(event: Event) {
           <button type="submit" class="omb-btn omb-btn-small" data-testid="merge-tag-add">Add</button>
         </form>
       </div>
-
-      <div class="omb-stats">
-        <div>
-          <strong>{{ design.rows.length }}</strong>
-          <span>Rows</span>
-        </div>
-        <div>
-          <strong>{{ design.rows.reduce((sum, r) => sum + r.columns.reduce((s, c) => s + c.blocks.length, 0), 0) }}</strong>
-          <span>Blocks</span>
-        </div>
+    </InspectorSection>
+    <div class="omb-stats">
+      <div>
+        <strong>{{ design.rows.length }}</strong>
+        <span>Rows</span>
       </div>
-    </template>
-  </div>
+      <div>
+        <strong>{{ design.rows.reduce((sum, r) => sum + r.columns.reduce((s, c) => s + c.blocks.length, 0), 0) }}</strong>
+        <span>Blocks</span>
+      </div>
+    </div>
+  </template>
+</div>
 </template>

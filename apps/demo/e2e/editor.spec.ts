@@ -800,6 +800,7 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
         'select',
         'textarea',
         'label.omb-toggle',
+        'summary',
       ].join(',');
       return Array.from(root.querySelectorAll<HTMLElement>(selector)).flatMap((el) => {
         if (el.closest('.omb-email, .omb-preview-frame, .omb-preview-stage')) return [];
@@ -964,4 +965,54 @@ test('navigates and edits structure from the keyboard-accessible layers tree', a
   await rows.first().locator('.omb-tree-toggle').click();
   await expect(rows.first()).toHaveAttribute('aria-expanded', 'false');
   await expect(columns).toHaveCount(0);
+});
+
+test('organizes the inspector into collapsible keyboard-accessible sections', async ({ page }) => {
+  await newDesign(page);
+  const details = page.getByTestId('section-design-details');
+  await expect(details).toBeVisible();
+  await expect(details).toHaveAttribute('open', '');
+  await expect(page.getByTestId('section-design-theme')).toBeVisible();
+  await expect(page.getByTestId('section-design-merge-tags')).toBeVisible();
+  await expect(page.getByTestId('section-spacing')).toHaveCount(0);
+  const designTitles = await page.locator('.omb-inspector-summary .omb-inspector-title').allTextContents();
+  expect(designTitles).toEqual(['Details', 'Layout & typography', 'Merge tags']);
+
+  await details.locator('summary').click();
+  await expect(details).not.toHaveAttribute('open', '');
+  await expect(page.getByTestId('prop-email-name')).toBeHidden();
+  await details.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+  await expect(page.getByTestId('prop-email-name')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(details).not.toHaveAttribute('open', '');
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+
+  await page.getByTestId('palette-text').click();
+  await expect(page.getByTestId('section-content')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('section-link')).toBeVisible();
+  await expect(page.getByTestId('section-typography')).toBeVisible();
+  await expect(page.getByTestId('section-block-appearance')).toBeVisible();
+  await expect(page.getByTestId('section-spacing')).toBeVisible();
+  await expect(page.getByTestId('section-visibility')).toBeVisible();
+  await expect(page.getByTestId('section-condition')).toBeVisible();
+  const textTitles = await page.locator('.omb-inspector-summary .omb-inspector-title').allTextContents();
+  expect(textTitles).toEqual([
+    'Content',
+    'Link & tracking',
+    'Typography',
+    'Appearance',
+    'Spacing',
+    'Visibility',
+    'Display condition',
+  ]);
+
+  await page.getByTestId('section-visibility').locator('summary').click();
+  await expect(page.getByTestId('section-visibility')).not.toHaveAttribute('open', '');
+  await page.getByTestId('palette-image').click();
+  await expect(page.getByTestId('section-block-size')).toBeVisible();
+  await expect(page.getByTestId('section-visibility')).not.toHaveAttribute('open', '');
+  await expect(page.getByTestId('prop-image-src')).toBeVisible();
 });
