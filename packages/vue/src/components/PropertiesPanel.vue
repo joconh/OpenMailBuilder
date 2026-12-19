@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import {
   CONDITION_OPERATORS,
   SOCIAL_NETWORKS,
+  collectConditionFields,
+  collectMergeTags,
   customFieldOptions,
   customToolGroups,
   findBlock,
@@ -23,9 +25,11 @@ import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
+  activeTextBlockId,
   applyTextColorCommand,
   applyTextLinkCommand,
   clearTextSelection,
+  insertTextSnippetCommand,
 } from '../textEditing.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
@@ -59,6 +63,15 @@ const condition = computed<DisplayCondition | null>(() =>
 const isUnaryCondition = computed(
   () => condition.value?.operator === 'exists' || condition.value?.operator === 'notExists',
 );
+const conditionFieldOptions = computed(() => {
+  const fields = new Set<string>(['first_name', 'last_name', 'email']);
+  for (const tag of design.value.mergeTags) fields.add(tag);
+  for (const tag of collectMergeTags(design.value)) fields.add(tag);
+  for (const field of collectConditionFields(design.value)) fields.add(field);
+  const current = condition.value?.field;
+  if (current) fields.add(current);
+  return [...fields];
+});
 
 const textBlock = computed(() => (block.value?.type === 'text' ? block.value : null));
 const imageBlock = computed(() => (block.value?.type === 'image' ? block.value : null));
@@ -487,7 +500,15 @@ function removeMergeTag(tag: string) {
 function appendMergeTag(tag: string) {
   const current = textBlock.value ?? htmlBlock.value;
   if (!current) return;
-  props.editor.updateBlock(current.id, { content: `${current.content}{{${tag}}}` });
+  const snippet = `{{${tag}}}`;
+  if (
+    current.type === 'text' &&
+    activeTextBlockId.value === current.id &&
+    insertTextSnippetCommand(snippet)
+  ) {
+    return;
+  }
+  props.editor.updateBlock(current.id, { content: `${current.content}${snippet}` });
 }
 
 function updateTextColor(value: string) {
@@ -2125,11 +2146,15 @@ async function onImageFile(event: Event) {
           <input
             type="text"
             :value="condition.field"
+            list="omb-condition-field-options"
             placeholder="Merge field"
             aria-label="Condition field"
             data-testid="prop-condition-field"
             @input="updateConditionField(inputValue($event))"
           />
+          <datalist id="omb-condition-field-options">
+            <option v-for="field in conditionFieldOptions" :key="field" :value="field" />
+          </datalist>
           <select
             :value="condition.operator"
             aria-label="Condition operator"

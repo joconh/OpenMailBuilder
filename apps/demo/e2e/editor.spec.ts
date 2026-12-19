@@ -265,6 +265,34 @@ test('formats text, previews merge data in dark mobile mode and exports plain te
   await page.getByTestId('download-text').waitFor();
 });
 
+test('inserts merge tags at the caret and suggests condition fields', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Hello world</p>');
+  await page.getByTestId('properties-panel').getByRole('button', { name: 'Email' }).click();
+  await page.getByTestId('merge-tag-input').fill('first_name');
+  await page.getByTestId('merge-tag-add').click();
+
+  const content = page.locator('[data-block-type="text"] .omb-text-content');
+  await content.click();
+  await expect(content).toHaveAttribute('contenteditable', 'true');
+  await selectContentText(content, 6, 11);
+  await page.locator('.omb-tag-btn').click();
+  await expect(page.getByTestId('prop-content')).toHaveValue('<p>Hello {{first_name}}</p>');
+
+  await page.getByTestId('condition-add').click();
+  await expect(page.getByTestId('prop-condition-field')).toHaveAttribute(
+    'list',
+    'omb-condition-field-options',
+  );
+  const options = await page
+    .locator('#omb-condition-field-options option')
+    .evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value));
+  expect(options).toEqual(expect.arrayContaining(['first_name', 'last_name', 'email']));
+  await page.getByTestId('prop-condition-field').fill('plan');
+  await expect(page.locator('#omb-condition-field-options option[value="plan"]')).toHaveCount(1);
+});
+
 test('resizes an image with canvas handles', async ({ page }) => {
   await newDesign(page);
   await page.getByTestId('palette-image').click();
