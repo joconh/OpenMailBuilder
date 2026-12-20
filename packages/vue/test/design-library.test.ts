@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import {
   EmailEditor,
   LocalStorageDesignLibrary,
@@ -29,7 +30,7 @@ function setup(
     props: {
       editor,
       autosave: options.autosave ?? false,
-      autosaveDelay: 10,
+      autosaveDelay: 50,
       confirmAction: options.confirmAction ?? (() => true),
     },
     attachTo: document.body,
@@ -156,9 +157,9 @@ describe('design drafts UI', () => {
     expect(wrapper.find('[data-testid="draft-status-0"]').text()).toContain('Saved');
 
     editor.addRow(1);
-    await flushPromises();
+    await nextTick();
     expect(wrapper.find('[data-testid="draft-status-0"]').text()).toContain('Unsaved changes');
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 80));
     await flushPromises();
     expect(wrapper.find('[data-testid="draft-status-0"]').text()).toContain('Saved');
     expect((await editor.listDesigns())[0]).toMatchObject({ name: 'Autosaved', rowCount: 1 });
