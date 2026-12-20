@@ -35,6 +35,7 @@ import {
   updateRow as updateRowInDesign,
 } from './design.js';
 import { cleanDesignName, validateDesignName } from './design-library.js';
+import { cleanContentName, validateContentName, type SavedContentKind } from './saved-content.js';
 import { renderEmailText } from './plain-text.js';
 import { renderEmailHtml } from './renderer.js';
 import { cloneStarterTemplates } from './templates.js';
@@ -268,6 +269,14 @@ export class Editor {
   private requireTemplateStore() {
     if (!this.options.templateStore) throw new Error('No template store configured');
     return this.options.templateStore;
+  }
+
+  private normalizeSaveName(name: string, fallback: string, kind: SavedContentKind): string {
+    const trimmed = name.trim();
+    if (!trimmed) return cleanContentName('', fallback);
+    const error = validateContentName(trimmed, kind);
+    if (error) throw new Error(error);
+    return trimmed;
   }
 
   // --- Selection & preview -------------------------------------------------
@@ -882,7 +891,7 @@ export class Editor {
     if (!row) throw new Error(`Row not found: ${id}`);
     const saved: SavedRow = {
       id: this.idGenerator('saved-row'),
-      name: name.trim() || 'Untitled row',
+      name: this.normalizeSaveName(name, 'Untitled row', 'row'),
       row: deepClone(row),
       createdAt: this.now(),
     };
@@ -905,6 +914,43 @@ export class Editor {
     return row;
   }
 
+  async renameSavedRow(savedRowId: string, name: string): Promise<SavedRow> {
+    const error = validateContentName(name, 'row');
+    if (error) throw new Error(error);
+    const store = this.requireSavedRowStore();
+    const rows = await store.list();
+    const existing = rows.find((item) => item.id === savedRowId);
+    if (!existing) throw new Error(`Saved row not found: ${savedRowId}`);
+    const updated: SavedRow = {
+      ...deepClone(existing),
+      name: cleanContentName(name, existing.name),
+    };
+    await store.save(deepClone(updated));
+    return updated;
+  }
+
+  async duplicateSavedRow(savedRowId: string, name?: string): Promise<SavedRow> {
+    let explicit: string | undefined;
+    if (name !== undefined) {
+      const error = validateContentName(name, 'row');
+      if (error) throw new Error(error);
+      explicit = name.trim();
+    }
+    const store = this.requireSavedRowStore();
+    const rows = await store.list();
+    const source = rows.find((item) => item.id === savedRowId);
+    if (!source) throw new Error(`Saved row not found: ${savedRowId}`);
+    const copyName = explicit ?? cleanContentName(`${source.name} (copy)`, 'Untitled row copy');
+    const copy: SavedRow = {
+      id: this.idGenerator('saved-row'),
+      name: copyName,
+      row: deepClone(source.row),
+      createdAt: this.now(),
+    };
+    await store.save(deepClone(copy));
+    return copy;
+  }
+
   async deleteSavedRow(savedRowId: string): Promise<void> {
     await this.requireSavedRowStore().remove(savedRowId);
   }
@@ -917,7 +963,7 @@ export class Editor {
     if (!found) throw new Error(`Block not found: ${id}`);
     const saved: SavedBlock = {
       id: this.idGenerator('saved-block'),
-      name: name.trim() || 'Untitled block',
+      name: this.normalizeSaveName(name, 'Untitled block', 'block'),
       block: deepClone(found.block),
       createdAt: this.now(),
     };
@@ -972,6 +1018,43 @@ export class Editor {
     return copy;
   }
 
+  async renameSavedBlock(savedBlockId: string, name: string): Promise<SavedBlock> {
+    const error = validateContentName(name, 'block');
+    if (error) throw new Error(error);
+    const store = this.requireSavedBlockStore();
+    const blocks = await store.list();
+    const existing = blocks.find((item) => item.id === savedBlockId);
+    if (!existing) throw new Error(`Saved block not found: ${savedBlockId}`);
+    const updated: SavedBlock = {
+      ...deepClone(existing),
+      name: cleanContentName(name, existing.name),
+    };
+    await store.save(deepClone(updated));
+    return updated;
+  }
+
+  async duplicateSavedBlock(savedBlockId: string, name?: string): Promise<SavedBlock> {
+    let explicit: string | undefined;
+    if (name !== undefined) {
+      const error = validateContentName(name, 'block');
+      if (error) throw new Error(error);
+      explicit = name.trim();
+    }
+    const store = this.requireSavedBlockStore();
+    const blocks = await store.list();
+    const source = blocks.find((item) => item.id === savedBlockId);
+    if (!source) throw new Error(`Saved block not found: ${savedBlockId}`);
+    const copyName = explicit ?? cleanContentName(`${source.name} (copy)`, 'Untitled block copy');
+    const copy: SavedBlock = {
+      id: this.idGenerator('saved-block'),
+      name: copyName,
+      block: deepClone(source.block),
+      createdAt: this.now(),
+    };
+    await store.save(deepClone(copy));
+    return copy;
+  }
+
   async deleteSavedBlock(savedBlockId: string): Promise<void> {
     await this.requireSavedBlockStore().remove(savedBlockId);
   }
@@ -986,11 +1069,54 @@ export class Editor {
   async saveTemplate(name: string, design?: Design): Promise<Template> {
     const template: Template = {
       id: this.idGenerator('template'),
-      name: name.trim() || 'Untitled template',
+      name: this.normalizeSaveName(name, 'Untitled template', 'template'),
       design: deepClone(design ?? this.state.design),
     };
     await this.requireTemplateStore().save(deepClone(template));
     return template;
+  }
+
+  async renameTemplate(templateId: string, name: string): Promise<Template> {
+    const error = validateContentName(name, 'template');
+    if (error) throw new Error(error);
+    if (cloneStarterTemplates().some((template) => template.id === templateId)) {
+      throw new Error('Built-in templates cannot be modified');
+    }
+    const store = this.requireTemplateStore();
+    const templates = await store.list();
+    const existing = templates.find((template) => template.id === templateId);
+    if (!existing) throw new Error(`Template not found: ${templateId}`);
+    const updated: Template = {
+      ...deepClone(existing),
+      name: cleanContentName(name, existing.name),
+    };
+    await store.save(deepClone(updated));
+    return updated;
+  }
+
+  async duplicateTemplate(templateId: string, name?: string): Promise<Template> {
+    let explicit: string | undefined;
+    if (name !== undefined) {
+      const error = validateContentName(name, 'template');
+      if (error) throw new Error(error);
+      explicit = name.trim();
+    }
+    const store = this.requireTemplateStore();
+    const stored = await store.list();
+    const source =
+      stored.find((template) => template.id === templateId) ??
+      cloneStarterTemplates().find((template) => template.id === templateId);
+    if (!source) throw new Error(`Template not found: ${templateId}`);
+    const copyName =
+      explicit ?? cleanContentName(`${source.name} (copy)`, 'Untitled template copy');
+    const copy: Template = {
+      id: this.idGenerator('template'),
+      name: copyName,
+      ...(source.description ? { description: source.description } : {}),
+      design: setDesignName(deepClone(source.design), copyName),
+    };
+    await store.save(deepClone(copy));
+    return copy;
   }
 
   loadTemplate(templateId: string): Promise<void>;

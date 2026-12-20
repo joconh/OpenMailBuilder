@@ -17,5 +17,6 @@ export * from './merge-tags.js';
 export * from './rich-text.js';
 export * from './media.js';
 export * from './design-library.js';
+export * from './saved-content.js';
 export * from './templates.js';
 export * from './editor.js';

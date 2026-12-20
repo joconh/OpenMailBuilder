@@ -917,6 +917,126 @@ test('previews, searches, renames and safely restores saved versions', async ({ 
   await expect(page.getByTestId('prop-email-name')).not.toHaveValue('Changed after snapshot');
 });
 
+test('manages saved templates and content with previews, filters and validation', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>Reusable offer</p>');
+
+  // Save both the row and block for reuse.
+  await page.getByTestId('rows-tab').click();
+  await page.getByTestId('save-row-name').fill('Offer row');
+  await page.getByTestId('save-row-btn').click();
+  await expect(page.getByTestId('toast')).toContainText('Row saved');
+
+  await page.getByTestId('saved-tab').click();
+  await page.getByTestId('save-block-name').fill('Offer block');
+  await page.getByTestId('save-block-btn').click();
+  await expect(page.getByTestId('saved-block-item-0')).toContainText('Offer block');
+  await expect(page.getByTestId('saved-row-item-0')).toContainText('Offer row');
+  expect(await page.getByTestId('saved-block-preview-0').getAttribute('srcdoc')).toContain(
+    'Reusable offer',
+  );
+  expect(await page.getByTestId('saved-row-preview-0').getAttribute('srcdoc')).toContain(
+    'Reusable offer',
+  );
+
+  // Search and filters narrow the lists, with dedicated no-match states.
+  await page.getByTestId('saved-search').fill('Offer row');
+  await expect(page.getByTestId('saved-row-item-0')).toContainText('Offer row');
+  await expect(page.getByTestId('saved-block-item-0')).toHaveCount(0);
+  await page.getByTestId('saved-search').fill('missing');
+  await expect(page.getByTestId('saved-blocks-no-match')).toBeVisible();
+  await expect(page.getByTestId('saved-rows-no-match')).toBeVisible();
+  await page.getByTestId('saved-search').fill('');
+  await page.getByTestId('saved-filter-blocks').click();
+  await expect(page.getByTestId('saved-block-item-0')).toBeVisible();
+  await expect(page.getByTestId('saved-row-item-0')).toHaveCount(0);
+  await page.getByTestId('saved-filter-rows').click();
+  await expect(page.getByTestId('saved-row-item-0')).toBeVisible();
+  await page.getByTestId('saved-filter-all').click();
+
+  // Rename validates inline and duplicate adds a copy.
+  await page.getByTestId('rename-saved-block-0').click();
+  await page.getByTestId('rename-saved-block-input-0').fill('   ');
+  await page.getByTestId('rename-saved-block-save-0').click();
+  await expect(page.getByTestId('rename-saved-block-error-0')).toContainText(
+    'Block name is required',
+  );
+  await page.getByTestId('rename-saved-block-input-0').fill('Offer CTA');
+  await page.getByTestId('rename-saved-block-save-0').click();
+  await expect(page.getByTestId('saved-block-item-0')).toContainText('Offer CTA');
+  await page.getByTestId('duplicate-saved-row-0').click();
+  await expect(page.locator('[data-testid^="saved-row-item-"]')).toHaveCount(2);
+  await expect(page.getByTestId('saved-rows-list')).toContainText('Offer row (copy)');
+
+  // Deleting asks for confirmation and can be cancelled.
+  await page.getByTestId('delete-saved-block-0').click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Delete saved block?');
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.locator('[data-testid^="saved-block-item-"]')).toHaveCount(1);
+  await page.getByTestId('delete-saved-block-0').click();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.getByTestId('saved-blocks-empty')).toBeVisible();
+
+  // Templates have previews, search, filters, validation and actions.
+  await page.getByTestId('templates-tab').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(3);
+  expect(await page.getByTestId('template-preview-0').getAttribute('srcdoc')).toContain('Welcome');
+  await page.getByTestId('save-template-name').fill('Offer template');
+  await page.getByTestId('save-template-btn').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(4);
+  let customIndex = await page
+    .locator('.omb-template-card')
+    .filter({ hasText: 'Offer template' })
+    .evaluate((el) => Number(el.dataset.testid!.replace('template-card-', '')));
+  expect(await page.getByTestId(`template-preview-${customIndex}`).getAttribute('srcdoc')).toContain(
+    'Reusable offer',
+  );
+
+  await page.getByTestId('template-search').fill('onboarding');
+  await expect(page.locator('.omb-template-card')).toHaveCount(1);
+  await expect(page.locator('.omb-template-card')).toContainText('Welcome email');
+  await page.getByTestId('template-search').fill('missing');
+  await expect(page.getByTestId('templates-empty')).toContainText('No templates match');
+  await page.getByTestId('template-search').fill('');
+  await page.getByTestId('template-filter-custom').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(1);
+  await page.getByTestId('template-filter-starters').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(3);
+  await page.getByTestId('template-filter-all').click();
+
+  await page.getByTestId(`rename-template-${customIndex}`).click();
+  await page.getByTestId(`rename-template-input-${customIndex}`).fill('');
+  await page.getByTestId(`rename-template-save-${customIndex}`).click();
+  await expect(page.getByTestId(`rename-template-error-${customIndex}`)).toContainText(
+    'Template name is required',
+  );
+  await page.getByTestId(`rename-template-input-${customIndex}`).fill('Renamed template');
+  await page.getByTestId(`rename-template-save-${customIndex}`).click();
+  await expect(page.locator('.omb-template-card').filter({ hasText: 'Renamed template' })).toHaveCount(1);
+
+  await page.getByTestId('duplicate-template-0').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(5);
+  await expect(page.locator('.omb-template-list')).toContainText('Welcome email (copy)');
+  customIndex = await page
+    .locator('.omb-template-card')
+    .filter({ hasText: 'Renamed template' })
+    .evaluate((el) => Number(el.dataset.testid!.replace('template-card-', '')));
+  await page.getByTestId(`delete-template-${customIndex}`).click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Delete template?');
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(4);
+
+  // Using a template with existing content confirms and keeps the replacement undoable.
+  await page.getByTestId('use-template-0').click();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Use this template?');
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.getByTestId('blocks-tab')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('email-canvas')).toContainText('Welcome');
+  await page.getByTestId('undo-btn').click();
+  await expect(page.locator('[data-block-type="text"]').last()).toContainText('Reusable offer');
+});
+
 test('supports accessible keyboard editing and exposes touch-friendly controls', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
@@ -983,6 +1103,22 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await page.getByTestId('rename-draft-0').click();
   await expectTouchTargets('designs rename form');
   await page.getByTestId('draft-rename-cancel-0').click();
+  await page.getByTestId('saved-tab').click();
+  await expect(page.getByTestId('saved-panel')).toBeVisible();
+  await expectTouchTargets('saved content panel');
+  await page.getByTestId('save-block-name').fill('Touch block');
+  await page.getByTestId('save-block-btn').click();
+  await expect(page.getByTestId('saved-block-item-0')).toContainText('Touch block');
+  await expectTouchTargets('saved content panel with items');
+  await page.getByTestId('rename-saved-block-0').click();
+  await expectTouchTargets('saved content rename form');
+  await page.getByTestId('rename-saved-block-cancel-0').click();
+  await page.getByTestId('templates-tab').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(3);
+  await expectTouchTargets('templates panel');
+  await page.getByTestId('save-template-btn').click();
+  await expect(page.locator('.omb-template-card')).toHaveCount(4);
+  await expectTouchTargets('templates panel with custom template');
   await page.getByTestId('history-tab').click();
   await page.getByTestId('version-name').fill('Touch version');
   await page.getByTestId('save-version-btn').click();
