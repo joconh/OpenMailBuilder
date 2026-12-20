@@ -286,7 +286,28 @@ export interface Design {
   body: BodySettings;
   rows: Row[];
   mergeTags: string[];
+  /** Design-specific brand overrides layered over the editor configuration brand kit. */
+  brand?: Partial<BrandKit>;
 }
+
+export interface BrandKit {
+  primaryColor: string;
+  secondaryColor: string;
+  backgroundColor: string;
+  textColor: string;
+  linkColor: string;
+  fontFamily: string;
+  buttonTextColor: string;
+  buttonBorderRadius: number;
+  buttonFontSize: number;
+  buttonFontWeight: number;
+  contentWidth: number;
+  rowPadding: number;
+  columnPadding: number;
+  blockPadding: number;
+}
+
+export type ResolvedBrandKit = Readonly<BrandKit>;
 
 export type Selection =
   | { kind: 'design' }
@@ -643,6 +664,8 @@ export interface EditorDefaults {
   blocks?: {
     [K in BuiltInBlockType]?: Partial<Extract<Block, { type: K }>>;
   };
+  /** Brand defaults applied before explicit body/row/block defaults. */
+  brandKit?: Partial<BrandKit>;
 }
 
 export interface EditorRestrictions {
@@ -661,6 +684,8 @@ export interface EditorConfiguration {
   localization?: EditorLocalization;
   restrictions?: EditorRestrictions;
   defaults?: EditorDefaults;
+  /** Global brand defaults inherited by new designs, rows and blocks. */
+  brandKit?: Partial<BrandKit>;
 }
 
 export interface ResolvedEditorConfiguration {
@@ -672,6 +697,8 @@ export interface ResolvedEditorConfiguration {
   messages: EditorMessages;
   restrictions: EditorRestrictions;
   defaults: EditorDefaults;
+  /** Read-only resolved brand defaults from configuration. */
+  brandKit: ResolvedBrandKit;
 }
 
 export interface EditorOptions {

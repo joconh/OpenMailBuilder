@@ -10,6 +10,7 @@ import {
   findBlock,
   linkTextHtml,
   resolveVideoThumbnailForHref,
+  type BrandKit,
   type ConditionOperator,
   type DisplayCondition,
   type Editor,
@@ -154,6 +155,72 @@ const panelIcon = computed(() => {
 
 const fontOptions = computed(() => config.value.fonts);
 const colorGroups = computed(() => config.value.colorGroups);
+const brand = computed(() => {
+  // Read design so the computed updates when editor state changes.
+  void design.value;
+  return props.editor.getBrandKit();
+});
+const defaultBrand = computed(() => props.editor.getDefaultBrandKit());
+const designBrandOverrides = computed(() => design.value.brand ?? {});
+const brandFontOptions = computed(() => {
+  const options = fontOptions.value;
+  if (options.some((font) => font.family === brand.value.fontFamily)) return options;
+  return [
+    { name: brand.value.fontFamily || 'Custom', family: brand.value.fontFamily },
+    ...options,
+  ];
+});
+const textColorOverridden = computed(
+  () => !!textBlock.value && textBlock.value.color !== brand.value.textColor,
+);
+const textFontOverridden = computed(() => {
+  const current = textBlock.value?.fontFamily;
+  return !!textBlock.value && !!current && current !== brand.value.fontFamily;
+});
+const buttonBrandOverrides = computed(() => {
+  const current = buttonBlock.value;
+  return {
+    background: !!current && current.backgroundColor !== brand.value.primaryColor,
+    color: !!current && current.color !== brand.value.buttonTextColor,
+    radius: !!current && current.borderRadius !== brand.value.buttonBorderRadius,
+    fontSize: !!current && current.fontSize !== brand.value.buttonFontSize,
+    fontWeight:
+      !!current &&
+      (current.fontWeight ?? brand.value.buttonFontWeight) !== brand.value.buttonFontWeight,
+  };
+});
+const dividerColorOverridden = computed(
+  () => !!dividerBlock.value && dividerBlock.value.color !== brand.value.secondaryColor,
+);
+const socialBrandOverrides = computed(() => {
+  const current = socialBlock.value;
+  return {
+    background: !!current && current.backgroundColor !== brand.value.primaryColor,
+    color: !!current && current.color !== brand.value.buttonTextColor,
+  };
+});
+const menuBrandOverrides = computed(() => {
+  const current = menuBlock.value;
+  return {
+    color: !!current && current.color !== brand.value.primaryColor,
+    fontFamily:
+      !!current && current.fontFamily !== undefined && current.fontFamily !== brand.value.fontFamily,
+  };
+});
+const tableBrandOverrides = computed(() => {
+  const current = tableBlock.value;
+  return {
+    headerBackground: !!current && current.headerBackgroundColor !== brand.value.primaryColor,
+    headerColor: !!current && current.headerColor !== brand.value.buttonTextColor,
+    border: !!current && current.borderColor !== brand.value.secondaryColor,
+    cell: !!current && current.cellColor !== brand.value.textColor,
+  };
+});
+const blockPaddingOverridden = computed(() => {
+  const current = block.value;
+  if (!current || !('padding' in current) || !current.padding) return false;
+  return !paddingMatchesBrand(current.padding, brand.value.blockPadding);
+});
 
 const newTag = ref('');
 const uploadError = ref('');
@@ -183,6 +250,143 @@ function inputOptionalNumber(event: Event): number | undefined {
 
 function inputChecked(event: Event): boolean {
   return (event.target as HTMLInputElement).checked;
+}
+
+function paddingMatchesBrand(padding: Padding, value: number): boolean {
+  return (
+    padding.top === value &&
+    padding.right === value &&
+    padding.bottom === value &&
+    padding.left === value
+  );
+}
+
+function uniformPadding(value: number): Padding {
+  return { top: value, right: value, bottom: value, left: value };
+}
+
+function bodyBrandOverridden(
+  field: 'backgroundColor' | 'contentWidth' | 'fontFamily' | 'textColor' | 'linkColor',
+): boolean {
+  const current = field === 'linkColor' ? (design.value.body.linkColor ?? '') : design.value.body[field];
+  return current !== brand.value[field];
+}
+
+function resetBodyBrand(
+  field: 'backgroundColor' | 'contentWidth' | 'fontFamily' | 'textColor' | 'linkColor',
+): void {
+  if (field === 'linkColor') {
+    updateBodyField('linkColor', brand.value.linkColor || undefined);
+    return;
+  }
+  updateBodyField(field, brand.value[field]);
+}
+
+function rowPaddingOverridden(): boolean {
+  const current = row.value;
+  return !!current && !paddingMatchesBrand(current.padding, brand.value.rowPadding);
+}
+
+function resetRowPadding(): void {
+  const current = row.value;
+  if (!current) return;
+  props.editor.updateRow(
+    current.id,
+    { padding: uniformPadding(brand.value.rowPadding) },
+    { coalesceKey: `${current.id}:padding:brand` },
+  );
+}
+
+function columnPaddingOverridden(): boolean {
+  const current = selectedColumn.value;
+  return !!current && !paddingMatchesBrand(current.column.padding, brand.value.columnPadding);
+}
+
+function resetColumnPadding(): void {
+  const current = selectedColumn.value;
+  if (!current) return;
+  props.editor.updateColumn(
+    current.row.id,
+    current.column.id,
+    { padding: uniformPadding(brand.value.columnPadding) },
+    { coalesceKey: `${current.column.id}:padding:brand` },
+  );
+}
+
+function resetTextColor(): void {
+  updateBlockField('color', brand.value.textColor);
+}
+
+function resetTextFont(): void {
+  updateBlockField('fontFamily', brand.value.fontFamily);
+}
+
+function resetButtonBrand(
+  field: 'backgroundColor' | 'color' | 'borderRadius' | 'fontSize' | 'fontWeight',
+): void {
+  const value =
+    field === 'backgroundColor'
+      ? brand.value.primaryColor
+      : field === 'color'
+        ? brand.value.buttonTextColor
+        : field === 'borderRadius'
+          ? brand.value.buttonBorderRadius
+          : field === 'fontSize'
+            ? brand.value.buttonFontSize
+            : brand.value.buttonFontWeight;
+  updateBlockField(field, value);
+}
+
+function resetDividerColor(): void {
+  updateBlockField('color', brand.value.secondaryColor);
+}
+
+function resetSocialBrand(field: 'backgroundColor' | 'color'): void {
+  updateBlockField(
+    field,
+    field === 'backgroundColor' ? brand.value.primaryColor : brand.value.buttonTextColor,
+  );
+}
+
+function resetMenuBrand(field: 'color' | 'fontFamily'): void {
+  updateBlockField(field, field === 'color' ? brand.value.primaryColor : brand.value.fontFamily);
+}
+
+function resetTableBrand(
+  field: 'headerBackgroundColor' | 'headerColor' | 'borderColor' | 'cellColor',
+): void {
+  const value =
+    field === 'headerBackgroundColor'
+      ? brand.value.primaryColor
+      : field === 'headerColor'
+        ? brand.value.buttonTextColor
+        : field === 'borderColor'
+          ? brand.value.secondaryColor
+          : brand.value.textColor;
+  updateBlockField(field, value);
+}
+
+function resetBlockPadding(): void {
+  updateBlockField('padding', uniformPadding(brand.value.blockPadding));
+}
+
+function updateBrandField(field: keyof BrandKit, value: unknown): void {
+  props.editor.updateBrandKit(
+    { [field]: value } as Partial<BrandKit>,
+    { coalesceKey: `brand:${field}` },
+  );
+}
+
+function resetBrandField(field: keyof BrandKit): void {
+  props.editor.resetBrandKit(field);
+}
+
+function resetAllBrand(): void {
+  props.editor.resetBrandKit();
+}
+
+function brandFieldOverridden(field: keyof BrandKit): boolean {
+  return designBrandOverrides.value[field] !== undefined;
 }
 
 function updateBodyField(field: string, value: unknown) {
@@ -619,6 +823,7 @@ async function onImageFile(event: Event) {
       v-if="row || block || selectedColumn"
       type="button"
       class="omb-link-btn"
+      data-testid="props-back-to-design"
       @click="editor.select({ kind: 'design' })"
     >
       Email
@@ -639,7 +844,25 @@ async function onImageFile(event: Event) {
       </label>
 
       <div class="omb-field">
-        <span>Padding</span>
+        <div class="omb-field-head">
+          <span>Padding</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: rowPaddingOverridden() }"
+            data-testid="brand-state-row-padding"
+          >
+            {{ rowPaddingOverridden() ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="rowPaddingOverridden()"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-row-padding"
+            @click="resetRowPadding"
+          >
+            Reset
+          </button>
+        </div>
         <div class="omb-padding-grid">
           <label v-for="side in paddingSides" :key="side">
             <span>{{ side }}</span>
@@ -836,7 +1059,25 @@ async function onImageFile(event: Event) {
       </label>
 
       <div class="omb-field">
-        <span>Padding</span>
+        <div class="omb-field-head">
+          <span>Padding</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: columnPaddingOverridden() }"
+            data-testid="brand-state-column-padding"
+          >
+            {{ columnPaddingOverridden() ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="columnPaddingOverridden()"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-column-padding"
+            @click="resetColumnPadding"
+          >
+            Reset
+          </button>
+        </div>
         <div class="omb-padding-grid">
           <label v-for="side in paddingSides" :key="side">
             <span>{{ side }}</span>
@@ -1016,29 +1257,70 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
-      <div v-if="colorGroups.length" class="omb-color-groups">
-        <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
-          <span class="omb-color-group-name">{{ group.name }}</span>
-          <div class="omb-color-swatches">
-            <button
-              v-for="(color, index) in group.colors"
-              :key="`${group.name}-${index}`"
-              type="button"
-              class="omb-color-swatch"
-              :style="{ backgroundColor: color }"
-              :title="color"
-              :aria-label="`${group.name} ${color}`"
-              :data-testid="`color-swatch-${group.name}-${index}`"
-              @click="updateTextColor(color)"
-            />
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Text color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: textColorOverridden }"
+            data-testid="brand-state-text-color"
+          >
+            {{ textColorOverridden ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="textColorOverridden"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-text-color"
+            @click="resetTextColor"
+          >
+            Reset
+          </button>
+        </div>
+        <div v-if="colorGroups.length" class="omb-color-groups">
+          <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
+            <span class="omb-color-group-name">{{ group.name }}</span>
+            <div class="omb-color-swatches">
+              <button
+                v-for="(color, index) in group.colors"
+                :key="`${group.name}-${index}`"
+                type="button"
+                class="omb-color-swatch"
+                :style="{ backgroundColor: color }"
+                :title="color"
+                :aria-label="`${group.name} ${color}`"
+                :data-testid="`color-swatch-${group.name}-${index}`"
+                @click="updateTextColor(color)"
+              />
+            </div>
           </div>
         </div>
+        <span v-else class="omb-panel-hint">Use the formatting toolbar or color palette to override.</span>
       </div>
-      <label class="omb-field">
-        <span>Font family</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Font family</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: textFontOverridden }"
+            data-testid="brand-state-text-font"
+          >
+            {{ textFontOverridden ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="textFontOverridden"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-text-font"
+            @click="resetTextFont"
+          >
+            Reset
+          </button>
+        </div>
         <select
           :value="textBlock.fontFamily ?? ''"
           data-testid="prop-text-font"
+          aria-label="Font family"
           @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
         >
           <option value="">Use email default</option>
@@ -1046,7 +1328,7 @@ async function onImageFile(event: Event) {
             {{ font.name }}
           </option>
         </select>
-      </label>
+      </div>
     </InspectorSection>
   </template>
 
@@ -1187,43 +1469,117 @@ async function onImageFile(event: Event) {
       </div>
     </InspectorSection>
     <InspectorSection title="Style" section-id="block-style">
-      <label class="omb-field">
-        <span>Background color</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Background color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: buttonBrandOverrides.background }"
+            data-testid="brand-state-button-bg"
+          >
+            {{ buttonBrandOverrides.background ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="buttonBrandOverrides.background"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-button-bg"
+            @click="resetButtonBrand('backgroundColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="buttonBlock.backgroundColor"
           label="Button background color"
           test-id="prop-button-bg"
           @update:model-value="updateBlockField('backgroundColor', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Text color</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Text color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: buttonBrandOverrides.color }"
+            data-testid="brand-state-button-color"
+          >
+            {{ buttonBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="buttonBrandOverrides.color"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-button-color"
+            @click="resetButtonBrand('color')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="buttonBlock.color"
           label="Button text color"
           test-id="prop-button-color"
           @update:model-value="updateBlockField('color', $event)"
         />
-      </label>
+      </div>
       <div class="omb-field-grid">
-        <label class="omb-field">
-          <span>Font size</span>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Font size</span>
+            <span
+              class="omb-brand-flag"
+              :class="{ overridden: buttonBrandOverrides.fontSize }"
+              data-testid="brand-state-button-size"
+            >
+              {{ buttonBrandOverrides.fontSize ? 'Overridden' : 'Inherited' }}
+            </span>
+            <button
+              v-if="buttonBrandOverrides.fontSize"
+              type="button"
+              class="omb-brand-reset"
+              data-testid="brand-reset-button-size"
+              @click="resetButtonBrand('fontSize')"
+            >
+              Reset
+            </button>
+          </div>
           <input
             type="number"
             min="8"
             :value="buttonBlock.fontSize"
+            aria-label="Button font size"
             @input="updateBlockField('fontSize', inputNumber($event))"
           />
-        </label>
-        <label class="omb-field">
-          <span>Corner radius</span>
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Corner radius</span>
+            <span
+              class="omb-brand-flag"
+              :class="{ overridden: buttonBrandOverrides.radius }"
+              data-testid="brand-state-button-radius"
+            >
+              {{ buttonBrandOverrides.radius ? 'Overridden' : 'Inherited' }}
+            </span>
+            <button
+              v-if="buttonBrandOverrides.radius"
+              type="button"
+              class="omb-brand-reset"
+              data-testid="brand-reset-button-radius"
+              @click="resetButtonBrand('borderRadius')"
+            >
+              Reset
+            </button>
+          </div>
           <input
             type="number"
             min="0"
             :value="buttonBlock.borderRadius"
+            aria-label="Button corner radius"
             @input="updateBlockField('borderRadius', inputNumber($event))"
           />
-        </label>
+        </div>
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
@@ -1285,8 +1641,26 @@ async function onImageFile(event: Event) {
             @input="updateBlockField('borderWidth', inputNumber($event))"
           />
         </label>
-        <label class="omb-field">
-          <span>Font weight</span>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Font weight</span>
+            <span
+              class="omb-brand-flag"
+              :class="{ overridden: buttonBrandOverrides.fontWeight }"
+              data-testid="brand-state-button-weight"
+            >
+              {{ buttonBrandOverrides.fontWeight ? 'Overridden' : 'Inherited' }}
+            </span>
+            <button
+              v-if="buttonBrandOverrides.fontWeight"
+              type="button"
+              class="omb-brand-reset"
+              data-testid="brand-reset-button-weight"
+              @click="resetButtonBrand('fontWeight')"
+            >
+              Reset
+            </button>
+          </div>
           <input
             type="number"
             min="100"
@@ -1294,9 +1668,10 @@ async function onImageFile(event: Event) {
             step="100"
             :value="buttonBlock.fontWeight ?? 700"
             data-testid="prop-button-font-weight"
+            aria-label="Button font weight"
             @input="updateBlockField('fontWeight', inputNumber($event))"
           />
-        </label>
+        </div>
       </div>
       <label class="omb-field">
         <span>Border style</span>
@@ -1334,15 +1709,33 @@ async function onImageFile(event: Event) {
   <!-- Divider block -->
   <template v-else-if="dividerBlock">
     <InspectorSection title="Style" section-id="block-style">
-      <label class="omb-field">
-        <span>Color</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: dividerColorOverridden }"
+            data-testid="brand-state-divider-color"
+          >
+            {{ dividerColorOverridden ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="dividerColorOverridden"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-divider-color"
+            @click="resetDividerColor"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="dividerBlock.color"
           label="Divider color"
           test-id="prop-divider-color"
           @update:model-value="updateBlockField('color', $event)"
         />
-      </label>
+      </div>
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Thickness</span>
@@ -1483,28 +1876,65 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
-      <label class="omb-field">
-        <span>Font family</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Font family</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: menuBrandOverrides.fontFamily }"
+            data-testid="brand-state-menu-font"
+          >
+            {{ menuBrandOverrides.fontFamily ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="menuBrandOverrides.fontFamily"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-menu-font"
+            @click="resetMenuBrand('fontFamily')"
+          >
+            Reset
+          </button>
+        </div>
         <select
           :value="menuBlock.fontFamily ?? ''"
           data-testid="prop-menu-font"
+          aria-label="Menu font family"
           @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
         >
           <option value="">Use email default</option>
-          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+          <option v-for="font in brandFontOptions" :key="font.family" :value="font.family">
             {{ font.name }}
           </option>
         </select>
-      </label>
-      <label class="omb-field">
-        <span>Link color</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Link color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: menuBrandOverrides.color }"
+            data-testid="brand-state-menu-color"
+          >
+            {{ menuBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="menuBrandOverrides.color"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-menu-color"
+            @click="resetMenuBrand('color')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="menuBlock.color"
           label="Menu link color"
           test-id="prop-menu-color"
           @update:model-value="updateBlockField('color', $event)"
         />
-      </label>
+      </div>
       <label class="omb-field">
         <span>Alignment</span>
         <select :value="menuBlock.align" @change="updateBlockField('align', inputValue($event))">
@@ -1654,42 +2084,114 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('borderRadius', inputNumber($event))"
         />
       </label>
-      <label class="omb-field">
-        <span>Header background</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Header background</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: tableBrandOverrides.headerBackground }"
+            data-testid="brand-state-table-header-bg"
+          >
+            {{ tableBrandOverrides.headerBackground ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="tableBrandOverrides.headerBackground"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-table-header-bg"
+            @click="resetTableBrand('headerBackgroundColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="tableBlock.headerBackgroundColor"
           label="Table header background"
           test-id="prop-table-header-bg"
           @update:model-value="updateBlockField('headerBackgroundColor', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Header text</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Header text</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: tableBrandOverrides.headerColor }"
+            data-testid="brand-state-table-header-color"
+          >
+            {{ tableBrandOverrides.headerColor ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="tableBrandOverrides.headerColor"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-table-header-color"
+            @click="resetTableBrand('headerColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="tableBlock.headerColor"
           label="Table header text"
           test-id="prop-table-header-color"
           @update:model-value="updateBlockField('headerColor', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Border color</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Border color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: tableBrandOverrides.border }"
+            data-testid="brand-state-table-border-color"
+          >
+            {{ tableBrandOverrides.border ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="tableBrandOverrides.border"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-table-border-color"
+            @click="resetTableBrand('borderColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="tableBlock.borderColor"
           label="Table border color"
           test-id="prop-table-border-color"
           @update:model-value="updateBlockField('borderColor', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Cell text</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Cell text</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: tableBrandOverrides.cell }"
+            data-testid="brand-state-table-cell-color"
+          >
+            {{ tableBrandOverrides.cell ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="tableBrandOverrides.cell"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-table-cell-color"
+            @click="resetTableBrand('cellColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="tableBlock.cellColor"
           label="Table cell text"
           test-id="prop-table-cell-color"
           @update:model-value="updateBlockField('cellColor', $event)"
         />
-      </label>
+      </div>
       <label class="omb-field">
         <span>Font size</span>
         <input
@@ -1765,24 +2267,60 @@ async function onImageFile(event: Event) {
       </div>
     </InspectorSection>
     <InspectorSection title="Style" section-id="block-style">
-      <label class="omb-field">
-        <span>Text color</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Text color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: socialBrandOverrides.color }"
+            data-testid="brand-state-social-color"
+          >
+            {{ socialBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="socialBrandOverrides.color"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-social-color"
+            @click="resetSocialBrand('color')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="socialBlock.color"
           label="Social text color"
           test-id="prop-social-color"
           @update:model-value="updateBlockField('color', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Background color</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Background color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: socialBrandOverrides.background }"
+            data-testid="brand-state-social-bg"
+          >
+            {{ socialBrandOverrides.background ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="socialBrandOverrides.background"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-social-bg"
+            @click="resetSocialBrand('backgroundColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="socialBlock.backgroundColor"
           label="Social background color"
           test-id="prop-social-bg"
           @update:model-value="updateBlockField('backgroundColor', $event)"
         />
-      </label>
+      </div>
       <div class="omb-field-grid">
         <label class="omb-field">
           <span>Font size</span>
@@ -2251,7 +2789,25 @@ async function onImageFile(event: Event) {
     section-id="spacing"
   >
     <div class="omb-field omb-padding-section">
-      <span>Padding</span>
+      <div class="omb-field-head">
+        <span>Padding</span>
+        <span
+          class="omb-brand-flag"
+          :class="{ overridden: blockPaddingOverridden }"
+          data-testid="brand-state-block-padding"
+        >
+          {{ blockPaddingOverridden ? 'Overridden' : 'Inherited' }}
+        </span>
+        <button
+          v-if="blockPaddingOverridden"
+          type="button"
+          class="omb-brand-reset"
+          data-testid="brand-reset-block-padding"
+          @click="resetBlockPadding"
+        >
+          Reset
+        </button>
+      </div>
       <div class="omb-padding-grid">
         <label v-for="side in paddingSides" :key="side">
           <span>{{ side }}</span>
@@ -2399,17 +2955,53 @@ async function onImageFile(event: Event) {
       </div>
     </InspectorSection>
     <InspectorSection title="Layout & typography" section-id="design-theme">
-      <label class="omb-field">
-        <span>Background</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Background</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: bodyBrandOverridden('backgroundColor') }"
+            data-testid="brand-state-body-bg"
+          >
+            {{ bodyBrandOverridden('backgroundColor') ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="bodyBrandOverridden('backgroundColor')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-body-bg"
+            @click="resetBodyBrand('backgroundColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="design.body.backgroundColor"
           label="Email background"
           test-id="prop-body-bg"
           @update:model-value="updateBodyField('backgroundColor', $event)"
         />
-      </label>
-      <label class="omb-field">
-        <span>Content width: {{ design.body.contentWidth }}px</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Content width: {{ design.body.contentWidth }}px</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: bodyBrandOverridden('contentWidth') }"
+            data-testid="brand-state-body-width"
+          >
+            {{ bodyBrandOverridden('contentWidth') ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="bodyBrandOverridden('contentWidth')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-body-width"
+            @click="resetBodyBrand('contentWidth')"
+          >
+            Reset
+          </button>
+        </div>
         <input
           type="range"
           min="320"
@@ -2417,30 +3009,68 @@ async function onImageFile(event: Event) {
           step="10"
           :value="design.body.contentWidth"
           data-testid="prop-content-width"
+          aria-label="Content width"
           @input="updateBodyField('contentWidth', inputNumber($event))"
         />
-      </label>
-      <label class="omb-field">
-        <span>Font family</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Font family</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: bodyBrandOverridden('fontFamily') }"
+            data-testid="brand-state-body-font"
+          >
+            {{ bodyBrandOverridden('fontFamily') ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="bodyBrandOverridden('fontFamily')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-body-font"
+            @click="resetBodyBrand('fontFamily')"
+          >
+            Reset
+          </button>
+        </div>
         <select
           :value="design.body.fontFamily"
           data-testid="prop-body-font"
+          aria-label="Font family"
           @change="updateBodyField('fontFamily', inputValue($event))"
         >
           <option v-for="font in fontOptions" :key="font.family" :value="font.family">
             {{ font.name }}
           </option>
         </select>
-      </label>
-      <label class="omb-field">
-        <span>Default text color</span>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Default text color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: bodyBrandOverridden('textColor') }"
+            data-testid="brand-state-body-text"
+          >
+            {{ bodyBrandOverridden('textColor') ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="bodyBrandOverridden('textColor')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-body-text"
+            @click="resetBodyBrand('textColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="design.body.textColor"
           label="Default text color"
           test-id="prop-body-text-color"
           @update:model-value="updateBodyField('textColor', $event)"
         />
-      </label>
+      </div>
       <div v-if="colorGroups.length" class="omb-color-groups">
         <div v-for="group in colorGroups" :key="group.name" class="omb-color-group">
           <span class="omb-color-group-name">{{ group.name }}</span>
@@ -2459,8 +3089,26 @@ async function onImageFile(event: Event) {
           </div>
         </div>
       </div>
-      <label class="omb-field">
-        <span>Link color</span>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Link color</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: bodyBrandOverridden('linkColor') }"
+            data-testid="brand-state-body-link"
+          >
+            {{ bodyBrandOverridden('linkColor') ? 'Overridden' : 'Inherited' }}
+          </span>
+          <button
+            v-if="bodyBrandOverridden('linkColor')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-body-link"
+            @click="resetBodyBrand('linkColor')"
+          >
+            Reset
+          </button>
+        </div>
         <ColorField
           :model-value="design.body.linkColor ?? ''"
           label="Link color"
@@ -2468,7 +3116,268 @@ async function onImageFile(event: Event) {
           test-id="prop-body-link-color"
           @update:model-value="updateBodyField('linkColor', $event || undefined)"
         />
-      </label>
+      </div>
+    </InspectorSection>
+    <InspectorSection title="Brand styles" section-id="design-brand-kit">
+      <p class="omb-panel-hint">
+        Global defaults inherited by new designs, rows and blocks. Override any element in its
+        inspector, then reset it back to these brand styles.
+      </p>
+      <div class="omb-brand-grid">
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Primary color</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('primaryColor') }" data-testid="brand-state-primaryColor">
+              {{ brandFieldOverridden('primaryColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('primaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-primaryColor" @click="resetBrandField('primaryColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.primaryColor"
+            label="Brand primary color"
+            test-id="brand-primary-color"
+            @update:model-value="updateBrandField('primaryColor', $event)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Secondary color</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('secondaryColor') }" data-testid="brand-state-secondaryColor">
+              {{ brandFieldOverridden('secondaryColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('secondaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-secondaryColor" @click="resetBrandField('secondaryColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.secondaryColor"
+            label="Brand secondary color"
+            test-id="brand-secondary-color"
+            @update:model-value="updateBrandField('secondaryColor', $event)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Background</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('backgroundColor') }" data-testid="brand-state-backgroundColor">
+              {{ brandFieldOverridden('backgroundColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('backgroundColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-backgroundColor" @click="resetBrandField('backgroundColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.backgroundColor"
+            label="Brand background color"
+            test-id="brand-background-color"
+            @update:model-value="updateBrandField('backgroundColor', $event)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Text color</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('textColor') }" data-testid="brand-state-textColor">
+              {{ brandFieldOverridden('textColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('textColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-textColor" @click="resetBrandField('textColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.textColor"
+            label="Brand text color"
+            test-id="brand-text-color"
+            @update:model-value="updateBrandField('textColor', $event)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Link color</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('linkColor') }" data-testid="brand-state-linkColor">
+              {{ brandFieldOverridden('linkColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('linkColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-linkColor" @click="resetBrandField('linkColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.linkColor"
+            label="Brand link color"
+            placeholder="Default"
+            test-id="brand-link-color"
+            @update:model-value="updateBrandField('linkColor', $event)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Font family</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('fontFamily') }" data-testid="brand-state-fontFamily">
+              {{ brandFieldOverridden('fontFamily') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('fontFamily')" type="button" class="omb-brand-reset" data-testid="brand-reset-fontFamily" @click="resetBrandField('fontFamily')">Reset</button>
+          </div>
+          <select
+            :value="brand.fontFamily"
+            aria-label="Brand font family"
+            data-testid="brand-font"
+            @change="updateBrandField('fontFamily', inputValue($event))"
+          >
+            <option v-for="font in brandFontOptions" :key="font.family" :value="font.family">
+              {{ font.name }}
+            </option>
+          </select>
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Button text color</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonTextColor') }" data-testid="brand-state-buttonTextColor">
+              {{ brandFieldOverridden('buttonTextColor') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('buttonTextColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonTextColor" @click="resetBrandField('buttonTextColor')">Reset</button>
+          </div>
+          <ColorField
+            :model-value="brand.buttonTextColor"
+            label="Brand button text color"
+            test-id="brand-button-text-color"
+            @update:model-value="updateBrandField('buttonTextColor', $event)"
+          />
+        </div>
+      </div>
+      <div class="omb-field-grid">
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Button radius</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonBorderRadius') }" data-testid="brand-state-buttonBorderRadius">
+              {{ brandFieldOverridden('buttonBorderRadius') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('buttonBorderRadius')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonBorderRadius" @click="resetBrandField('buttonBorderRadius')">Reset</button>
+          </div>
+          <input
+            type="number"
+            min="0"
+            :value="brand.buttonBorderRadius"
+            data-testid="brand-button-radius"
+            aria-label="Brand button radius"
+            @input="updateBrandField('buttonBorderRadius', inputNumber($event))"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Button font size</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonFontSize') }" data-testid="brand-state-buttonFontSize">
+              {{ brandFieldOverridden('buttonFontSize') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('buttonFontSize')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontSize" @click="resetBrandField('buttonFontSize')">Reset</button>
+          </div>
+          <input
+            type="number"
+            min="8"
+            :value="brand.buttonFontSize"
+            data-testid="brand-button-font-size"
+            aria-label="Brand button font size"
+            @input="updateBrandField('buttonFontSize', inputNumber($event))"
+          />
+        </div>
+      </div>
+      <div class="omb-field-grid">
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Button font weight</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonFontWeight') }" data-testid="brand-state-buttonFontWeight">
+              {{ brandFieldOverridden('buttonFontWeight') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('buttonFontWeight')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontWeight" @click="resetBrandField('buttonFontWeight')">Reset</button>
+          </div>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="brand.buttonFontWeight"
+            data-testid="brand-button-font-weight"
+            aria-label="Brand button font weight"
+            @input="updateBrandField('buttonFontWeight', inputNumber($event))"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Content width: {{ brand.contentWidth }}px</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('contentWidth') }" data-testid="brand-state-contentWidth">
+              {{ brandFieldOverridden('contentWidth') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('contentWidth')" type="button" class="omb-brand-reset" data-testid="brand-reset-contentWidth" @click="resetBrandField('contentWidth')">Reset</button>
+          </div>
+          <input
+            type="range"
+            min="320"
+            max="900"
+            step="10"
+            :value="brand.contentWidth"
+            data-testid="brand-content-width"
+            aria-label="Brand content width"
+            @input="updateBrandField('contentWidth', inputNumber($event))"
+          />
+        </div>
+      </div>
+      <div class="omb-field-grid">
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Row spacing</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('rowPadding') }" data-testid="brand-state-rowPadding">
+              {{ brandFieldOverridden('rowPadding') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('rowPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-rowPadding" @click="resetBrandField('rowPadding')">Reset</button>
+          </div>
+          <input
+            type="number"
+            min="0"
+            :value="brand.rowPadding"
+            data-testid="brand-row-padding"
+            aria-label="Brand row spacing"
+            @input="updateBrandField('rowPadding', inputNumber($event))"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>Column spacing</span>
+            <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('columnPadding') }" data-testid="brand-state-columnPadding">
+              {{ brandFieldOverridden('columnPadding') ? 'Customized' : 'Default' }}
+            </span>
+            <button v-if="brandFieldOverridden('columnPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-columnPadding" @click="resetBrandField('columnPadding')">Reset</button>
+          </div>
+          <input
+            type="number"
+            min="0"
+            :value="brand.columnPadding"
+            data-testid="brand-column-padding"
+            aria-label="Brand column spacing"
+            @input="updateBrandField('columnPadding', inputNumber($event))"
+          />
+        </div>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>Block spacing</span>
+          <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('blockPadding') }" data-testid="brand-state-blockPadding">
+            {{ brandFieldOverridden('blockPadding') ? 'Customized' : 'Default' }}
+          </span>
+          <button v-if="brandFieldOverridden('blockPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-blockPadding" @click="resetBrandField('blockPadding')">Reset</button>
+        </div>
+        <input
+          type="number"
+          min="0"
+          :value="brand.blockPadding"
+          data-testid="brand-block-padding"
+          aria-label="Brand block spacing"
+          @input="updateBrandField('blockPadding', inputNumber($event))"
+        />
+      </div>
+      <div class="omb-brand-actions">
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="brand-reset-all"
+          :disabled="!design.brand || Object.keys(design.brand).length === 0"
+          @click="resetAllBrand"
+        >
+          Reset brand styles
+        </button>
+        <span class="omb-panel-hint">
+          Config defaults: {{ defaultBrand.primaryColor }} · {{ defaultBrand.fontFamily }}
+        </span>
+      </div>
     </InspectorSection>
     <InspectorSection title="Merge tags" section-id="design-merge-tags">
       <div class="omb-field">

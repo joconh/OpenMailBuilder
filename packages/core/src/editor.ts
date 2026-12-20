@@ -1,5 +1,12 @@
 import { auditDesign } from './audit.js';
 import {
+  BRAND_KIT_KEYS,
+  brandKitsEqual,
+  propagateBrandChange,
+  resolveBrandKit,
+  validateBrandKitInput,
+} from './brand.js';
+import {
   applyBlockDefaults,
   applyDesignDefaults,
   applyRowDefaults,
@@ -46,6 +53,8 @@ import {
   type Block,
   type BlockTarget,
   type BodySettings,
+  type BrandKit,
+  type ResolvedBrandKit,
   type BuiltInBlockType,
   type Column,
   type CustomBlock,
@@ -129,7 +138,76 @@ export class Editor {
   }
 
   createDefaultDesign(): Design {
-    return applyDesignDefaults(createEmptyDesign(), this.config.defaults);
+    return applyDesignDefaults(createEmptyDesign(), this.config.defaults, this.config.brandKit);
+  }
+
+  /** Read-only brand defaults resolved from editor configuration. */
+  getDefaultBrandKit(): ResolvedBrandKit {
+    return this.config.brandKit;
+  }
+
+  /** Read-only brand styles for the current design (config defaults + design overrides). */
+  getBrandKit(): ResolvedBrandKit {
+    return resolveBrandKit(this.config.brandKit, this.state.design.brand);
+  }
+
+  private sameBrandOverrides(a: Partial<BrandKit>, b: Partial<BrandKit>): boolean {
+    return BRAND_KIT_KEYS.every((key) => a[key] === b[key]);
+  }
+
+  private applyBrandOverrides(
+    nextOverrides: Partial<BrandKit>,
+    opts?: DetailsPatchOptions,
+  ): void {
+    const oldDesign = this.state.design;
+    const oldOverrides = oldDesign.brand ?? {};
+    const oldBrand = this.getBrandKit();
+    const newBrand = resolveBrandKit(this.config.brandKit, nextOverrides);
+    if (brandKitsEqual(oldBrand, newBrand) && this.sameBrandOverrides(oldOverrides, nextOverrides)) {
+      return;
+    }
+    let nextDesign = propagateBrandChange(oldDesign, oldBrand, newBrand);
+    if (Object.keys(nextOverrides).length === 0) {
+      const { brand: _brand, ...rest } = nextDesign;
+      nextDesign = rest as Design;
+    } else {
+      nextDesign = { ...nextDesign, brand: deepClone(nextOverrides) };
+    }
+    this.commit(nextDesign, { coalesceKey: opts?.coalesceKey });
+  }
+
+  /**
+   * Update design-level brand styles. Values equal to the configured brand
+   * defaults clear the design override. Already-inherited body, row, column
+   * and block styles follow the change; explicit overrides are preserved.
+   */
+  updateBrandKit(patch: Partial<BrandKit>, opts?: DetailsPatchOptions): void {
+    const validated = validateBrandKitInput(patch, 'brand') as Partial<BrandKit>;
+    const nextOverrides: Partial<BrandKit> = { ...(this.state.design.brand ?? {}) };
+    for (const key of BRAND_KIT_KEYS) {
+      if (!(key in patch)) continue;
+      const value = validated[key];
+      if (value === undefined || value === this.config.brandKit[key]) {
+        delete nextOverrides[key];
+      } else {
+        (nextOverrides as Record<string, unknown>)[key] = value;
+      }
+    }
+    this.applyBrandOverrides(nextOverrides, opts);
+  }
+
+  /** Reset one brand field (or all brand overrides) to configured defaults. */
+  resetBrandKit(key?: keyof BrandKit, opts?: DetailsPatchOptions): void {
+    if (key === undefined) {
+      this.applyBrandOverrides({}, opts);
+      return;
+    }
+    if (!BRAND_KIT_KEYS.includes(key)) {
+      throw new Error(`Unknown brand field: ${String(key)}`);
+    }
+    const nextOverrides: Partial<BrandKit> = { ...(this.state.design.brand ?? {}) };
+    delete nextOverrides[key];
+    this.applyBrandOverrides(nextOverrides, opts);
   }
 
   private assertDesignRestrictions(design: Design): void {
@@ -304,7 +382,11 @@ export class Editor {
   // --- Rows & columns ------------------------------------------------------
 
   addRow(columnCount = 1, index?: number): Row {
-    const row = applyRowDefaults(createRow(this.idGenerator('row'), columnCount), this.config.defaults);
+    const row = applyRowDefaults(
+      createRow(this.idGenerator('row'), columnCount),
+      this.config.defaults,
+      this.getBrandKit(),
+    );
     const next = addRowToDesign(this.state.design, row, index);
     this.assertDesignRestrictions(next);
     this.commit(next, { selected: { kind: 'row', id: row.id } });
@@ -349,6 +431,19 @@ export class Editor {
       index < current.columns.length ? current.columns[index]!.id : this.idGenerator('col'),
     );
     const next = setRowColumnCountInDesign(this.state.design, rowId, count, widths, columnIds);
+    const existingIds = new Set(current.columns.map((column) => column.id));
+    const brand = this.getBrandKit();
+    for (const row of next.rows) {
+      for (const column of row.columns) {
+        if (existingIds.has(column.id)) continue;
+        column.padding = {
+          top: brand.columnPadding,
+          right: brand.columnPadding,
+          bottom: brand.columnPadding,
+          left: brand.columnPadding,
+        };
+      }
+    }
     this.assertDesignRestrictions(next);
     const currentSelection = this.state.selected;
     const selected =
@@ -400,7 +495,7 @@ export class Editor {
     } else {
       block = createBlock(type as BuiltInBlockType, id);
     }
-    block = applyBlockDefaults(block, this.config.defaults);
+    block = applyBlockDefaults(block, this.config.defaults, this.getBrandKit());
 
     const design = this.state.design;
     let resolved: BlockTarget | undefined = target;
