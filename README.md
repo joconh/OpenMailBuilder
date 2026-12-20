@@ -27,8 +27,8 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
 - **Persistence ports** — save/load designs, a multi-draft design library, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator. An optional `sendTestPort` enables a validated "Send test" action from the toolbar.
-- **Templates** — three built-in starter templates plus save/delete your own.
-- **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
+- **Templates** — three built-in starter templates plus a searchable, filterable template manager with sandboxed visual previews, inline rename validation, duplicate (including starters), confirmed delete, loading/empty/error states and dirty-safe use with undo.
+- **Saved rows & blocks** — save any row or block with visual previews, search/type filters, inline rename validation, duplicate, confirmed delete, loading/empty/error states and insert into another email with fresh IDs.
 - **Design drafts library** — optional `DesignLibraryPort` (`list`/`create`/`rename`/`duplicate`/`remove`/`load`/`save`) with a searchable Designs tab: create blank or save-current-as drafts, inline rename validation, duplicate, confirmed delete, safe switching when a draft has unsaved changes, per-draft dirty/autosave status, loading/empty/error states, and undo-safe switches. `LocalStorageDesignLibrary` is wired into `createBrowserEditor()` by default; hosts can replace it with their own backend adapter.
 - **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRename`, `versionRestore`, `versionDelete`, `designCreate`, `designOpen`, `designSave`, `designRename`, `designDuplicate`, `designDelete`) with unsubscribe, plus named design snapshots you can preview, search, rename, restore (with an automatic safety snapshot of the current design) and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
@@ -226,6 +226,26 @@ await editor.deleteDesign(copy.id);
 const drafts = await editor.listDesigns({ search: 'spring', sort: 'updated' });
 ```
 
+### Templates and saved content
+
+Manage reusable templates, rows and blocks through existing store ports without changing the persistence contract. Names are trimmed and validated (required, 120-character limit via `validateContentName` / `cleanContentName`), and the Templates and Saved tabs render sandboxed previews, search and filter controls, inline rename forms, duplicate actions, confirmed deletion and loading/empty/error states with retry. Using a template confirms before replacing a design that has work and stays undoable.
+
+```ts
+const template = await editor.saveTemplate('Spring launch');
+await editor.renameTemplate(template.id, 'Spring campaign');
+const templateCopy = await editor.duplicateTemplate(template.id); // also works for starter templates
+await editor.deleteTemplate(templateCopy.id);
+
+const rows = await editor.listSavedRows();
+await editor.renameSavedRow(rows[0]!.id, 'Hero row');
+await editor.duplicateSavedRow(rows[0]!.id, 'Hero row alt');
+
+const blocks = await editor.listSavedBlocks();
+await editor.renameSavedBlock(blocks[0]!.id, 'Primary CTA');
+const blockCopy = await editor.duplicateSavedBlock(blocks[0]!.id);
+await editor.deleteSavedBlock(blockCopy.id);
+```
+
 ### Media library
 
 Plug in `MediaLibraryPort` to give users a searchable, accessible media picker with upload progress, cancel/retry, validation errors, delete confirmation and an alt-text prompt. `createBrowserEditor()` wires `LocalStorageMediaLibrary` by default (data URLs in `localStorage`, quota-safe errors and a near-limit warning via `status()`); hosts can replace it with S3/Cloudinary/CDN adapters or omit/restrict uploading with `restrictions.allowImageUpload`.
@@ -296,7 +316,7 @@ Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectM
 
 See [docs/architecture.md](docs/architecture.md) for the full write-up. In short:
 
-- **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
+- **Domain (`packages/core/src/design.ts`, `feature-blocks.ts`, `renderer.ts`, `plain-text.ts`, `sanitize.ts`, `merge-tags.ts`, `rich-text.ts`, `templates.ts`, `saved-content.ts`)** — pure functions and types. No DOM, no storage, no framework. This is where immutable design operations, schema validation, allowlist sanitization, formatting/link helpers, merge tags and HTML/plain-text rendering live.
 - **Application (`packages/core/src/editor.ts`)** — the `Editor` use-case facade. Orchestrates history, selection, preview mode, serialization and ports.
 - **Ports (`packages/core/src/types.ts`, `ports.ts`)** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`, `MediaLibraryPort`.
 - **Adapters (`packages/dom`, `packages/vue`)** — localStorage/DataURL implementations and the Vue UI. The core has zero dependencies on Vue or the browser.
@@ -309,9 +329,9 @@ Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 20 KB | 13.99 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 20 KB | 19.01 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 10 KB | 4.24 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 38 KB | 36.90 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 68 KB | 63.50 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 9.46 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

@@ -3158,6 +3158,139 @@
   gap: 8px;
 }
 
+/* Saved content and template manager */
+.omb-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.omb-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--omb-border);
+  border-radius: 999px;
+  background: var(--omb-surface);
+  color: var(--omb-ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.omb-filter-btn:hover {
+  background: var(--omb-surface-subtle);
+  border-color: var(--omb-border-strong);
+}
+
+.omb-filter-btn.active {
+  border-color: var(--omb-accent);
+  background: var(--omb-surface-accent);
+  color: var(--omb-accent-strong);
+}
+
+.omb-filter-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--omb-surface-muted);
+  color: var(--omb-muted);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.omb-content-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--omb-border);
+  border-radius: 9px;
+  background: var(--omb-surface);
+}
+
+.omb-content-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.omb-content-preview {
+  flex: none;
+  width: 96px;
+  height: 70px;
+  overflow: hidden;
+  border: 1px solid var(--omb-border);
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.omb-content-preview-frame {
+  width: 600px;
+  height: 438px;
+  border: 0;
+  background: #ffffff;
+  pointer-events: none;
+  transform: scale(0.16);
+  transform-origin: top left;
+}
+
+.omb-template-card {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.omb-template-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.omb-template-info .omb-badge {
+  vertical-align: middle;
+}
+
+.omb-template-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--omb-muted);
+  font-size: 11px;
+}
+
+.omb-template-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.omb-template-actions .omb-btn,
+.omb-content-actions .omb-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.omb-content-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.omb-content-rename {
+  flex: 1;
+  margin: 0;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.omb-content-rename input {
+  min-width: 100px;
+}
+
 @media (pointer: coarse) {
   .omb-shell .omb-btn,
   .omb-shell .omb-segmented button,
@@ -3172,7 +3305,8 @@
     padding: 0 6px;
   }
 
-  .omb-shell .omb-audit-filter {
+  .omb-shell .omb-audit-filter,
+  .omb-shell .omb-filter-btn {
     min-height: 44px;
     padding: 0 12px;
   }

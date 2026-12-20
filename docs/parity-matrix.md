@@ -37,7 +37,7 @@ planned for the library.
 | Blocks | Background images and gradients | Solid/alpha backgrounds on rows, columns, blocks, email body | Yes | **Gap** → PAR-6 slice |
 | Styling | Visual row/column/block styling | Padding, margins via spacing, borders, radius, backgrounds, alignment, dimensions, visibility | Yes | **Shipped** |
 | Styling | Design-wide brand styles/global defaults | Editor defaults for new designs/blocks; per-block override | Global fonts/colors/button styles | **Partial** → PAR-5 |
-| Styling | Saved rows, blocks, templates | Built-in starter templates, save/insert/delete rows and blocks, user templates | Large template library, saved rows | **Partial** → PAR-4 (management UX; no hosted marketplace) |
+| Styling | Saved rows, blocks, templates | Built-in starter templates plus a manager UX with sandboxed previews, search/filter, inline rename validation, duplicate, confirmed delete, dirty-safe use and loading/empty/error states for templates, rows and blocks | Large template library, saved rows | **Shipped** via PAR-4 (no hosted marketplace; hosts can swap store ports) |
 | Styling | Theme tokens/dark editor | `--omb-*` tokens, light/dark/auto, contrast tests | Dark editor commonly supported | **Shipped** |
 | Personalization | Merge tags and display conditions | Design-level merge tags, insertion at caret, field suggestions, condition on rows/columns/blocks, sample-data preview, conditional HTML/text export | Merge tags, dynamic content, conditional rows | **Shipped** |
 | Personalization | Dynamic/AMP/live content | Static merge-tag rendering with preview data | Live dynamic content/AMP in hosted products | **Out of scope** (host/template pipeline) |

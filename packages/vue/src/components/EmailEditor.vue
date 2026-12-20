@@ -3,11 +3,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import {
   collectConditionFields,
   collectMergeTags,
+  createEmptyDesign,
+  createRow,
   findBlock,
   parseDesignJson,
   renderEmailHtml,
   type AuditIssue,
+  type CustomBlock,
   type CustomToolDefinition,
+  type Design,
   type DesignLibraryItem,
   type DesignVersion,
   type Editor,
@@ -130,7 +134,26 @@ const status = ref('');
 const statusAction = ref<{ label: string; run: () => void } | null>(null);
 const savedRows = ref<SavedRow[]>([]);
 const savedBlocks = ref<SavedBlock[]>([]);
+const savedSearch = ref('');
+const savedFilter = ref<'all' | 'blocks' | 'rows'>('all');
+const savedLoading = ref(false);
+const savedError = ref('');
+const savedActionError = ref('');
+const renamingSavedKey = ref<string | null>(null);
+const renameSavedValue = ref('');
+const savedRenameError = ref('');
+let savedRequestToken = 0;
 const templates = ref<Template[]>([]);
+const templatesLoading = ref(false);
+const templatesError = ref('');
+const templateSearch = ref('');
+const templateFilter = ref<'all' | 'custom' | 'starters'>('all');
+const templateActionError = ref('');
+const templateSaveError = ref('');
+const renamingTemplateId = ref<string | null>(null);
+const renameTemplateValue = ref('');
+const templateRenameError = ref('');
+let templateRequestToken = 0;
 const versions = ref<DesignVersion[]>([]);
 const designs = ref<DesignLibraryItem[]>([]);
 const designsLoading = ref(false);
@@ -319,6 +342,120 @@ const selectedBlockForSave = computed(() => {
   return findBlock(state.value.design, selected.id)?.block.id ?? null;
 });
 
+function renderPreviewHtml(target: Design, title: string): string {
+  try {
+    const tools = editor.listTools();
+    const customRenderers: Record<string, (block: CustomBlock) => string> = {};
+    for (const tool of tools) {
+      if (tool.render) customRenderers[tool.name] = tool.render;
+    }
+    return renderEmailHtml(target, {
+      customTools: tools,
+      customRenderers,
+      displayMode: editor.getDisplayMode(),
+      title,
+    });
+  } catch {
+    return '';
+  }
+}
+
+const templatePreviews = computed<Record<string, string>>(() => {
+  const previews: Record<string, string> = {};
+  for (const template of templates.value) {
+    previews[template.id] = renderPreviewHtml(template.design, template.name);
+  }
+  return previews;
+});
+
+const savedBlockPreviews = computed<Record<string, string>>(() => {
+  const previews: Record<string, string> = {};
+  for (const saved of savedBlocks.value) {
+    const row = createRow('saved-preview-row', 1, ['saved-preview-col']);
+    row.columns[0]!.blocks = [saved.block];
+    const design: Design = { ...createEmptyDesign(), name: saved.name, rows: [row] };
+    previews[saved.id] = renderPreviewHtml(design, saved.name);
+  }
+  return previews;
+});
+
+const savedRowPreviews = computed<Record<string, string>>(() => {
+  const previews: Record<string, string> = {};
+  for (const saved of savedRows.value) {
+    const design: Design = { ...createEmptyDesign(), name: saved.name, rows: [saved.row] };
+    previews[saved.id] = renderPreviewHtml(design, saved.name);
+  }
+  return previews;
+});
+
+const templateFilterCounts = computed(() => {
+  const all = templates.value.length;
+  const custom = templates.value.filter((template) => !template.builtIn).length;
+  return { all, custom, starters: all - custom };
+});
+
+const templateFilters = computed<
+  Array<{ id: 'all' | 'custom' | 'starters'; label: string; count: number }>
+>(() => [
+  { id: 'all', label: 'All', count: templateFilterCounts.value.all },
+  { id: 'custom', label: 'My templates', count: templateFilterCounts.value.custom },
+  { id: 'starters', label: 'Starters', count: templateFilterCounts.value.starters },
+]);
+
+const visibleTemplates = computed(() => {
+  const query = templateSearch.value.trim().toLowerCase();
+  return templates.value.filter((template) => {
+    if (templateFilter.value === 'custom' && template.builtIn) return false;
+    if (templateFilter.value === 'starters' && !template.builtIn) return false;
+    if (!query) return true;
+    return [template.name, template.description ?? '', template.design.name ?? ''].some((value) =>
+      value.toLowerCase().includes(query),
+    );
+  });
+});
+
+const savedFilterCounts = computed(() => ({
+  all: savedBlocks.value.length + savedRows.value.length,
+  blocks: savedBlocks.value.length,
+  rows: savedRows.value.length,
+}));
+
+const savedFilters = computed<
+  Array<{ id: 'all' | 'blocks' | 'rows'; label: string; count: number }>
+>(() => [
+  { id: 'all', label: 'All', count: savedFilterCounts.value.all },
+  { id: 'blocks', label: 'Blocks', count: savedFilterCounts.value.blocks },
+  { id: 'rows', label: 'Rows', count: savedFilterCounts.value.rows },
+]);
+
+const visibleSavedBlocks = computed(() => {
+  if (savedFilter.value === 'rows') return [];
+  const query = savedSearch.value.trim().toLowerCase();
+  if (!query) return savedBlocks.value;
+  return savedBlocks.value.filter((saved) =>
+    [saved.name, saved.block.type].some((value) => value.toLowerCase().includes(query)),
+  );
+});
+
+const visibleSavedRows = computed(() => {
+  if (savedFilter.value === 'blocks') return [];
+  const query = savedSearch.value.trim().toLowerCase();
+  if (!query) return savedRows.value;
+  return savedRows.value.filter((saved) => saved.name.toLowerCase().includes(query));
+});
+
+function onSavedSearchInput(event: Event) {
+  savedSearch.value = (event.target as HTMLInputElement).value;
+}
+
+function onTemplateSearchInput(event: Event) {
+  templateSearch.value = (event.target as HTMLInputElement).value;
+}
+
+function savedKey(kind: 'block' | 'row', id: string): string {
+  return `${kind}:${id}`;
+}
+
 function setStatus(message: string, action?: { label: string; run: () => void }) {
   status.value = message;
   statusAction.value = action ?? null;
@@ -339,27 +476,39 @@ function runStatusAction() {
   action?.run();
 }
 
-async function refreshSavedRows() {
+async function refreshSavedContent() {
+  const token = ++savedRequestToken;
+  savedLoading.value = true;
+  savedError.value = '';
   try {
-    savedRows.value = await editor.listSavedRows();
-  } catch {
+    const [rows, blocks] = await Promise.all([editor.listSavedRows(), editor.listSavedBlocks()]);
+    if (token !== savedRequestToken) return;
+    savedRows.value = rows;
+    savedBlocks.value = blocks;
+  } catch (error) {
+    if (token !== savedRequestToken) return;
     savedRows.value = [];
-  }
-}
-
-async function refreshSavedBlocks() {
-  try {
-    savedBlocks.value = await editor.listSavedBlocks();
-  } catch {
     savedBlocks.value = [];
+    savedError.value = error instanceof Error ? error.message : 'Could not load saved content';
+  } finally {
+    if (token === savedRequestToken) savedLoading.value = false;
   }
 }
 
 async function refreshTemplates() {
+  const token = ++templateRequestToken;
+  templatesLoading.value = true;
+  templatesError.value = '';
   try {
-    templates.value = await editor.listTemplates();
-  } catch {
+    const result = await editor.listTemplates();
+    if (token !== templateRequestToken) return;
+    templates.value = result;
+  } catch (error) {
+    if (token !== templateRequestToken) return;
     templates.value = [];
+    templatesError.value = error instanceof Error ? error.message : 'Could not load templates';
+  } finally {
+    if (token === templateRequestToken) templatesLoading.value = false;
   }
 }
 
@@ -442,10 +591,7 @@ function draftStatusLabel(item: DesignLibraryItem): string {
 
 function selectTab(tab: Tab) {
   activeTab.value = tab;
-  if (tab === 'saved') {
-    void refreshSavedRows();
-    void refreshSavedBlocks();
-  }
+  if (tab === 'saved') void refreshSavedContent();
   if (tab === 'designs') void refreshDesigns();
   if (tab === 'templates') void refreshTemplates();
   if (tab === 'history') {
@@ -860,22 +1006,28 @@ function downloadText() {
 async function saveSelectedRow() {
   const rowId = selectedRowForSave.value;
   if (!rowId) return;
+  savedActionError.value = '';
   try {
     await editor.saveRow(rowName.value || 'Saved row', rowId);
     rowName.value = '';
-    await refreshSavedRows();
+    await refreshSavedContent();
     setStatus('Row saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not save row');
+    const message = error instanceof Error ? error.message : 'Could not save row';
+    savedActionError.value = message;
+    setStatus(message);
   }
 }
 
 async function insertSavedRow(id: string) {
+  savedActionError.value = '';
   try {
     await editor.insertSavedRow(id);
     setStatus('Row inserted');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not insert row');
+    const message = error instanceof Error ? error.message : 'Could not insert row';
+    savedActionError.value = message;
+    setStatus(message);
   }
 }
 
@@ -888,33 +1040,112 @@ async function deleteSavedRow(id: string) {
     tone: 'danger',
   });
   if (!confirmed) return;
+  savedActionError.value = '';
   try {
     await editor.deleteSavedRow(id);
-    await refreshSavedRows();
+    if (renamingSavedKey.value === savedKey('row', id)) cancelRenameSaved();
+    await refreshSavedContent();
+    setStatus('Saved row deleted');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not delete row');
+    const message = error instanceof Error ? error.message : 'Could not delete row';
+    savedActionError.value = message;
+    setStatus(message);
+  }
+}
+
+function startRenameSaved(kind: 'block' | 'row', item: { id: string; name: string }, index: number) {
+  renamingSavedKey.value = savedKey(kind, item.id);
+  renameSavedValue.value = item.name;
+  savedRenameError.value = '';
+  savedActionError.value = '';
+  void nextTick(() => {
+    document
+      .querySelector<HTMLInputElement>(`[data-testid="rename-saved-${kind}-input-${index}"]`)
+      ?.focus();
+  });
+}
+
+function cancelRenameSaved() {
+  renamingSavedKey.value = null;
+  renameSavedValue.value = '';
+  savedRenameError.value = '';
+}
+
+async function commitRenameSavedBlock(saved: SavedBlock) {
+  savedActionError.value = '';
+  savedRenameError.value = '';
+  try {
+    await editor.renameSavedBlock(saved.id, renameSavedValue.value);
+    renamingSavedKey.value = null;
+    renameSavedValue.value = '';
+    await refreshSavedContent();
+    setStatus('Saved block renamed');
+  } catch (error) {
+    savedRenameError.value = error instanceof Error ? error.message : 'Could not rename saved block';
+  }
+}
+
+async function commitRenameSavedRow(saved: SavedRow) {
+  savedActionError.value = '';
+  savedRenameError.value = '';
+  try {
+    await editor.renameSavedRow(saved.id, renameSavedValue.value);
+    renamingSavedKey.value = null;
+    renameSavedValue.value = '';
+    await refreshSavedContent();
+    setStatus('Saved row renamed');
+  } catch (error) {
+    savedRenameError.value = error instanceof Error ? error.message : 'Could not rename saved row';
+  }
+}
+
+async function duplicateSavedBlock(id: string) {
+  savedActionError.value = '';
+  try {
+    const copy = await editor.duplicateSavedBlock(id);
+    await refreshSavedContent();
+    setStatus(`Saved block duplicated: ${copy.name}`);
+  } catch (error) {
+    savedActionError.value = error instanceof Error ? error.message : 'Could not duplicate saved block';
+  }
+}
+
+async function duplicateSavedRow(id: string) {
+  savedActionError.value = '';
+  try {
+    const copy = await editor.duplicateSavedRow(id);
+    await refreshSavedContent();
+    setStatus(`Saved row duplicated: ${copy.name}`);
+  } catch (error) {
+    savedActionError.value = error instanceof Error ? error.message : 'Could not duplicate saved row';
   }
 }
 
 async function saveSelectedBlock() {
   const blockId = selectedBlockForSave.value;
   if (!blockId) return;
+  savedActionError.value = '';
   try {
     await editor.saveBlock(blockName.value || 'Saved block', blockId);
     blockName.value = '';
-    await refreshSavedBlocks();
+    await refreshSavedContent();
     setStatus('Block saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not save block');
+    const message = error instanceof Error ? error.message : 'Could not save block';
+    savedActionError.value = message;
+    setStatus(message);
   }
 }
 
 async function insertSavedBlock(id: string) {
+  savedActionError.value = '';
   try {
     await editor.insertSavedBlock(id);
     setStatus('Block inserted');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not insert block');
+    const message = error instanceof Error ? error.message : 'Could not insert block';
+    savedActionError.value = message;
+    setStatus(message);
   }
 }
 
@@ -927,17 +1158,23 @@ async function deleteSavedBlock(id: string) {
     tone: 'danger',
   });
   if (!confirmed) return;
+  savedActionError.value = '';
   try {
     await editor.deleteSavedBlock(id);
-    await refreshSavedBlocks();
+    if (renamingSavedKey.value === savedKey('block', id)) cancelRenameSaved();
+    await refreshSavedContent();
+    setStatus('Saved block deleted');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not delete block');
+    const message = error instanceof Error ? error.message : 'Could not delete block';
+    savedActionError.value = message;
+    setStatus(message);
   }
 }
 
 async function useTemplate(template: Template) {
+  templateActionError.value = '';
   try {
-    if (designHasWork(design.value)) {
+    if (designHasWork(design.value) || dirty.value) {
       const confirmed = await confirmDestructive({
         title: 'Use this template?',
         message: `“${template.name}” will replace your current design. You can still recover it with Undo.`,
@@ -951,18 +1188,67 @@ async function useTemplate(template: Template) {
     activeTab.value = 'blocks';
     setStatus(`Template applied: ${template.name}`);
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not load template');
+    const message = error instanceof Error ? error.message : 'Could not load template';
+    templateActionError.value = message;
+    setStatus(message);
+  }
+}
+
+function startRenameTemplate(template: Template, index: number) {
+  renamingTemplateId.value = template.id;
+  renameTemplateValue.value = template.name;
+  templateRenameError.value = '';
+  templateActionError.value = '';
+  void nextTick(() => {
+    document
+      .querySelector<HTMLInputElement>(`[data-testid="rename-template-input-${index}"]`)
+      ?.focus();
+  });
+}
+
+function cancelRenameTemplate() {
+  renamingTemplateId.value = null;
+  renameTemplateValue.value = '';
+  templateRenameError.value = '';
+}
+
+async function commitRenameTemplate(template: Template) {
+  templateActionError.value = '';
+  templateRenameError.value = '';
+  try {
+    await editor.renameTemplate(template.id, renameTemplateValue.value);
+    renamingTemplateId.value = null;
+    renameTemplateValue.value = '';
+    await refreshTemplates();
+    setStatus('Template renamed');
+  } catch (error) {
+    templateRenameError.value = error instanceof Error ? error.message : 'Could not rename template';
+  }
+}
+
+async function duplicateTemplateItem(id: string) {
+  templateActionError.value = '';
+  try {
+    const copy = await editor.duplicateTemplate(id);
+    await refreshTemplates();
+    setStatus(`Template duplicated: ${copy.name}`);
+  } catch (error) {
+    templateActionError.value = error instanceof Error ? error.message : 'Could not duplicate template';
   }
 }
 
 async function saveTemplate() {
+  templateSaveError.value = '';
+  templateActionError.value = '';
   try {
     await editor.saveTemplate(templateName.value || design.value.name);
     templateName.value = '';
     await refreshTemplates();
     setStatus('Template saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not save template');
+    const message = error instanceof Error ? error.message : 'Could not save template';
+    templateSaveError.value = message;
+    setStatus(message);
   }
 }
 
@@ -975,11 +1261,16 @@ async function deleteTemplate(id: string) {
     tone: 'danger',
   });
   if (!confirmed) return;
+  templateActionError.value = '';
   try {
     await editor.deleteTemplate(id);
+    if (renamingTemplateId.value === id) cancelRenameTemplate();
     await refreshTemplates();
+    setStatus('Template deleted');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not delete template');
+    const message = error instanceof Error ? error.message : 'Could not delete template';
+    templateActionError.value = message;
+    setStatus(message);
   }
 }
 
@@ -1273,7 +1564,7 @@ onMounted(() => {
   window.addEventListener('resize', syncPreviewModeToViewport);
   window.addEventListener('beforeunload', onBeforeUnload);
   syncPreviewModeToViewport();
-  void refreshSavedRows();
+  void refreshSavedContent();
   void refreshTemplates();
 });
 
@@ -1696,12 +1987,70 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="omb-link-btn"
-                @click="refreshSavedBlocks(); refreshSavedRows()"
+                data-testid="saved-refresh"
+                @click="refreshSavedContent"
               >
                 Refresh
               </button>
             </div>
+            <p class="omb-panel-hint">
+              Reuse saved blocks and rows in any email. Rename, duplicate or remove them safely.
+            </p>
+            <label class="omb-field omb-mt">
+              <span>Search saved content</span>
+              <input
+                type="search"
+                :value="savedSearch"
+                placeholder="Search saved content"
+                data-testid="saved-search"
+                @input="onSavedSearchInput"
+              />
+            </label>
+            <div class="omb-filter-row" role="group" aria-label="Filter saved content">
+              <button
+                v-for="filter in savedFilters"
+                :key="filter.id"
+                type="button"
+                class="omb-filter-btn"
+                :class="{ active: savedFilter === filter.id }"
+                :aria-pressed="savedFilter === filter.id"
+                :data-testid="`saved-filter-${filter.id}`"
+                @click="savedFilter = filter.id"
+              >
+                <span>{{ filter.label }}</span>
+                <span class="omb-filter-count">{{ filter.count }}</span>
+              </button>
+            </div>
+            <p
+              v-if="savedActionError"
+              class="omb-error"
+              role="alert"
+              data-testid="saved-action-error"
+            >
+              {{ savedActionError }}
+            </p>
+            <p
+              v-if="savedLoading"
+              class="omb-panel-hint omb-mt"
+              role="status"
+              data-testid="saved-loading"
+            >
+              Loading saved content…
+            </p>
+            <div v-else-if="savedError" class="omb-error-row" role="alert">
+              <p class="omb-error" data-testid="saved-error">{{ savedError }}</p>
+              <button
+                type="button"
+                class="omb-btn omb-btn-small"
+                data-testid="saved-retry"
+                @click="refreshSavedContent"
+              >
+                Retry
+              </button>
+            </div>
+
             <div data-testid="saved-blocks-panel">
+              <h3 class="omb-panel-title omb-mt">Saved blocks</h3>
               <p v-if="!selectedBlockForSave" class="omb-panel-hint">
                 Select a block on the canvas to save it for reuse.
               </p>
@@ -1710,6 +2059,7 @@ onBeforeUnmount(() => {
                   v-model="blockName"
                   type="text"
                   placeholder="Block name"
+                  aria-label="Saved block name"
                   data-testid="save-block-name"
                   :disabled="!selectedBlockForSave"
                 />
@@ -1722,73 +2072,243 @@ onBeforeUnmount(() => {
                   Save
                 </button>
               </form>
-              <p
-                v-if="savedBlocks.length === 0"
-                class="omb-panel-hint omb-mt"
-                data-testid="saved-blocks-empty"
-              >
-                No saved blocks yet. Save a selected block to reuse it in any email.
-              </p>
-              <div v-else class="omb-list omb-mt">
-                <div v-for="(saved, index) in savedBlocks" :key="saved.id" class="omb-list-item">
-                  <div class="omb-list-main">
-                    <strong>{{ saved.name }}</strong>
-                    <span>{{ saved.block.type }} block</span>
-                  </div>
-                  <div class="omb-list-actions">
-                    <button
-                      type="button"
-                      class="omb-btn omb-btn-small"
-                      :data-testid="`insert-saved-block-${index}`"
-                      @click="insertSavedBlock(saved.id)"
+
+              <template v-if="!savedLoading && !savedError">
+                <p
+                  v-if="visibleSavedBlocks.length === 0"
+                  class="omb-panel-hint omb-mt"
+                  :data-testid="savedBlocks.length === 0 ? 'saved-blocks-empty' : 'saved-blocks-no-match'"
+                >
+                  {{
+                    savedBlocks.length === 0
+                      ? 'No saved blocks yet. Save a selected block to reuse it in any email.'
+                      : 'No saved blocks match your search or filter.'
+                  }}
+                </p>
+                <div v-else class="omb-list omb-mt" data-testid="saved-blocks-list">
+                  <div
+                    v-for="(saved, index) in visibleSavedBlocks"
+                    :key="saved.id"
+                    class="omb-content-card"
+                    :data-testid="`saved-block-item-${index}`"
+                  >
+                    <div class="omb-content-card-main">
+                      <div class="omb-content-preview" aria-hidden="true">
+                        <iframe
+                          class="omb-content-preview-frame"
+                          :srcdoc="savedBlockPreviews[saved.id] ?? ''"
+                          sandbox=""
+                          tabindex="-1"
+                          loading="lazy"
+                          :title="`${saved.name} preview`"
+                          :data-testid="`saved-block-preview-${index}`"
+                        />
+                      </div>
+                      <div class="omb-list-main">
+                        <form
+                          v-if="renamingSavedKey === savedKey('block', saved.id)"
+                          class="omb-inline-form omb-content-rename"
+                          @submit.prevent="commitRenameSavedBlock(saved)"
+                        >
+                          <input
+                            v-model="renameSavedValue"
+                            type="text"
+                            :aria-label="`Rename ${saved.name}`"
+                            :data-testid="`rename-saved-block-input-${index}`"
+                          />
+                          <button
+                            type="submit"
+                            class="omb-btn omb-btn-small"
+                            :data-testid="`rename-saved-block-save-${index}`"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            class="omb-btn omb-btn-small"
+                            :data-testid="`rename-saved-block-cancel-${index}`"
+                            @click="cancelRenameSaved"
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                        <template v-else>
+                          <strong>{{ saved.name }}</strong>
+                          <span>{{ saved.block.type }} block</span>
+                        </template>
+                        <p
+                          v-if="savedRenameError && renamingSavedKey === savedKey('block', saved.id)"
+                          class="omb-error"
+                          role="alert"
+                          :data-testid="`rename-saved-block-error-${index}`"
+                        >
+                          {{ savedRenameError }}
+                        </p>
+                      </div>
+                    </div>
+                    <div
+                      v-if="renamingSavedKey !== savedKey('block', saved.id)"
+                      class="omb-list-actions omb-content-actions"
                     >
-                      Insert
-                    </button>
-                    <button
-                      type="button"
-                      class="omb-icon-btn omb-danger"
-                      title="Delete saved block"
-                      aria-label="Delete saved block"
-                      :data-testid="`delete-saved-block-${index}`"
-                      @click="deleteSavedBlock(saved.id)"
-                    >
-                      <AppIcon name="trash" :size="14" />
-                    </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`insert-saved-block-${index}`"
+                        @click="insertSavedBlock(saved.id)"
+                      >
+                        Insert
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`rename-saved-block-${index}`"
+                        @click="startRenameSaved('block', saved, index)"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`duplicate-saved-block-${index}`"
+                        @click="duplicateSavedBlock(saved.id)"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-icon-btn omb-danger"
+                        :title="`Delete ${saved.name}`"
+                        :aria-label="`Delete saved block ${saved.name}`"
+                        :data-testid="`delete-saved-block-${index}`"
+                        @click="deleteSavedBlock(saved.id)"
+                      >
+                        <AppIcon name="trash" :size="14" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </template>
             </div>
 
-            <h3 class="omb-panel-title omb-mt">{{ messages.savedRowsTitle }}</h3>
-            <p v-if="savedRows.length === 0" class="omb-panel-hint">
-              No saved rows yet. Save a row from the Rows tab to reuse it in any email.
-            </p>
-            <div v-else class="omb-list">
-              <div v-for="(saved, index) in savedRows" :key="saved.id" class="omb-list-item">
-                <div class="omb-list-main">
-                  <strong>{{ saved.name }}</strong>
-                  <span>{{ saved.row.columns.length }} column{{ saved.row.columns.length > 1 ? 's' : '' }}</span>
-                </div>
-                <div class="omb-list-actions">
-                  <button
-                    type="button"
-                    class="omb-btn omb-btn-small"
-                    :data-testid="`insert-saved-row-${index}`"
-                    @click="insertSavedRow(saved.id)"
+            <div data-testid="saved-rows-panel">
+              <h3 class="omb-panel-title omb-mt">{{ messages.savedRowsTitle }}</h3>
+              <template v-if="!savedLoading && !savedError">
+                <p
+                  v-if="visibleSavedRows.length === 0"
+                  class="omb-panel-hint"
+                  :data-testid="savedRows.length === 0 ? 'saved-rows-empty' : 'saved-rows-no-match'"
+                >
+                  {{
+                    savedRows.length === 0
+                      ? 'No saved rows yet. Save a row from the Rows tab to reuse it in any email.'
+                      : 'No saved rows match your search or filter.'
+                  }}
+                </p>
+                <div v-else class="omb-list" data-testid="saved-rows-list">
+                  <div
+                    v-for="(saved, index) in visibleSavedRows"
+                    :key="saved.id"
+                    class="omb-content-card"
+                    :data-testid="`saved-row-item-${index}`"
                   >
-                    Insert
-                  </button>
-                  <button
-                    type="button"
-                    class="omb-icon-btn omb-danger"
-                    title="Delete saved row"
-                    aria-label="Delete saved row"
-                    @click="deleteSavedRow(saved.id)"
-                  >
-                    <AppIcon name="trash" :size="14" />
-                  </button>
+                    <div class="omb-content-card-main">
+                      <div class="omb-content-preview" aria-hidden="true">
+                        <iframe
+                          class="omb-content-preview-frame"
+                          :srcdoc="savedRowPreviews[saved.id] ?? ''"
+                          sandbox=""
+                          tabindex="-1"
+                          loading="lazy"
+                          :title="`${saved.name} preview`"
+                          :data-testid="`saved-row-preview-${index}`"
+                        />
+                      </div>
+                      <div class="omb-list-main">
+                        <form
+                          v-if="renamingSavedKey === savedKey('row', saved.id)"
+                          class="omb-inline-form omb-content-rename"
+                          @submit.prevent="commitRenameSavedRow(saved)"
+                        >
+                          <input
+                            v-model="renameSavedValue"
+                            type="text"
+                            :aria-label="`Rename ${saved.name}`"
+                            :data-testid="`rename-saved-row-input-${index}`"
+                          />
+                          <button
+                            type="submit"
+                            class="omb-btn omb-btn-small"
+                            :data-testid="`rename-saved-row-save-${index}`"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            class="omb-btn omb-btn-small"
+                            :data-testid="`rename-saved-row-cancel-${index}`"
+                            @click="cancelRenameSaved"
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                        <template v-else>
+                          <strong>{{ saved.name }}</strong>
+                          <span>
+                            {{ saved.row.columns.length }} column{{ saved.row.columns.length > 1 ? 's' : '' }}
+                          </span>
+                        </template>
+                        <p
+                          v-if="savedRenameError && renamingSavedKey === savedKey('row', saved.id)"
+                          class="omb-error"
+                          role="alert"
+                          :data-testid="`rename-saved-row-error-${index}`"
+                        >
+                          {{ savedRenameError }}
+                        </p>
+                      </div>
+                    </div>
+                    <div
+                      v-if="renamingSavedKey !== savedKey('row', saved.id)"
+                      class="omb-list-actions omb-content-actions"
+                    >
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`insert-saved-row-${index}`"
+                        @click="insertSavedRow(saved.id)"
+                      >
+                        Insert
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`rename-saved-row-${index}`"
+                        @click="startRenameSaved('row', saved, index)"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`duplicate-saved-row-${index}`"
+                        @click="duplicateSavedRow(saved.id)"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-icon-btn omb-danger"
+                        :title="`Delete ${saved.name}`"
+                        :aria-label="`Delete saved row ${saved.name}`"
+                        :data-testid="`delete-saved-row-${index}`"
+                        @click="deleteSavedRow(saved.id)"
+                      >
+                        <AppIcon name="trash" :size="14" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </template>
             </div>
           </div>
 
@@ -2006,14 +2526,145 @@ onBeforeUnmount(() => {
             class="omb-panel-section"
             data-testid="templates-panel"
           >
-            <h3 class="omb-panel-title">Templates</h3>
+            <div class="omb-panel-header-row">
+              <h3 class="omb-panel-title">Templates</h3>
+              <button
+                type="button"
+                class="omb-link-btn"
+                data-testid="templates-refresh"
+                @click="refreshTemplates"
+              >
+                Refresh
+              </button>
+            </div>
             <p class="omb-panel-hint">Start from a ready-made layout or reuse your own.</p>
-            <div class="omb-template-list">
-              <div v-for="(template, index) in templates" :key="template.id" class="omb-template-card">
-                <div class="omb-template-info">
-                  <strong>{{ template.name }}</strong>
-                  <span v-if="template.builtIn" class="omb-badge">Starter</span>
-                  <p v-if="template.description">{{ template.description }}</p>
+            <label class="omb-field omb-mt">
+              <span>Search templates</span>
+              <input
+                type="search"
+                :value="templateSearch"
+                placeholder="Search templates"
+                data-testid="template-search"
+                @input="onTemplateSearchInput"
+              />
+            </label>
+            <div class="omb-filter-row" role="group" aria-label="Filter templates">
+              <button
+                v-for="filter in templateFilters"
+                :key="filter.id"
+                type="button"
+                class="omb-filter-btn"
+                :class="{ active: templateFilter === filter.id }"
+                :aria-pressed="templateFilter === filter.id"
+                :data-testid="`template-filter-${filter.id}`"
+                @click="templateFilter = filter.id"
+              >
+                <span>{{ filter.label }}</span>
+                <span class="omb-filter-count">{{ filter.count }}</span>
+              </button>
+            </div>
+            <p
+              v-if="templateActionError"
+              class="omb-error"
+              role="alert"
+              data-testid="template-action-error"
+            >
+              {{ templateActionError }}
+            </p>
+            <p
+              v-if="templatesLoading"
+              class="omb-panel-hint omb-mt"
+              role="status"
+              data-testid="templates-loading"
+            >
+              Loading templates…
+            </p>
+            <div v-else-if="templatesError" class="omb-error-row" role="alert">
+              <p class="omb-error" data-testid="templates-error">{{ templatesError }}</p>
+              <button
+                type="button"
+                class="omb-btn omb-btn-small"
+                data-testid="templates-retry"
+                @click="refreshTemplates"
+              >
+                Retry
+              </button>
+            </div>
+            <p
+              v-else-if="visibleTemplates.length === 0"
+              class="omb-panel-hint omb-mt"
+              data-testid="templates-empty"
+            >
+              {{
+                templateSearch.trim() || templateFilter !== 'all'
+                  ? 'No templates match your search or filter.'
+                  : 'No templates yet. Save the current email to create one.'
+              }}
+            </p>
+            <div v-else class="omb-template-list omb-mt" data-testid="templates-list">
+              <div
+                v-for="(template, index) in visibleTemplates"
+                :key="template.id"
+                class="omb-template-card"
+                :data-testid="`template-card-${index}`"
+              >
+                <div class="omb-content-card-main">
+                  <div class="omb-content-preview" aria-hidden="true">
+                    <iframe
+                      class="omb-content-preview-frame"
+                      :srcdoc="templatePreviews[template.id] ?? ''"
+                      sandbox=""
+                      tabindex="-1"
+                      loading="lazy"
+                      :title="`${template.name} preview`"
+                      :data-testid="`template-preview-${index}`"
+                    />
+                  </div>
+                  <div class="omb-template-info">
+                    <form
+                      v-if="renamingTemplateId === template.id"
+                      class="omb-inline-form omb-content-rename"
+                      @submit.prevent="commitRenameTemplate(template)"
+                    >
+                      <input
+                        v-model="renameTemplateValue"
+                        type="text"
+                        :aria-label="`Rename ${template.name}`"
+                        :data-testid="`rename-template-input-${index}`"
+                      />
+                      <button
+                        type="submit"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`rename-template-save-${index}`"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        class="omb-btn omb-btn-small"
+                        :data-testid="`rename-template-cancel-${index}`"
+                        @click="cancelRenameTemplate"
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                    <template v-else>
+                      <strong>{{ template.name }}</strong>
+                      <span class="omb-badge">{{ template.builtIn ? 'Starter' : 'Custom' }}</span>
+                    </template>
+                    <p v-if="template.description">{{ template.description }}</p>
+                    <span class="omb-template-meta">
+                      {{ template.design.rows.length }} row{{ template.design.rows.length === 1 ? '' : 's' }}
+                    </span>
+                    <p
+                      v-if="templateRenameError && renamingTemplateId === template.id"
+                      class="omb-error"
+                      role="alert"
+                      :data-testid="`rename-template-error-${index}`"
+                    >
+                      {{ templateRenameError }}
+                    </p>
+                  </div>
                 </div>
                 <div class="omb-template-actions">
                   <button
@@ -2027,9 +2678,27 @@ onBeforeUnmount(() => {
                   <button
                     v-if="!template.builtIn"
                     type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`rename-template-${index}`"
+                    @click="startRenameTemplate(template, index)"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`duplicate-template-${index}`"
+                    @click="duplicateTemplateItem(template.id)"
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    v-if="!template.builtIn"
+                    type="button"
                     class="omb-icon-btn omb-danger"
-                    title="Delete template"
-                    aria-label="Delete template"
+                    :title="`Delete ${template.name}`"
+                    :aria-label="`Delete template ${template.name}`"
+                    :data-testid="`delete-template-${index}`"
                     @click="deleteTemplate(template.id)"
                   >
                     <AppIcon name="trash" :size="14" />
@@ -2044,12 +2713,21 @@ onBeforeUnmount(() => {
                 v-model="templateName"
                 type="text"
                 :placeholder="design.name"
+                aria-label="Template name"
                 data-testid="save-template-name"
               />
               <button type="submit" class="omb-btn omb-btn-small" data-testid="save-template-btn">
                 Save
               </button>
             </form>
+            <p
+              v-if="templateSaveError"
+              class="omb-error"
+              role="alert"
+              data-testid="template-save-error"
+            >
+              {{ templateSaveError }}
+            </p>
           </div>
 
           <div

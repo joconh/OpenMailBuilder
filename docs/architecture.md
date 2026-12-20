@@ -19,6 +19,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 │                sanitize.ts / entities.ts (allowlist HTML sanitization)   │
 │                merge-tags.ts / rich-text.ts (helpers)                    │
 │                templates.ts (starter designs)                            │
+│                saved-content.ts (template/row/block name validation)     │
 │                                                                          │
 │  Ports:        DesignStorePort  SavedRowStorePort  SavedBlockStorePort  │
 │                TemplateStorePort  VersionHistoryStorePort  ImageUploadPort│
@@ -53,6 +54,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 - **Rich text helpers (`rich-text.ts`)** — `applyTextFormat` for bold/italic/underline/H1/H2/paragraph wrappers and `linkTextHtml` with safe-URL validation.
 - **Media helpers (`media.ts`)** — pure `validateMediaFile` checks MIME type, byte size, min/max width and height limits; `Editor` exposes `hasMediaLibrary`, `listMedia`, `uploadMedia`, `deleteMedia` and `getMediaStatus` over the optional `MediaLibraryPort`.
 - **Design library helpers (`design-library.ts`)** — pure name cleaning/validation (`cleanDesignName`, `validateDesignName`, 120-character limit) and row/block content counting used by library adapters. `Editor` exposes `hasDesignLibrary`, `listDesigns`, `createDesign`, `saveDesignAs`, `openDesign`, `renameDesign`, `duplicateDesign`, `deleteDesign`, `getActiveDesignId` and `detachDesign` over the optional `DesignLibraryPort`; opening/switching/creating drafts stays on the undo stack and restores the active design link.
+- **Saved content helpers (`saved-content.ts`)** — pure template/row/block name validation and cleaning (`validateContentName`, `cleanContentName`, `CONTENT_NAME_MAX_LENGTH`). `Editor` adds `renameTemplate`, `duplicateTemplate`, `renameSavedRow`, `duplicateSavedRow`, `renameSavedBlock` and `duplicateSavedBlock` alongside the existing save/list/insert/delete methods, preserving all store ports and legacy methods.
 - **Use cases (`Editor`)** — the single façade the UI depends on:
   - selection, preview mode and subscriptions
   - row/column/block commands
@@ -78,7 +80,7 @@ Concrete driven adapters:
 
 Driving adapter. Components only call `Editor` methods and read `EditorState` snapshots through `useEditorState`.
 
-- `EmailEditor.vue` — shell, toolbar, ARIA tabs (Design drafts library and History with version preview/rename/search), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, saved-version preview, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
+- `EmailEditor.vue` — shell, toolbar, ARIA tabs (Design drafts library, searchable/filterable Templates and Saved content managers with sandboxed preview thumbnails, inline rename/duplicate/confirmed delete and loading/empty/error states, and History with version preview/rename/search), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, saved-version preview, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; single-click rich text editing plus select-then-double-click/Enter/F2 inline editing for button labels, image captions, menu items and table cells (Enter/blur commits, Escape cancels, commits are undoable editor commands); selected-image resize handles on canvas; sanitized `v-html`.
 - `PropertiesPanel.vue` — design, row and per-block inspectors grouped into collapsible native `<details>` sections with persisted open state, rich-text formatting toolbar, column resizing, image/video thumbnail upload and media-library replacement (respecting `allowImageUpload`), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.
@@ -112,7 +114,7 @@ See [parity-matrix.md](parity-matrix.md) for the Unlayer/Stripo capability compa
 
 - **Core unit tests** (`packages/core/test`) cover every domain operation, validation rule, renderer output, allowlist sanitizer vectors, merge tags, rich-text/plain-text helpers, export compatibility snapshots and Editor use cases. Core coverage is gated in CI (≥90% statements/lines/functions, ≥85% branches).
 - **Adapter tests** (`packages/dom/test`) verify storage, upload and error paths with in-memory fakes.
-- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, templates, saved rows and blocks, schema-driven custom tools, custom inspector slot, configuration/branding/localization/restrictions, version history, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
+- **Component tests** (`packages/vue/test`, Vitest + Vue Test Utils + happy-dom) exercise real UI flows: palette, properties, rich-text toolbar, export/import, preview personalization/dark/mobile, template/saved-content managers (previews, filters, rename/duplicate/delete, validation and loading/error/retry), saved rows and blocks, schema-driven custom tools, custom inspector slot, configuration/branding/localization/restrictions, version history, drop indicators and pointer drag, image resize handles, merge tags, autosave, focus trap and keyboard shortcuts.
 - **E2E tests** (`apps/demo/e2e`, Playwright) run against the built production demo: edit/undo, two-column layout + HTML export, preview/mobile/dark/merge data/plain text, custom tool + persistence across reload, drag/drop, image resize, autosave restore.
 - **CI** runs build, typecheck, lint, unit tests, core coverage gate, size budgets, pack contents check and Playwright on every push and PR.
 
