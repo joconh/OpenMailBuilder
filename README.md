@@ -26,10 +26,11 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
 - **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
 - **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
-- **Persistence ports** — save/load designs, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator. An optional `sendTestPort` enables a validated "Send test" action from the toolbar.
+- **Persistence ports** — save/load designs, a multi-draft design library, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator. An optional `sendTestPort` enables a validated "Send test" action from the toolbar.
 - **Templates** — three built-in starter templates plus save/delete your own.
 - **Saved rows & blocks** — save any row or block and insert it into another email with fresh IDs.
-- **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with unsubscribe, plus named design snapshots you can save, list, restore and delete from the History tab.
+- **Design drafts library** — optional `DesignLibraryPort` (`list`/`create`/`rename`/`duplicate`/`remove`/`load`/`save`) with a searchable Designs tab: create blank or save-current-as drafts, inline rename validation, duplicate, confirmed delete, safe switching when a draft has unsaved changes, per-draft dirty/autosave status, loading/empty/error states, and undo-safe switches. `LocalStorageDesignLibrary` is wired into `createBrowserEditor()` by default; hosts can replace it with their own backend adapter.
+- **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRename`, `versionRestore`, `versionDelete`, `designCreate`, `designOpen`, `designSave`, `designRename`, `designDuplicate`, `designDelete`) with unsubscribe, plus named design snapshots you can preview, search, rename, restore (with an automatic safety snapshot of the current design) and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
 - **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
 - **Media library & upload workflow** — optional `MediaLibraryPort` (`list`/`upload`/`remove` + status) backed by the exported accessible `MediaLibraryDialog` picker: searchable thumbnails, upload/drag-drop with progress, cancel and retry, type/size/dimension validation, delete confirmation, alt-text prompt, replacing the selected image or video thumbnail, and graceful storage-quota errors with near-limit warnings. `LocalStorageMediaLibrary` is the built-in browser adapter; existing `ImageUploadPort` / direct upload stay supported, and upload controls respect `allowImageUpload`.
@@ -164,6 +165,7 @@ Core only knows ports; provide your own implementations via `EditorOptions`:
 ```ts
 import { Editor } from '@openmailbuilder/core';
 import type {
+  DesignLibraryPort,
   DesignStorePort,
   ImageUploadPort,
   MediaLibraryPort,
@@ -172,6 +174,7 @@ import type {
 
 const editor = new Editor({
   designStore: myDesignStore,     // save(design) / load() / clear()
+  designLibrary: myDesignLibrary, // list(query?) / create(name, design) / rename(id, name) / duplicate(id, name?) / remove(id) / load(id) / save(id, design)
   savedRowStore: mySavedRowStore, // list() / save(row) / remove(id)
   savedBlockStore: mySavedBlockStore, // list() / save(block) / remove(id)
   templateStore: myTemplateStore, // list() / save(template) / remove(id)
@@ -200,10 +203,27 @@ const off = editor.on('change', ({ design, previousDesign }) => {
 editor.on('save', ({ design }) => console.log('Saved', design.name));
 
 await editor.saveVersion('Launch draft');
-const versions = await editor.listVersions();
-await editor.restoreVersion(versions[0]!.id);
+const versions = await editor.listVersions({ search: 'launch' });
+await editor.renameVersion(versions[0]!.id, 'Launch candidate');
+await editor.restoreVersion(versions[0]!.id); // auto-snapshots the current design first
 await editor.deleteVersion(versions[0]!.id);
 off(); // unsubscribe
+```
+
+### Design library
+
+Plug in `DesignLibraryPort` to let users manage multiple drafts. `createBrowserEditor()` wires `LocalStorageDesignLibrary` by default (persisted under `openmailbuilder:designs`, with name validation, search/sort/pagination and quota-safe errors). The Designs tab lists drafts with row/block counts, search, inline rename, duplicate, confirmed delete, and per-draft dirty/autosave state; switching flushes the active draft first and is undoable.
+
+```ts
+const draft = await editor.saveDesignAs('Spring launch'); // creates a draft from the current canvas and links it
+editor.addRow(1);
+await editor.saveDesign(); // updates the legacy design store (if configured) and the active draft
+await editor.createDesign('Blank draft', editor.createDefaultDesign());
+await editor.openDesign(draft.id);
+await editor.renameDesign(draft.id, 'Spring launch v2');
+const copy = await editor.duplicateDesign(draft.id);
+await editor.deleteDesign(copy.id);
+const drafts = await editor.listDesigns({ search: 'spring', sort: 'updated' });
 ```
 
 ### Media library

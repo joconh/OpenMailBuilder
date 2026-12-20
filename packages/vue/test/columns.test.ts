@@ -21,11 +21,12 @@ describe('vertical sidebar tabs and 1-4 column layouts', () => {
   it('renders a vertical tab menu and 1-4 column layout buttons', async () => {
     const { editor, wrapper } = setup();
     const tabs = wrapper.findAll('.omb-tabs [role="tab"]');
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(7);
     expect(tabs.map((tab) => tab.attributes('data-testid'))).toEqual([
       'blocks-tab',
       'rows-tab',
       'saved-tab',
+      'designs-tab',
       'templates-tab',
       'audit-tab',
       'history-tab',

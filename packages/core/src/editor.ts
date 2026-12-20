@@ -34,6 +34,7 @@ import {
   updateBody as updateBodyInDesign,
   updateRow as updateRowInDesign,
 } from './design.js';
+import { cleanDesignName, validateDesignName } from './design-library.js';
 import { renderEmailText } from './plain-text.js';
 import { renderEmailHtml } from './renderer.js';
 import { cloneStarterTemplates } from './templates.js';
@@ -49,6 +50,9 @@ import {
   type CustomBlock,
   type CustomToolDefinition,
   type Design,
+  type DesignLibraryItem,
+  type DesignLibraryPort,
+  type DesignLibraryQuery,
   type DesignVersion,
   type EditorEventHandler,
   type EditorEventMap,
@@ -65,6 +69,7 @@ import {
   type Selection,
   type Template,
   type UploadedImage,
+  type VersionHistoryQuery,
   type MediaAsset,
   type MediaLibraryQuery,
   type MediaLibraryStatus,
@@ -78,6 +83,7 @@ export interface DetailsPatchOptions {
 interface HistoryEntry {
   design: Design;
   selected: Selection | null;
+  activeDesignId?: string | null;
 }
 
 export class Editor {
@@ -109,6 +115,7 @@ export class Editor {
       previewMode: 'desktop',
       canUndo: false,
       canRedo: false,
+      activeDesignId: null,
     };
   }
 
@@ -210,7 +217,11 @@ export class Editor {
       this.undoStack.length > 0;
 
     if (!canCoalesce) {
-      this.undoStack.push({ design: previous, selected: this.state.selected });
+      this.undoStack.push({
+        design: previous,
+        selected: this.state.selected,
+        activeDesignId: this.state.activeDesignId ?? null,
+      });
       if (this.undoStack.length > 100) this.undoStack.shift();
     }
     this.redoStack = [];
@@ -481,6 +492,7 @@ export class Editor {
       ...this.state,
       design: parsed,
       selected: null,
+      activeDesignId: null,
     };
     this.emit();
     if (previousDesign !== parsed) {
@@ -501,7 +513,11 @@ export class Editor {
     this.assertDesignRestrictions(parsed);
     const previousDesign = this.state.design;
     const previousSelection = this.state.selected;
-    this.undoStack.push({ design: previousDesign, selected: previousSelection });
+    this.undoStack.push({
+      design: previousDesign,
+      selected: previousSelection,
+      activeDesignId: this.state.activeDesignId ?? null,
+    });
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
     this.lastCoalesce = null;
@@ -526,12 +542,17 @@ export class Editor {
     if (!previous) return;
     const previousDesign = this.state.design;
     const previousSelection = this.state.selected;
-    this.redoStack.push({ design: previousDesign, selected: previousSelection });
+    this.redoStack.push({
+      design: previousDesign,
+      selected: previousSelection,
+      activeDesignId: this.state.activeDesignId ?? null,
+    });
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
       design: previous.design,
       selected: this.resolveSelection(previous.selected, previous.design),
+      activeDesignId: previous.activeDesignId ?? null,
     };
     this.emit();
     this.emitEvent('change', { design: previous.design, previousDesign });
@@ -548,13 +569,18 @@ export class Editor {
     if (!next) return;
     const previousDesign = this.state.design;
     const previousSelection = this.state.selected;
-    this.undoStack.push({ design: previousDesign, selected: previousSelection });
+    this.undoStack.push({
+      design: previousDesign,
+      selected: previousSelection,
+      activeDesignId: this.state.activeDesignId ?? null,
+    });
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.lastCoalesce = null;
     this.state = {
       ...this.state,
       design: next.design,
       selected: this.resolveSelection(next.selected, next.design),
+      activeDesignId: next.activeDesignId ?? null,
     };
     this.emit();
     this.emitEvent('change', { design: next.design, previousDesign });
@@ -639,8 +665,17 @@ export class Editor {
   // --- Persistence ports ---------------------------------------------------
 
   async saveDesign(): Promise<void> {
-    await this.requireDesignStore().save(deepClone(this.state.design));
-    this.emitEvent('save', { design: deepClone(this.state.design) });
+    const designStore = this.options.designStore;
+    const library = this.options.designLibrary;
+    const activeId = this.state.activeDesignId ?? null;
+    if (!designStore && !(library && activeId)) throw new Error('No design store configured');
+    const snapshot = deepClone(this.state.design);
+    if (designStore) await designStore.save(deepClone(snapshot));
+    if (library && activeId) {
+      const item = await library.save(activeId, deepClone(snapshot));
+      this.emitEvent('designSave', { id: activeId, item });
+    }
+    this.emitEvent('save', { design: snapshot });
   }
 
   async loadDesign(): Promise<void> {
@@ -666,6 +701,108 @@ export class Editor {
     await this.requireDesignStore().clear();
   }
 
+  // --- Design library (multi-draft) ---------------------------------------
+
+  hasDesignLibrary(): boolean {
+    return Boolean(this.options.designLibrary);
+  }
+
+  getActiveDesignId(): string | null {
+    return this.state.activeDesignId ?? null;
+  }
+
+  private requireDesignLibrary(): DesignLibraryPort {
+    if (!this.options.designLibrary) throw new Error('No design library configured');
+    return this.options.designLibrary;
+  }
+
+  private updateActiveDesignId(id: string | null): void {
+    if ((this.state.activeDesignId ?? null) === id) return;
+    this.state = { ...this.state, activeDesignId: id };
+    this.emit();
+  }
+
+  /** Detach the canvas from the active library draft (for blank/new designs). */
+  detachDesign(): void {
+    this.updateActiveDesignId(null);
+  }
+
+  async listDesigns(query?: DesignLibraryQuery): Promise<DesignLibraryItem[]> {
+    return this.options.designLibrary ? this.options.designLibrary.list(query) : [];
+  }
+
+  async createDesign(name: string, design?: Design): Promise<DesignLibraryItem> {
+    const library = this.requireDesignLibrary();
+    const base = design ?? this.state.design;
+    const clean = cleanDesignName(name, base.name);
+    const prepared = setDesignName(deepClone(base), clean);
+    const item = await library.create(clean, prepared);
+    this.emitEvent('designCreate', { item });
+    return item;
+  }
+
+  async saveDesignAs(name: string): Promise<DesignLibraryItem> {
+    const library = this.requireDesignLibrary();
+    const clean = cleanDesignName(name, this.state.design.name);
+    const currentName = this.state.design.name;
+    const prepared = setDesignName(deepClone(this.state.design), clean);
+    const item = await library.create(clean, prepared);
+    if (clean !== currentName) this.setDesignName(clean);
+    this.updateActiveDesignId(item.id);
+    this.emitEvent('designCreate', { item });
+    return item;
+  }
+
+  async openDesign(id: string): Promise<Design> {
+    const library = this.requireDesignLibrary();
+    const stored = await library.load(id);
+    if (!stored) throw new Error(`Design not found: ${id}`);
+    let design: Design;
+    try {
+      design = parseDesign(stored);
+    } catch (error) {
+      if (error instanceof DesignValidationError) throw error;
+      throw new DesignValidationError(String(error));
+    }
+    this.replaceDesign(deepClone(design));
+    this.updateActiveDesignId(id);
+    const opened = deepClone(this.state.design);
+    this.emitEvent('designOpen', { id, design: opened });
+    return opened;
+  }
+
+  async renameDesign(id: string, name: string): Promise<DesignLibraryItem> {
+    const error = validateDesignName(name);
+    if (error) throw new Error(error);
+    const library = this.requireDesignLibrary();
+    const item = await library.rename(id, name);
+    if ((this.state.activeDesignId ?? null) === id && this.state.design.name !== item.name) {
+      this.setDesignName(item.name);
+    }
+    this.emitEvent('designRename', { item });
+    return item;
+  }
+
+  async duplicateDesign(id: string, name?: string): Promise<DesignLibraryItem> {
+    const library = this.requireDesignLibrary();
+    let clean: string | undefined;
+    if (name !== undefined) {
+      const error = validateDesignName(name);
+      if (error) throw new Error(error);
+      clean = name.trim();
+    }
+    const item = await library.duplicate(id, clean);
+    this.emitEvent('designDuplicate', { item });
+    return item;
+  }
+
+  async deleteDesign(id: string): Promise<void> {
+    const library = this.requireDesignLibrary();
+    await library.remove(id);
+    if ((this.state.activeDesignId ?? null) === id) this.updateActiveDesignId(null);
+    this.emitEvent('designDelete', { id });
+  }
+
   private requireVersionStore() {
     if (!this.options.versionStore) throw new Error('No version store configured');
     return this.options.versionStore;
@@ -684,8 +821,30 @@ export class Editor {
     return version;
   }
 
-  async listVersions(): Promise<DesignVersion[]> {
-    return this.options.versionStore ? this.options.versionStore.list() : [];
+  async listVersions(query: VersionHistoryQuery = {}): Promise<DesignVersion[]> {
+    if (!this.options.versionStore) return [];
+    const versions = await this.options.versionStore.list();
+    const search = query.search?.trim().toLowerCase();
+    if (!search) return versions;
+    return versions.filter(
+      (version) =>
+        version.name.toLowerCase().includes(search) ||
+        (version.design.name ?? '').toLowerCase().includes(search),
+    );
+  }
+
+  async renameVersion(versionId: string, name: string): Promise<DesignVersion> {
+    const store = this.requireVersionStore();
+    const versions = await store.list();
+    const existing = versions.find((item) => item.id === versionId);
+    if (!existing) throw new Error(`Version not found: ${versionId}`);
+    const updated: DesignVersion = {
+      ...deepClone(existing),
+      name: name.trim() || 'Untitled version',
+    };
+    await store.save(deepClone(updated));
+    this.emitEvent('versionRename', { version: updated });
+    return updated;
   }
 
   async restoreVersion(versionId: string): Promise<DesignVersion> {
@@ -693,6 +852,15 @@ export class Editor {
     const versions = await store.list();
     const version = versions.find((item) => item.id === versionId);
     if (!version) throw new Error(`Version not found: ${versionId}`);
+    const snapshot: DesignVersion = {
+      id: this.idGenerator('version'),
+      name: `Auto-snapshot before restoring “${version.name}”`,
+      design: deepClone(this.state.design),
+      createdAt: this.now(),
+      auto: true,
+    };
+    await store.save(deepClone(snapshot));
+    this.emitEvent('versionCreate', { version: snapshot });
     this.replaceDesign(deepClone(version.design));
     this.emitEvent('versionRestore', { version });
     return version;

@@ -302,6 +302,8 @@ export interface EditorState {
   previewMode: PreviewMode;
   canUndo: boolean;
   canRedo: boolean;
+  /** Draft id in the configured DesignLibraryPort, or null when detached. */
+  activeDesignId?: string | null;
 }
 
 export interface BlockTarget {
@@ -337,6 +339,8 @@ export interface DesignVersion {
   name: string;
   design: Design;
   createdAt: number;
+  /** True for snapshots created automatically before restoring a version. */
+  auto?: boolean;
 }
 
 export type DisplayMode = 'email' | 'web';
@@ -451,6 +455,36 @@ export interface DesignStorePort {
   clear(): Promise<void>;
 }
 
+export interface DesignLibraryItem {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  rowCount?: number;
+  blockCount?: number;
+}
+
+export interface DesignLibraryQuery {
+  search?: string;
+  sort?: 'updated' | 'created' | 'name';
+  limit?: number;
+  offset?: number;
+}
+
+export interface DesignLibraryPort {
+  list(query?: DesignLibraryQuery): Promise<DesignLibraryItem[]>;
+  create(name: string, design: Design): Promise<DesignLibraryItem>;
+  rename(id: string, name: string): Promise<DesignLibraryItem>;
+  duplicate(id: string, name?: string): Promise<DesignLibraryItem>;
+  remove(id: string): Promise<void>;
+  load(id: string): Promise<Design | null>;
+  save(id: string, design: Design): Promise<DesignLibraryItem>;
+}
+
+export interface VersionHistoryQuery {
+  search?: string;
+}
+
 export interface SavedRowStorePort {
   list(): Promise<SavedRow[]>;
   save(row: SavedRow): Promise<void>;
@@ -529,6 +563,13 @@ export interface EditorEventMap {
   versionCreate: { version: DesignVersion };
   versionRestore: { version: DesignVersion };
   versionDelete: { versionId: string };
+  versionRename: { version: DesignVersion };
+  designCreate: { item: DesignLibraryItem };
+  designOpen: { id: string; design: Design };
+  designSave: { id: string; item: DesignLibraryItem };
+  designRename: { item: DesignLibraryItem };
+  designDuplicate: { item: DesignLibraryItem };
+  designDelete: { id: string };
 }
 
 export type EditorEventName = keyof EditorEventMap;
@@ -637,6 +678,7 @@ export interface EditorOptions {
   idGenerator?: (prefix: string) => string;
   now?: () => number;
   designStore?: DesignStorePort;
+  designLibrary?: DesignLibraryPort;
   savedRowStore?: SavedRowStorePort;
   savedBlockStore?: SavedBlockStorePort;
   templateStore?: TemplateStorePort;

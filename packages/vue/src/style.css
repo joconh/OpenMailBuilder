@@ -2710,6 +2710,164 @@
   outline-offset: 2px;
 }
 
+/* Design drafts library */
+.omb-draft-save-row {
+  display: flex;
+  margin-top: 6px;
+}
+
+.omb-draft-save-row .omb-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.omb-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.omb-error-row .omb-error {
+  margin: 0;
+  flex: 1 1 140px;
+}
+
+.omb-draft-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid var(--omb-border);
+  border-radius: 9px;
+  background: var(--omb-surface);
+}
+
+.omb-draft-item.is-active {
+  border-color: var(--omb-accent-border);
+  background: var(--omb-surface-accent);
+}
+
+.omb-draft-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.omb-draft-name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.omb-draft-meta {
+  color: var(--omb-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.omb-draft-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--omb-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.omb-draft-state .omb-autosave-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.omb-draft-state.is-pending .omb-autosave-dot,
+.omb-draft-state.is-saving .omb-autosave-dot {
+  background: var(--omb-warning);
+}
+
+.omb-draft-state.is-saving .omb-autosave-dot {
+  animation: omb-pulse 1s ease-in-out infinite;
+}
+
+.omb-draft-state.is-error {
+  color: var(--omb-danger);
+}
+
+.omb-draft-state.is-error .omb-autosave-dot {
+  background: var(--omb-danger);
+}
+
+.omb-draft-rename {
+  flex: 1;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.omb-draft-rename input {
+  min-width: 100px;
+}
+
+.omb-draft-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.omb-draft-actions .omb-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* Version history enhancements */
+.omb-history-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.omb-history-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.omb-history-name-row strong {
+  overflow-wrap: anywhere;
+}
+
+.omb-history-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.omb-history-actions .omb-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.omb-history-rename {
+  width: 100%;
+}
+
+.omb-history-rename .omb-inline-form {
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.omb-history-rename input {
+  min-width: 100px;
+}
+
 /* Media library */
 .omb-shell.omb-media-portal {
   display: contents;
@@ -3172,6 +3330,21 @@
   .omb-shell .omb-tree-action {
     width: 44px;
     height: 44px;
+  }
+
+  .omb-shell .omb-field input[type='search'],
+  .omb-shell .omb-field input[type='text'],
+  .omb-shell .omb-field input[type='url'],
+  .omb-shell .omb-inline-form input,
+  .omb-shell .omb-draft-rename input,
+  .omb-shell .omb-history-rename input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .omb-shell .omb-draft-item,
+  .omb-shell .omb-history-item {
+    min-height: 44px;
   }
 
   .omb-shell .omb-media-search input,

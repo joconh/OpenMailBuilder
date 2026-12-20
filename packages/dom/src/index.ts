@@ -1,8 +1,15 @@
 import {
   DEFAULT_MEDIA_MAX_BYTES,
+  cleanDesignName,
+  countDesignContent,
   parseDesign,
+  setDesignName,
+  validateDesignName,
   validateMediaFile,
   type Design,
+  type DesignLibraryItem,
+  type DesignLibraryPort,
+  type DesignLibraryQuery,
   type DesignStorePort,
   type DesignVersion,
   type ImageUploadPort,
@@ -73,6 +80,182 @@ export class LocalStorageDesignStore implements DesignStorePort {
 
   async clear(): Promise<void> {
     this.storage?.removeItem(this.key);
+  }
+}
+
+interface StoredDesignRecord {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  design: Design;
+}
+
+export interface LocalStorageDesignLibraryOptions {
+  idGenerator?: () => string;
+  now?: () => number;
+}
+
+function designLibraryQuotaError(): Error {
+  const error = new Error('Browser storage is full. Delete drafts or connect a host design library.');
+  error.name = 'QuotaExceededError';
+  return error;
+}
+
+export class LocalStorageDesignLibrary implements DesignLibraryPort {
+  private readonly idGenerator: () => string;
+  private readonly now: () => number;
+  private sequence = 0;
+
+  constructor(
+    private readonly storage: StorageLike | null = defaultStorage(),
+    private readonly key = 'openmailbuilder:designs',
+    options: LocalStorageDesignLibraryOptions = {},
+  ) {
+    this.idGenerator =
+      options.idGenerator ?? (() => `design-${Date.now()}-${++this.sequence}`);
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  private read(): StoredDesignRecord[] {
+    if (!this.storage) return [];
+    const raw = this.storage.getItem(this.key);
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) throw new Error('Design library is not a list');
+      return parsed as StoredDesignRecord[];
+    } catch {
+      throw new Error('Could not read design library');
+    }
+  }
+
+  private write(records: StoredDesignRecord[]): void {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(this.key, JSON.stringify(records));
+    } catch (error) {
+      if (isQuotaError(error)) throw designLibraryQuotaError();
+      throw error;
+    }
+  }
+
+  private toItem(record: StoredDesignRecord): DesignLibraryItem {
+    return {
+      id: record.id,
+      name: record.name,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      ...countDesignContent(record.design),
+    };
+  }
+
+  private requireRecord(records: StoredDesignRecord[], id: string): StoredDesignRecord {
+    const record = records.find((item) => item.id === id);
+    if (!record) throw new Error(`Design not found: ${id}`);
+    return record;
+  }
+
+  async list(query: DesignLibraryQuery = {}): Promise<DesignLibraryItem[]> {
+    let records = this.read();
+    const search = query.search?.trim().toLowerCase();
+    if (search) {
+      records = records.filter(
+        (record) =>
+          record.name.toLowerCase().includes(search) ||
+          (record.design.name ?? '').toLowerCase().includes(search),
+      );
+    }
+    const sort = query.sort ?? 'updated';
+    records = [...records].sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'created') return b.createdAt - a.createdAt;
+      return b.updatedAt - a.updatedAt;
+    });
+    const offset = Math.max(0, query.offset ?? 0);
+    if (query.limit !== undefined) {
+      return records.slice(offset, offset + Math.max(0, query.limit)).map((record) => this.toItem(record));
+    }
+    return records.slice(offset).map((record) => this.toItem(record));
+  }
+
+  async create(name: string, design: Design): Promise<DesignLibraryItem> {
+    const records = this.read();
+    const clean = cleanDesignName(name, design.name);
+    const prepared = parseDesign(setDesignName(design, clean));
+    const timestamp = this.now();
+    const record: StoredDesignRecord = {
+      id: this.idGenerator(),
+      name: clean,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      design: prepared,
+    };
+    this.write([record, ...records]);
+    return this.toItem(record);
+  }
+
+  async rename(id: string, name: string): Promise<DesignLibraryItem> {
+    const error = validateDesignName(name);
+    if (error) throw new Error(error);
+    const records = this.read();
+    const record = this.requireRecord(records, id);
+    const clean = cleanDesignName(name, record.name);
+    const updated: StoredDesignRecord = {
+      ...record,
+      name: clean,
+      updatedAt: this.now(),
+      design: setDesignName(record.design, clean),
+    };
+    this.write(records.map((item) => (item.id === id ? updated : item)));
+    return this.toItem(updated);
+  }
+
+  async duplicate(id: string, name?: string): Promise<DesignLibraryItem> {
+    const records = this.read();
+    const source = this.requireRecord(records, id);
+    const requested = name?.trim();
+    if (requested) {
+      const error = validateDesignName(requested);
+      if (error) throw new Error(error);
+    }
+    const clean = cleanDesignName(requested ?? '', `${source.name} (copy)`);
+    const timestamp = this.now();
+    const copy: StoredDesignRecord = {
+      id: this.idGenerator(),
+      name: clean,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      design: parseDesign(setDesignName(source.design, clean)),
+    };
+    this.write([copy, ...records]);
+    return this.toItem(copy);
+  }
+
+  async remove(id: string): Promise<void> {
+    const records = this.read();
+    const next = records.filter((record) => record.id !== id);
+    if (next.length !== records.length) this.write(next);
+  }
+
+  async load(id: string): Promise<Design | null> {
+    const record = this.read().find((item) => item.id === id);
+    if (!record) return null;
+    return parseDesign(record.design);
+  }
+
+  async save(id: string, design: Design): Promise<DesignLibraryItem> {
+    const records = this.read();
+    const record = this.requireRecord(records, id);
+    const clean = cleanDesignName(design.name, record.name);
+    const updated: StoredDesignRecord = {
+      ...record,
+      name: clean,
+      updatedAt: this.now(),
+      design: parseDesign(setDesignName(design, clean)),
+    };
+    this.write(records.map((item) => (item.id === id ? updated : item)));
+    return this.toItem(updated);
   }
 }
 

@@ -150,7 +150,10 @@ describe('version history', () => {
 
     await editor.deleteVersion(second.id);
     expect(deleted).toEqual([second.id]);
-    expect(await editor.listVersions()).toHaveLength(1);
+    const remaining = await editor.listVersions();
+    expect(remaining).toHaveLength(2);
+    expect(remaining.some((version) => version.auto)).toBe(true);
+    expect(remaining.some((version) => version.id === first.id)).toBe(true);
 
     await expect(editor.restoreVersion('missing')).rejects.toThrow('Version not found');
   });

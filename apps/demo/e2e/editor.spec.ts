@@ -32,7 +32,7 @@ test('adds, edits and undoes a text block', async ({ page }) => {
   await expect(page.locator('[data-block-type="text"]')).toContainText('Hello from E2E');
 
   await page.getByTestId('undo-btn').click();
-  await expect(page.locator('[data-block-type="text"]')).toContainText('Write something');
+  await expect(page.locator('[data-block-type="text"]').last()).toContainText('Write something');
 });
 
 test('builds a two-column layout and exports HTML', async ({ page }) => {
@@ -344,7 +344,7 @@ test('uses vertical sidebar tabs and 1-4 column layouts with presets and custom 
   const tabBoxes = await page
     .locator('.omb-tabs [role="tab"]')
     .evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect()));
-  expect(tabBoxes).toHaveLength(6);
+  expect(tabBoxes).toHaveLength(7);
   for (let index = 1; index < tabBoxes.length; index++) {
     expect(tabBoxes[index]!.y).toBeGreaterThan(tabBoxes[index - 1]!.y);
   }
@@ -779,6 +779,144 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await expect(page.locator('[data-block-type="video"] .omb-video-play')).toHaveCSS('width', '64px');
 });
 
+test('manages multiple design drafts with save, rename, duplicate and delete', async ({ page }) => {
+  await page.getByTestId('designs-tab').click();
+  await expect(page.getByTestId('designs-panel')).toBeVisible();
+  await expect(page.getByTestId('designs-empty')).toBeVisible();
+
+  // Save the starter email as a named draft.
+  await page.getByTestId('draft-name-input').fill('Spring campaign');
+  await page.getByTestId('save-as-draft-btn').click();
+  await expect(page.getByTestId('draft-item-0')).toContainText('Spring campaign');
+  await expect(page.getByTestId('draft-item-0')).toContainText('Current');
+  await expect(page.getByTestId('draft-status-0')).toContainText('Saved');
+
+  // Editing the active draft shows unsaved state, then autosaves.
+  await page.getByTestId('blocks-tab').click();
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('designs-tab').click();
+  await expect(page.getByTestId('draft-status-0')).toContainText('Unsaved changes');
+  await expect(page.getByTestId('draft-status-0')).toContainText('Saved', { timeout: 5000 });
+
+  // Create a second blank draft; the first draft was already saved, so no confirmation is needed.
+  await page.getByTestId('draft-name-input').fill('Empty shell');
+  await page.getByTestId('create-draft-btn').click();
+  await expect(page.getByTestId('empty-state')).toBeVisible();
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(2);
+  const emptyIndex = await page
+    .locator('[data-testid^="draft-item-"]')
+    .filter({ hasText: 'Empty shell' })
+    .evaluate((el) => Number(el.dataset.testid!.replace('draft-item-', '')));
+
+  // Rename the blank draft inline.
+  await page.getByTestId(`rename-draft-${emptyIndex}`).click();
+  await page.getByTestId(`draft-rename-input-${emptyIndex}`).fill('');
+  await page.getByTestId(`draft-rename-save-${emptyIndex}`).click();
+  await expect(page.getByTestId(`draft-rename-error-${emptyIndex}`)).toContainText(
+    'Design name is required',
+  );
+  await page.getByTestId(`draft-rename-input-${emptyIndex}`).fill('Welcome flow');
+  await page.getByTestId(`draft-rename-save-${emptyIndex}`).click();
+  await expect(page.getByTestId('draft-item-0')).toContainText('Welcome flow');
+  await expect(page.getByTestId('prop-email-name')).toHaveValue('Welcome flow');
+
+  // Duplicate the draft, then open the original campaign.
+  await page.getByTestId('duplicate-draft-0').click();
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(3);
+  await expect(page.getByTestId('draft-item-0')).toContainText('Welcome flow (copy)');
+  const campaignIndex = await page
+    .locator('[data-testid^="draft-item-"]')
+    .filter({ hasText: 'Spring campaign' })
+    .evaluate((el) => Number(el.dataset.testid!.replace('draft-item-', '')));
+  await page.getByTestId(`open-draft-${campaignIndex}`).click();
+  await expect(page.locator('[data-block-type="text"]').last()).toContainText('Write something');
+  await expect(page.locator(`[data-testid="draft-item-${campaignIndex}"]`)).toContainText('Current');
+
+  // Delete the active campaign with confirmation; the canvas stays open and unlinked.
+  await page.getByTestId(`delete-draft-${campaignIndex}`).click();
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  await expect(page.getByTestId('confirm-dialog')).toContainText('Delete draft?');
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(3);
+  await page.getByTestId(`delete-draft-${campaignIndex}`).click();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(2);
+  await expect(page.getByTestId('toast')).toContainText('Canvas unlinked');
+  await expect(page.locator('[data-block-type="text"]').last()).toContainText('Write something');
+
+  // Search filters drafts and reload keeps them persisted.
+  await page.getByTestId('draft-search').fill('Welcome');
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(2);
+  await page.getByTestId('draft-search').fill('missing');
+  await expect(page.getByTestId('designs-empty')).toContainText('No drafts match');
+  await page.getByTestId('draft-search').fill('');
+  await page.reload();
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  await page.getByTestId('designs-tab').click();
+  await expect(page.locator('[data-testid^="draft-item-"]')).toHaveCount(2);
+});
+
+test('previews, searches, renames and safely restores saved versions', async ({ page }) => {
+  await page.getByTestId('history-tab').click();
+  await expect(page.getByTestId('history-panel')).toBeVisible();
+  await expect(page.getByTestId('history-empty')).toBeVisible();
+
+  await page.getByTestId('version-name').fill('Baseline');
+  await page.getByTestId('save-version-btn').click();
+  await expect(page.getByTestId('history-item-0')).toContainText('Baseline');
+
+  // Change the design, then restore the baseline; the change is auto-snapshotted.
+  await page.getByTestId('prop-email-name').fill('Changed after snapshot');
+  await page.getByTestId('restore-version-0').click();
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.getByTestId('prop-email-name')).not.toHaveValue('Changed after snapshot');
+  await expect(page.locator('[data-testid^="history-item-"]')).toHaveCount(2);
+  const autoItem = page
+    .locator('[data-testid^="history-item-"]')
+    .filter({ hasText: 'Auto-snapshot' });
+  await expect(autoItem).toHaveCount(1);
+  await expect(autoItem.getByTestId('version-auto-badge')).toBeVisible();
+
+  // Preview the auto snapshot in a sandboxed frame, then rename it.
+  const autoIndex = await autoItem.evaluate((el) =>
+    Number(el.dataset.testid!.replace('history-item-', '')),
+  );
+  await page.getByTestId(`preview-version-${autoIndex}`).click();
+  await expect(page.getByTestId('modal')).toBeVisible();
+  await expect(page.locator('#omb-modal-title')).toContainText('Version preview');
+  const frame = page.frameLocator('[data-testid="version-preview-frame"]');
+  await expect(frame.locator('body')).toBeVisible();
+  await page.getByTestId('modal-close').click();
+  await expect(page.getByTestId('modal')).toHaveCount(0);
+
+  await page.getByTestId(`rename-version-${autoIndex}`).click();
+  await page.getByTestId(`rename-version-input-${autoIndex}`).fill('Before restore');
+  await page.getByTestId(`rename-version-save-${autoIndex}`).click();
+  await expect(page.locator('[data-testid^="history-item-"]').filter({ hasText: 'Before restore' })).toHaveCount(1);
+
+  // Search matches version names and design names.
+  await page.getByTestId('version-search').fill('Before restore');
+  await expect(page.locator('[data-testid^="history-item-"]')).toHaveCount(1);
+  await page.getByTestId('version-search').fill('Changed after snapshot');
+  await expect(page.locator('[data-testid^="history-item-"]')).toHaveCount(1);
+  await page.getByTestId('version-search').fill('missing');
+  await expect(page.getByTestId('history-empty')).toContainText('No versions match');
+  await page.getByTestId('version-search').fill('');
+
+  // Restoring is undoable.
+  const renamedIndex = await page
+    .locator('[data-testid^="history-item-"]')
+    .filter({ hasText: 'Before restore' })
+    .evaluate((el) => Number(el.dataset.testid!.replace('history-item-', '')));
+  await page.getByTestId(`restore-version-${renamedIndex}`).click();
+  await expect(page.getByTestId('confirm-accept')).toBeVisible();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.getByTestId('prop-email-name')).toHaveValue('Changed after snapshot');
+  await page.getByTestId('undo-btn').click();
+  await expect(page.getByTestId('prop-email-name')).not.toHaveValue('Changed after snapshot');
+});
+
 test('supports accessible keyboard editing and exposes touch-friendly controls', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
@@ -808,7 +946,8 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
         if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return [];
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return [];
-        if (rect.width >= 44 && rect.height >= 44) return [];
+        // Allow for sub-pixel rounding while panels animate.
+        if (Math.round(rect.width) >= 44 && Math.round(rect.height) >= 44) return [];
         return [
           {
             selector: el.dataset.testid || el.getAttribute('aria-label') || el.className || el.tagName,
@@ -834,6 +973,25 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await expectTouchTargets('rows and layers panel');
   await page.getByTestId('audit-tab').click();
   await expectTouchTargets('audit panel');
+  await page.getByTestId('designs-tab').click();
+  await expect(page.getByTestId('designs-panel')).toBeVisible();
+  await expectTouchTargets('designs panel');
+  await page.getByTestId('draft-name-input').fill('Touch draft');
+  await page.getByTestId('save-as-draft-btn').click();
+  await expect(page.getByTestId('draft-item-0')).toContainText('Touch draft');
+  await expectTouchTargets('designs panel with drafts');
+  await page.getByTestId('rename-draft-0').click();
+  await expectTouchTargets('designs rename form');
+  await page.getByTestId('draft-rename-cancel-0').click();
+  await page.getByTestId('history-tab').click();
+  await page.getByTestId('version-name').fill('Touch version');
+  await page.getByTestId('save-version-btn').click();
+  await expect(page.getByTestId('history-item-0')).toContainText('Touch version');
+  await expectTouchTargets('history panel');
+  await page.getByTestId('preview-version-0').click();
+  await expect(page.getByTestId('modal')).toBeVisible();
+  await expectTouchTargets('version preview modal');
+  await page.getByTestId('modal-close').click();
   await page.getByTestId('close-left-panel').click();
 
   await page.getByTestId('toggle-properties-panel').click();
