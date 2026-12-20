@@ -1,6 +1,8 @@
+import { applyBrandToBlock, applyBrandToDesign, applyBrandToRow, DEFAULT_BRAND_KIT, resolveBrandKit } from './brand.js';
 import type {
   Block,
   BodySettings,
+  BrandKit,
   BuiltInBlockType,
   Design,
   EditorConfiguration,
@@ -145,35 +147,53 @@ export function resolveEditorConfiguration(config: EditorConfiguration = {}): Re
     messages,
     restrictions: clone(config.restrictions ?? {}),
     defaults: clone(config.defaults ?? {}),
+    brandKit: resolveBrandKit(
+      config.defaults?.brandKit as Partial<BrandKit> | undefined,
+      config.brandKit as Partial<BrandKit> | undefined,
+    ),
   };
 }
 
-export function applyDesignDefaults(design: Design, defaults: EditorDefaults = {}): Design {
-  const next = clone(design);
+export function applyDesignDefaults(
+  design: Design,
+  defaults: EditorDefaults = {},
+  brand: BrandKit = DEFAULT_BRAND_KIT,
+): Design {
+  const next = applyBrandToDesign(design, brand);
   if (defaults.body) next.body = { ...next.body, ...clone(defaults.body) } as BodySettings;
   return next;
 }
 
-export function applyRowDefaults(row: Row, defaults: EditorDefaults = {}): Row {
-  if (!defaults.row) return row;
+export function applyRowDefaults(
+  row: Row,
+  defaults: EditorDefaults = {},
+  brand: BrandKit = DEFAULT_BRAND_KIT,
+): Row {
+  const next = applyBrandToRow(row, brand);
+  if (!defaults.row) return next;
   return {
-    ...row,
+    ...next,
     ...clone(defaults.row),
-    id: row.id,
-    columns: row.columns,
+    id: next.id,
+    columns: next.columns,
   } as Row;
 }
 
-export function applyBlockDefaults(block: Block, defaults: EditorDefaults = {}): Block {
+export function applyBlockDefaults(
+  block: Block,
+  defaults: EditorDefaults = {},
+  brand: BrandKit = DEFAULT_BRAND_KIT,
+): Block {
+  const next = applyBrandToBlock(block, brand);
   const patch = defaults.blocks?.[block.type as BuiltInBlockType] as
     | Partial<Block>
     | undefined;
-  if (!patch) return block;
+  if (!patch) return next;
   return {
-    ...block,
+    ...next,
     ...clone(patch),
-    id: block.id,
-    type: block.type,
+    id: next.id,
+    type: next.type,
   } as Block;
 }
 

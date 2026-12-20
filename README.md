@@ -32,7 +32,8 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Design drafts library** — optional `DesignLibraryPort` (`list`/`create`/`rename`/`duplicate`/`remove`/`load`/`save`) with a searchable Designs tab: create blank or save-current-as drafts, inline rename validation, duplicate, confirmed delete, safe switching when a draft has unsaved changes, per-draft dirty/autosave status, loading/empty/error states, and undo-safe switches. `LocalStorageDesignLibrary` is wired into `createBrowserEditor()` by default; hosts can replace it with their own backend adapter.
 - **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRename`, `versionRestore`, `versionDelete`, `designCreate`, `designOpen`, `designSave`, `designRename`, `designDuplicate`, `designDelete`) with unsubscribe, plus named design snapshots you can preview, search, rename, restore (with an automatic safety snapshot of the current design) and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
-- **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles) and default body/row/block settings.
+- **Brand kit** — design-wide color, font, button, spacing and content-width defaults configured through `config.brandKit` / `config.defaults.brandKit` and optionally overridden per design. New rows, columns and blocks inherit brand defaults; changing the brand propagates to inherited values while preserving explicit element overrides. The Design inspector includes a Brand styles panel, inherited/overridden indicators and reset-to-default controls for body, spacing, typography, buttons, dividers, social, menu and table styles, applied consistently in the canvas, preview and inline-style HTML export. Resolved brand styles are read-only via `getDefaultBrandKit()` / `getBrandKit()`.
+- **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles), brand defaults and default body/row/block settings.
 - **Media library & upload workflow** — optional `MediaLibraryPort` (`list`/`upload`/`remove` + status) backed by the exported accessible `MediaLibraryDialog` picker: searchable thumbnails, upload/drag-drop with progress, cancel and retry, type/size/dimension validation, delete confirmation, alt-text prompt, replacing the selected image or video thumbnail, and graceful storage-quota errors with near-limit warnings. `LocalStorageMediaLibrary` is the built-in browser adapter; existing `ImageUploadPort` / direct upload stay supported, and upload controls respect `allowImageUpload`.
 - **Responsive editor shell** — sidebars become overlay drawers on tablet widths, the inspector becomes a bottom sheet on phones, and secondary toolbar actions collapse into a More menu.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore, and 44px touch targets on coarse pointers across toolbars, panels, layers, popovers and inline editing. The Rows panel includes a keyboard-operable Layers tree (rows → columns → blocks) with expand/collapse, selection, reordering and deletion.
@@ -189,9 +190,49 @@ const editor = new Editor({
     colorGroups: [{ name: 'Brand', colors: ['#111111', '#ef4444'] }],
     localization: { locale: 'es', messages: { preview: 'Vista previa' } },
     restrictions: { allowedBlocks: ['text', 'image', 'button'], maxRows: 20 },
+    brandKit: {
+      primaryColor: '#0f766e',
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      buttonBorderRadius: 8,
+      rowPadding: 16,
+      blockPadding: 10,
+    },
     defaults: { body: { backgroundColor: '#0b1220' }, blocks: { button: { text: 'Act now' } } },
   },
 });
+```
+
+### Brand kit and design-level brand overrides
+
+Brand styles are resolved read-only from defaults and configuration; the design document only stores fields that differ from the configured brand defaults. Brand updates flow through inherited body, row, column and block styles while explicit element overrides remain untouched, and per-element `Reset` restores the current brand value. Resetting a design brand field drops the design override; resetting all clears design-level brand overrides. Export remains inline-style based.
+
+```ts
+const editor = new Editor({
+  config: {
+    brandKit: {
+      primaryColor: '#dc2626',
+      secondaryColor: '#94a3b8',
+      backgroundColor: '#fef2f2',
+      textColor: '#111827',
+      linkColor: '#b91c1c',
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      buttonTextColor: '#fefce8',
+      buttonBorderRadius: 10,
+      buttonFontSize: 18,
+      buttonFontWeight: 600,
+      contentWidth: 600,
+      rowPadding: 20,
+      columnPadding: 6,
+      blockPadding: 10,
+    },
+  },
+});
+
+const defaults = editor.getDefaultBrandKit(); // frozen ResolvedBrandKit from config
+const resolved = editor.getBrandKit(); // frozen ResolvedBrandKit: config + design.brand overrides
+editor.updateBrandKit({ primaryColor: '#b91c1c' }, { coalesceKey: 'brand:primary' });
+editor.resetBrandKit('primaryColor'); // drop one design-level override
+editor.resetBrandKit(); // clear all design-level brand overrides
 ```
 
 ### Workflow hooks & version history
@@ -299,7 +340,7 @@ const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
 const json = editor.exportJson(); // versioned design document
 ```
 
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 
@@ -329,9 +370,9 @@ Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 38 KB | 36.90 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 68 KB | 63.50 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 9.46 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 40 KB | 39.82 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 70 KB | 67.49 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 9.65 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

@@ -1138,6 +1138,14 @@ test('supports accessible keyboard editing and exposes touch-friendly controls',
   await expectTouchTargets('media library dialog');
   await page.getByTestId('media-close').click();
   await expect(page.getByTestId('media-dialog')).toHaveCount(0);
+  await page.getByTestId('props-back-to-design').click();
+  await expect(page.getByTestId('section-design-brand-kit')).toBeVisible();
+  await expectTouchTargets('brand styles panel');
+  await page.getByTestId('brand-primary-color').fill('#123456');
+  await expect(page.getByTestId('brand-reset-primaryColor')).toBeVisible();
+  await expectTouchTargets('brand style override reset');
+  await page.getByTestId('brand-reset-primaryColor').click();
+  await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
   await page.getByTestId('close-right-panel').click();
 
   const textBlock = page.locator('.omb-text-content').first();
@@ -1276,7 +1284,7 @@ test('organizes the inspector into collapsible keyboard-accessible sections', as
   await expect(page.getByTestId('section-design-merge-tags')).toBeVisible();
   await expect(page.getByTestId('section-spacing')).toHaveCount(0);
   const designTitles = await page.locator('.omb-inspector-summary .omb-inspector-title').allTextContents();
-  expect(designTitles).toEqual(['Details', 'Layout & typography', 'Merge tags']);
+  expect(designTitles).toEqual(['Details', 'Layout & typography', 'Brand styles', 'Merge tags']);
 
   await details.locator('summary').click();
   await expect(details).not.toHaveAttribute('open', '');
@@ -1431,4 +1439,68 @@ test('uploads, validates, searches, replaces and deletes media from the library'
   await expect(page.getByTestId('media-empty')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('media-dialog')).toHaveCount(0);
+});
+
+test('edits brand styles, propagates defaults, preserves overrides and resets them', async ({ page }) => {
+  await newDesign(page);
+  const brandSection = page.getByTestId('section-design-brand-kit');
+  await expect(brandSection).toBeVisible();
+  await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
+  await page.getByTestId('brand-primary-color').fill('#ef4444');
+  await page.getByTestId('brand-button-radius').fill('12');
+  await page.getByTestId('brand-content-width').evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = '680';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Customized');
+  await expect(page.getByTestId('brand-state-buttonBorderRadius')).toHaveText('Customized');
+
+  await page.getByTestId('palette-button').click();
+  const button = page.locator('.omb-el-button a');
+  await expect(button).toHaveCSS('background-color', 'rgb(239, 68, 68)');
+  await expect(button).toHaveCSS('border-radius', '12px');
+  await expect(page.getByTestId('brand-state-button-bg')).toHaveText('Inherited');
+  await expect(page.getByTestId('brand-reset-button-bg')).toHaveCount(0);
+
+  await page.getByTestId('preview-btn').click();
+  const previewButtonCell = page
+    .frameLocator('[data-testid="preview-frame"]')
+    .locator('td[bgcolor="#ef4444"]');
+  await expect(previewButtonCell).toHaveCSS('background-color', 'rgb(239, 68, 68)');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await page.getByTestId('export-html-code').inputValue();
+  expect(html).toContain('background-color:#ef4444');
+  expect(html).toContain('border-radius:12px');
+  expect(html).toContain('max-width:680px');
+  await page.getByTestId('modal-close').click();
+
+  // Element override wins over brand updates until reset.
+  await page.getByTestId('prop-button-bg').fill('#2563eb');
+  await expect(page.getByTestId('brand-state-button-bg')).toHaveText('Overridden');
+  await page.getByTestId('props-back-to-design').click();
+  await page.getByTestId('brand-primary-color').fill('#db2777');
+  await expect(button).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+
+  // Reset all brand styles keeps explicit element overrides, then the element
+  // can be reset back to the configured brand default.
+  await page.getByTestId('brand-reset-all').click();
+  await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
+  await expect(page.getByTestId('brand-reset-all')).toBeDisabled();
+  await expect(button).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  await page.locator('.omb-el-button').click({ position: { x: 4, y: 4 } });
+  await expect(page.getByTestId('brand-state-button-bg')).toHaveText('Overridden');
+  await page.getByTestId('brand-reset-button-bg').click();
+  await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  await expect(page.getByTestId('brand-state-button-bg')).toHaveText('Inherited');
+
+  // Resetting a single brand field also follows inherited elements.
+  await page.getByTestId('props-back-to-design').click();
+  await page.getByTestId('brand-primary-color').fill('#db2777');
+  await expect(button).toHaveCSS('background-color', 'rgb(219, 39, 119)');
+  await page.getByTestId('brand-reset-primaryColor').click();
+  await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
+  await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
 });

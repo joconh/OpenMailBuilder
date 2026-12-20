@@ -1,3 +1,5 @@
+import { validateBrandKitInput } from './brand.js';
+import { DesignValidationError } from './errors.js';
 import {
   createMenuBlock,
   createSocialBlock,
@@ -17,12 +19,7 @@ import {
   type Row,
 } from './types.js';
 
-export class DesignValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'DesignValidationError';
-  }
-}
+export { DesignValidationError } from './errors.js';
 
 export function defaultId(prefix: string): string {
   const random =
@@ -805,6 +802,9 @@ export function parseDesign(input: unknown): Design {
   });
   if (!Array.isArray(input.mergeTags)) throw new DesignValidationError('mergeTags must be an array');
   input.mergeTags.forEach((tag, i) => assertString(tag, `mergeTags[${i}]`));
+  if (input.brand !== undefined) {
+    validateBrandKitInput(input.brand, 'brand');
+  }
 
   const design = deepClone(input) as unknown as Design;
   design.name = design.name ?? 'Untitled email';

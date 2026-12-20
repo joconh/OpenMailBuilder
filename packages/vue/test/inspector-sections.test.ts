@@ -27,7 +27,12 @@ describe('inspector sections', () => {
   it('groups email settings into collapsible details sections', async () => {
     const { editor, wrapper } = setup();
     expect(InspectorSection).toBeDefined();
-    expect(sectionTitles(wrapper)).toEqual(['Details', 'Layout & typography', 'Merge tags']);
+    expect(sectionTitles(wrapper)).toEqual([
+      'Details',
+      'Layout & typography',
+      'Brand styles',
+      'Merge tags',
+    ]);
     const details = wrapper.find('[data-testid="section-design-details"]');
     expect(details.element.tagName).toBe('DETAILS');
     expect(details.find('summary').text()).toContain('Details');

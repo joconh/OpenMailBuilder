@@ -2406,6 +2406,10 @@
     display: inline-grid;
   }
 
+  .omb-sidebar-right .omb-props-head {
+    padding-right: 48px;
+  }
+
   .omb-tabs {
     width: 58px;
     overflow-y: auto;
@@ -2474,6 +2478,10 @@
 
   .omb-sidebar-right .omb-props {
     padding-top: 22px;
+  }
+
+  .omb-sidebar-right .omb-props-head {
+    padding-right: 52px;
   }
 
   .omb-drawer-close {
@@ -3291,6 +3299,77 @@
   min-width: 100px;
 }
 
+/* Brand kit inspector indicators */
+.omb-field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.omb-field-head > span:first-child {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--omb-ink-soft);
+}
+
+.omb-brand-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--omb-border);
+  background: var(--omb-surface-subtle);
+  color: var(--omb-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.omb-brand-flag.overridden {
+  border-color: var(--omb-warning-border, var(--omb-border-strong));
+  background: var(--omb-warning-soft);
+  color: var(--omb-warning-text);
+}
+
+.omb-brand-reset {
+  margin-left: auto;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--omb-accent);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.omb-brand-reset:hover {
+  background: var(--omb-surface-accent);
+}
+
+.omb-brand-reset:focus-visible {
+  outline: 2px solid var(--omb-focus);
+  outline-offset: 2px;
+}
+
+.omb-brand-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.omb-brand-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 @media (pointer: coarse) {
   .omb-shell .omb-btn,
   .omb-shell .omb-segmented button,
@@ -3309,6 +3388,13 @@
   .omb-shell .omb-filter-btn {
     min-height: 44px;
     padding: 0 12px;
+  }
+
+  .omb-shell .omb-brand-reset {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .omb-shell .omb-icon-btn,
