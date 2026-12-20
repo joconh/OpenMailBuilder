@@ -5,8 +5,10 @@ import {
   collectMergeTags,
   findBlock,
   parseDesignJson,
+  renderEmailHtml,
   type AuditIssue,
   type CustomToolDefinition,
+  type DesignLibraryItem,
   type DesignVersion,
   type Editor,
   type SavedBlock,
@@ -70,14 +72,17 @@ const canAddRow = computed(() => {
   return max === undefined || design.value.rows.length < max;
 });
 
-type Tab = 'blocks' | 'rows' | 'saved' | 'templates' | 'audit' | 'history';
+type Tab = 'blocks' | 'rows' | 'saved' | 'designs' | 'templates' | 'audit' | 'history';
+type StandardModalType =
+  | 'preview'
+  | 'send-test'
+  | 'export-html'
+  | 'export-text'
+  | 'export-json'
+  | 'import-json';
 type ModalState =
-  | { type: 'preview' }
-  | { type: 'send-test' }
-  | { type: 'export-html' }
-  | { type: 'export-text' }
-  | { type: 'export-json' }
-  | { type: 'import-json' }
+  | { type: StandardModalType }
+  | { type: 'version-preview'; version: DesignVersion }
   | null;
 
 const activeTab = ref<Tab>('blocks');
@@ -127,6 +132,19 @@ const savedRows = ref<SavedRow[]>([]);
 const savedBlocks = ref<SavedBlock[]>([]);
 const templates = ref<Template[]>([]);
 const versions = ref<DesignVersion[]>([]);
+const designs = ref<DesignLibraryItem[]>([]);
+const designsLoading = ref(false);
+const designsError = ref('');
+const designSearch = ref('');
+const newDesignName = ref('');
+const renamingDesignId = ref<string | null>(null);
+const renameDesignValue = ref('');
+const designNameError = ref('');
+const designActionError = ref('');
+const versionSearch = ref('');
+const renamingVersionId = ref<string | null>(null);
+const renameVersionValue = ref('');
+const historyError = ref('');
 const rowName = ref('');
 const blockName = ref('');
 const templateName = ref('');
@@ -144,6 +162,9 @@ const autosaveState = ref<AutosaveState>('idle');
 const autosaveError = ref('');
 const dirty = ref(false);
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+let autosavePromise: Promise<void> | null = null;
+let suppressDirty = false;
+let designRequestToken = 0;
 
 watch(
   [autosaveState, autosaveError],
@@ -169,6 +190,7 @@ const autosaveLabel = computed(() => {
 });
 
 const design = computed(() => state.value.design);
+const activeDesignId = computed(() => state.value.activeDesignId ?? null);
 const MOBILE_PREVIEW_GUTTER = 48;
 let lastResponsivePreviewMode: 'mobile' | 'desktop' | null = null;
 const canUndo = computed(() => state.value.canUndo);
@@ -268,6 +290,13 @@ const previewHtml = computed(() =>
     colorScheme: previewDark.value ? 'dark' : 'light',
   }),
 );
+const versionPreviewHtml = computed(() => {
+  if (modal.value?.type !== 'version-preview') return '';
+  return renderEmailHtml(modal.value.version.design, {
+    customTools: editor.listTools(),
+    displayMode: editor.getDisplayMode(),
+  });
+});
 const canSendTest = computed(() => editor.hasSendTestPort());
 const safeFilename = computed(() => {
   const slug = design.value.name
@@ -336,9 +365,78 @@ async function refreshTemplates() {
 
 async function refreshVersions() {
   try {
-    versions.value = await editor.listVersions();
-  } catch {
+    const search = versionSearch.value.trim();
+    versions.value = await editor.listVersions(search ? { search } : {});
+  } catch (error) {
     versions.value = [];
+    historyError.value = error instanceof Error ? error.message : 'Could not load versions';
+  }
+}
+
+async function refreshDesigns() {
+  if (!editor.hasDesignLibrary()) {
+    designs.value = [];
+    designsLoading.value = false;
+    return;
+  }
+  const token = ++designRequestToken;
+  designsLoading.value = true;
+  designsError.value = '';
+  try {
+    const search = designSearch.value.trim();
+    const result = await editor.listDesigns(search ? { search } : {});
+    if (token !== designRequestToken) return;
+    designs.value = result;
+  } catch (error) {
+    if (token !== designRequestToken) return;
+    designs.value = [];
+    designsError.value = error instanceof Error ? error.message : 'Could not load drafts';
+  } finally {
+    if (token === designRequestToken) designsLoading.value = false;
+  }
+}
+
+function onDesignSearchInput(event: Event) {
+  designSearch.value = (event.target as HTMLInputElement).value;
+  void refreshDesigns();
+}
+
+function onVersionSearchInput(event: Event) {
+  versionSearch.value = (event.target as HTMLInputElement).value;
+  void refreshVersions();
+}
+
+function draftStatusKind(item: DesignLibraryItem): string {
+  if (activeDesignId.value !== item.id) return 'saved';
+  if (!props.autosave) return dirty.value ? 'pending' : 'saved';
+  switch (autosaveState.value) {
+    case 'pending':
+      return 'pending';
+    case 'saving':
+      return 'saving';
+    case 'saved':
+      return 'saved';
+    case 'error':
+      return 'error';
+    default:
+      return dirty.value ? 'pending' : 'saved';
+  }
+}
+
+function draftStatusLabel(item: DesignLibraryItem): string {
+  if (activeDesignId.value !== item.id) return 'Saved';
+  if (!props.autosave) return dirty.value ? 'Unsaved changes' : 'Manual save';
+  switch (autosaveState.value) {
+    case 'pending':
+      return 'Unsaved changes';
+    case 'saving':
+      return 'Saving…';
+    case 'saved':
+      return 'Saved';
+    case 'error':
+      return 'Autosave failed';
+    default:
+      return dirty.value ? 'Unsaved changes' : 'Saved';
   }
 }
 
@@ -348,8 +446,12 @@ function selectTab(tab: Tab) {
     void refreshSavedRows();
     void refreshSavedBlocks();
   }
+  if (tab === 'designs') void refreshDesigns();
   if (tab === 'templates') void refreshTemplates();
-  if (tab === 'history') void refreshVersions();
+  if (tab === 'history') {
+    historyError.value = '';
+    void refreshVersions();
+  }
 }
 
 function clearAutosaveTimer() {
@@ -362,13 +464,226 @@ function clearAutosaveTimer() {
 async function runAutosave() {
   autosaveState.value = 'saving';
   autosaveError.value = '';
+  const task = (async () => {
+    try {
+      await editor.saveDesign();
+      autosaveState.value = 'saved';
+      dirty.value = false;
+    } catch (error) {
+      autosaveState.value = 'error';
+      autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+    }
+  })();
+  autosavePromise = task;
+  try {
+    await task;
+  } finally {
+    if (autosavePromise === task) autosavePromise = null;
+  }
+}
+
+async function flushCurrentDraft(): Promise<boolean> {
+  if (autosavePromise) {
+    await autosavePromise;
+    if (autosaveState.value === 'error') return false;
+  }
+  if (!activeDesignId.value || !dirty.value) return true;
+  clearAutosaveTimer();
+  autosaveState.value = 'saving';
+  autosaveError.value = '';
   try {
     await editor.saveDesign();
     autosaveState.value = 'saved';
     dirty.value = false;
+    return true;
   } catch (error) {
     autosaveState.value = 'error';
     autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+    return false;
+  }
+}
+
+async function withoutDirtyTracking<T>(fn: () => Promise<T>): Promise<T> {
+  suppressDirty = true;
+  try {
+    const result = await fn();
+    await nextTick();
+    return result;
+  } finally {
+    suppressDirty = false;
+  }
+}
+
+function resetDraftStatus() {
+  clearAutosaveTimer();
+  dirty.value = false;
+  autosaveState.value = 'saved';
+  autosaveError.value = '';
+}
+
+async function createBlankDraft() {
+  if (!editor.hasDesignLibrary()) return;
+  designActionError.value = '';
+  designNameError.value = '';
+  try {
+    const saved = await flushCurrentDraft();
+    if (!saved) {
+      designActionError.value = autosaveError.value || 'Could not save the current draft';
+      return;
+    }
+    if (!activeDesignId.value && designHasWork(design.value)) {
+      const confirmed = await confirmDestructive({
+        title: 'Create a new draft?',
+        message:
+          'The current design will be replaced by a blank draft. You can still recover it with Undo.',
+        confirmLabel: 'New draft',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
+    const item = await editor.createDesign(newDesignName.value, editor.createDefaultDesign());
+    newDesignName.value = '';
+    await withoutDirtyTracking(async () => {
+      await editor.openDesign(item.id);
+    });
+    resetDraftStatus();
+    await refreshDesigns();
+    setStatus(`Draft created: ${item.name}`);
+  } catch (error) {
+    designActionError.value = error instanceof Error ? error.message : 'Could not create draft';
+  }
+}
+
+async function saveCurrentAsDraft() {
+  if (!editor.hasDesignLibrary()) return;
+  designActionError.value = '';
+  designNameError.value = '';
+  try {
+    const existingName = design.value.name;
+    const requested = newDesignName.value || existingName;
+    const item = await withoutDirtyTracking(async () => {
+      const created = await editor.saveDesignAs(requested);
+      await nextTick();
+      return created;
+    });
+    newDesignName.value = '';
+    resetDraftStatus();
+    await refreshDesigns();
+    setStatus(`Draft saved: ${item.name}`);
+  } catch (error) {
+    designActionError.value = error instanceof Error ? error.message : 'Could not save draft';
+  }
+}
+
+async function openDraft(item: DesignLibraryItem) {
+  if (activeDesignId.value === item.id) return;
+  designActionError.value = '';
+  designNameError.value = '';
+  try {
+    const saved = await flushCurrentDraft();
+    if (!saved) {
+      designActionError.value = autosaveError.value || 'Could not save the current draft';
+      return;
+    }
+    if (!activeDesignId.value && designHasWork(design.value)) {
+      const confirmed = await confirmDestructive({
+        title: `Open “${item.name}”?`,
+        message:
+          'The current unsaved design will be replaced by this draft. You can still recover it with Undo.',
+        confirmLabel: 'Open draft',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
+    await withoutDirtyTracking(async () => {
+      await editor.openDesign(item.id);
+    });
+    resetDraftStatus();
+    await refreshDesigns();
+    setStatus(`Opened draft: ${item.name}`);
+  } catch (error) {
+    designActionError.value = error instanceof Error ? error.message : 'Could not open draft';
+  }
+}
+
+function startRenameDraft(item: DesignLibraryItem, index: number) {
+  renamingDesignId.value = item.id;
+  renameDesignValue.value = item.name;
+  designNameError.value = '';
+  void nextTick(() => {
+    document
+      .querySelector<HTMLInputElement>(`[data-testid="draft-rename-input-${index}"]`)
+      ?.focus();
+  });
+}
+
+function cancelRenameDraft() {
+  renamingDesignId.value = null;
+  renameDesignValue.value = '';
+  designNameError.value = '';
+}
+
+async function commitRenameDraft(item: DesignLibraryItem) {
+  designActionError.value = '';
+  designNameError.value = '';
+  try {
+    const isActive = activeDesignId.value === item.id;
+    await withoutDirtyTracking(async () => {
+      await editor.renameDesign(item.id, renameDesignValue.value);
+      if (isActive) await nextTick();
+    });
+    renamingDesignId.value = null;
+    renameDesignValue.value = '';
+    await refreshDesigns();
+    setStatus('Draft renamed');
+  } catch (error) {
+    designNameError.value = error instanceof Error ? error.message : 'Could not rename draft';
+  }
+}
+
+async function duplicateDraft(item: DesignLibraryItem) {
+  designActionError.value = '';
+  designNameError.value = '';
+  try {
+    if (activeDesignId.value === item.id) {
+      const saved = await flushCurrentDraft();
+      if (!saved) {
+        designActionError.value = autosaveError.value || 'Could not save the current draft';
+        return;
+      }
+    }
+    const copy = await editor.duplicateDesign(item.id);
+    await refreshDesigns();
+    if (activeDesignId.value === item.id) resetDraftStatus();
+    setStatus(`Draft duplicated: ${copy.name}`);
+  } catch (error) {
+    designActionError.value = error instanceof Error ? error.message : 'Could not duplicate draft';
+  }
+}
+
+async function deleteDraft(item: DesignLibraryItem) {
+  designActionError.value = '';
+  const isActive = activeDesignId.value === item.id;
+  const confirmed = await confirmDestructive({
+    title: 'Delete draft?',
+    message: isActive
+      ? `“${item.name}” will be permanently removed from the draft library. The current canvas will stay open but will no longer be linked to a draft.`
+      : `“${item.name}” will be permanently removed from the draft library.`,
+    confirmLabel: 'Delete draft',
+    cancelLabel: 'Cancel',
+    tone: 'danger',
+  });
+  if (!confirmed) return;
+  try {
+    if (autosavePromise) await autosavePromise;
+    await editor.deleteDesign(item.id);
+    renamingDesignId.value = null;
+    await refreshDesigns();
+    setStatus(isActive ? 'Draft deleted. Canvas unlinked.' : 'Draft deleted');
+  } catch (error) {
+    designActionError.value = error instanceof Error ? error.message : 'Could not delete draft';
   }
 }
 
@@ -425,10 +740,11 @@ async function newDesign() {
     if (!confirmed) return;
   }
   editor.replaceDesign(editor.createDefaultDesign());
+  editor.detachDesign();
   setStatus('New blank email');
 }
 
-function openModal(type: Exclude<ModalState, null>['type']) {
+function openModal(type: StandardModalType) {
   if (type === 'import-json') {
     importText.value = '';
     importError.value = '';
@@ -477,7 +793,7 @@ const topbarActions = {
   undo: () => editor.undo(),
   redo: () => editor.redo(),
   setPreviewMode: (mode: 'desktop' | 'mobile') => editor.setPreviewMode(mode),
-  openModal: (type: Exclude<ModalState, null>['type']) => openModal(type),
+  openModal: (type: StandardModalType) => openModal(type),
   sendTest: () => openModal('send-test'),
   save: saveDesign,
   load: loadDesign,
@@ -668,22 +984,59 @@ async function deleteTemplate(id: string) {
 }
 
 async function saveVersion() {
+  historyError.value = '';
   try {
     await editor.saveVersion(versionName.value || design.value.name);
     versionName.value = '';
     await refreshVersions();
     setStatus('Version saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not save version');
+    historyError.value = error instanceof Error ? error.message : 'Could not save version';
+    setStatus(historyError.value);
+  }
+}
+
+function previewVersion(version: DesignVersion) {
+  modal.value = { type: 'version-preview', version };
+}
+
+function startVersionRename(version: DesignVersion, index: number) {
+  renamingVersionId.value = version.id;
+  renameVersionValue.value = version.name;
+  historyError.value = '';
+  void nextTick(() => {
+    document
+      .querySelector<HTMLInputElement>(`[data-testid="rename-version-input-${index}"]`)
+      ?.focus();
+  });
+}
+
+function cancelVersionRename() {
+  renamingVersionId.value = null;
+  renameVersionValue.value = '';
+}
+
+async function commitVersionRename(version: DesignVersion) {
+  historyError.value = '';
+  try {
+    await editor.renameVersion(version.id, renameVersionValue.value);
+    renamingVersionId.value = null;
+    renameVersionValue.value = '';
+    await refreshVersions();
+    setStatus('Version renamed');
+  } catch (error) {
+    historyError.value = error instanceof Error ? error.message : 'Could not rename version';
   }
 }
 
 async function restoreVersion(id: string) {
+  historyError.value = '';
   try {
     if (designHasWork(design.value)) {
       const confirmed = await confirmDestructive({
         title: 'Restore this version?',
-        message: 'The current design will be replaced by this saved version. You can still recover it with Undo.',
+        message:
+          'The current design will be auto-saved to history, then replaced by this saved version. You can also recover it with Undo.',
         confirmLabel: 'Restore version',
         cancelLabel: 'Cancel',
         tone: 'danger',
@@ -691,13 +1044,16 @@ async function restoreVersion(id: string) {
       if (!confirmed) return;
     }
     await editor.restoreVersion(id);
-    setStatus('Version restored');
+    await refreshVersions();
+    setStatus('Version restored · previous design auto-saved');
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not restore version');
+    historyError.value = error instanceof Error ? error.message : 'Could not restore version';
+    setStatus(historyError.value);
   }
 }
 
 async function deleteVersion(id: string) {
+  historyError.value = '';
   const confirmed = await confirmDestructive({
     title: 'Delete version?',
     message: 'This saved version will be permanently removed.',
@@ -710,7 +1066,8 @@ async function deleteVersion(id: string) {
     await editor.deleteVersion(id);
     await refreshVersions();
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not delete version');
+    historyError.value = error instanceof Error ? error.message : 'Could not delete version';
+    setStatus(historyError.value);
   }
 }
 
@@ -870,6 +1227,7 @@ watch(
 watch(
   () => state.value.design,
   () => {
+    if (suppressDirty) return;
     dirty.value = true;
     if (!props.autosave) return;
     clearAutosaveTimer();
@@ -1206,6 +1564,19 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
+            :id="'omb-tab-designs'"
+            role="tab"
+            :aria-selected="activeTab === 'designs'"
+            :aria-controls="'omb-panel-designs'"
+            :tabindex="activeTab === 'designs' ? 0 : -1"
+            :class="{ active: activeTab === 'designs' }"
+            data-testid="designs-tab"
+            @click="selectTab('designs')"
+          >
+            <AppIcon name="folder" :size="16" /> Designs
+          </button>
+          <button
+            type="button"
             :id="'omb-tab-templates'"
             role="tab"
             :aria-selected="activeTab === 'templates'"
@@ -1422,6 +1793,212 @@ onBeforeUnmount(() => {
           </div>
 
           <div
+            v-else-if="activeTab === 'designs'"
+            id="omb-panel-designs"
+            role="tabpanel"
+            aria-labelledby="omb-tab-designs"
+            class="omb-panel-section"
+            data-testid="designs-panel"
+          >
+            <div class="omb-panel-header-row">
+              <h3 class="omb-panel-title">Design drafts</h3>
+              <button
+                type="button"
+                class="omb-link-btn"
+                data-testid="designs-refresh"
+                @click="refreshDesigns"
+              >
+                Refresh
+              </button>
+            </div>
+            <p class="omb-panel-hint">
+              Save multiple drafts, switch between them safely, and keep autosave state per draft.
+            </p>
+            <form class="omb-inline-form" @submit.prevent="createBlankDraft">
+              <input
+                v-model="newDesignName"
+                type="text"
+                placeholder="Draft name"
+                aria-label="New draft name"
+                data-testid="draft-name-input"
+              />
+              <button
+                type="submit"
+                class="omb-btn omb-btn-small omb-btn-primary"
+                data-testid="create-draft-btn"
+              >
+                New draft
+              </button>
+            </form>
+            <div class="omb-draft-save-row">
+              <button
+                type="button"
+                class="omb-btn omb-btn-small"
+                data-testid="save-as-draft-btn"
+                @click="saveCurrentAsDraft"
+              >
+                Save current as new draft
+              </button>
+            </div>
+            <p
+              v-if="designActionError"
+              class="omb-error"
+              role="alert"
+              data-testid="drafts-error"
+            >
+              {{ designActionError }}
+            </p>
+            <label class="omb-field omb-mt">
+              <span>Search drafts</span>
+              <input
+                type="search"
+                :value="designSearch"
+                placeholder="Search drafts"
+                data-testid="draft-search"
+                @input="onDesignSearchInput"
+              />
+            </label>
+            <p
+              v-if="designsLoading"
+              class="omb-panel-hint omb-mt"
+              role="status"
+              data-testid="designs-loading"
+            >
+              Loading drafts…
+            </p>
+            <div v-else-if="designsError" class="omb-error-row" role="alert">
+              <p class="omb-error" data-testid="designs-error">{{ designsError }}</p>
+              <button
+                type="button"
+                class="omb-btn omb-btn-small"
+                data-testid="designs-retry"
+                @click="refreshDesigns"
+              >
+                Retry
+              </button>
+            </div>
+            <p
+              v-else-if="designs.length === 0"
+              class="omb-panel-hint omb-mt"
+              data-testid="designs-empty"
+            >
+              {{
+                designSearch.trim()
+                  ? 'No drafts match your search.'
+                  : 'No drafts yet. Save the current email as a draft or create a new one.'
+              }}
+            </p>
+            <div v-else class="omb-list omb-mt" data-testid="designs-list">
+              <div
+                v-for="(item, index) in designs"
+                :key="item.id"
+                class="omb-draft-item"
+                :class="{ 'is-active': activeDesignId === item.id }"
+                :data-testid="`draft-item-${index}`"
+              >
+                <div class="omb-draft-head">
+                  <form
+                    v-if="renamingDesignId === item.id"
+                    class="omb-inline-form omb-draft-rename"
+                    @submit.prevent="commitRenameDraft(item)"
+                  >
+                    <input
+                      v-model="renameDesignValue"
+                      type="text"
+                      :aria-label="`Rename ${item.name}`"
+                      :data-testid="`draft-rename-input-${index}`"
+                    />
+                    <button
+                      type="submit"
+                      class="omb-btn omb-btn-small"
+                      :data-testid="`draft-rename-save-${index}`"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      class="omb-btn omb-btn-small"
+                      :data-testid="`draft-rename-cancel-${index}`"
+                      @click="cancelRenameDraft"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                  <template v-else>
+                    <strong class="omb-draft-name">{{ item.name }}</strong>
+                    <span
+                      v-if="activeDesignId === item.id"
+                      class="omb-badge"
+                      data-testid="draft-current-badge"
+                    >
+                      Current
+                    </span>
+                  </template>
+                </div>
+                <span class="omb-draft-meta">
+                  {{ item.rowCount ?? 0 }} row{{ (item.rowCount ?? 0) === 1 ? '' : 's' }} ·
+                  {{ item.blockCount ?? 0 }} block{{ (item.blockCount ?? 0) === 1 ? '' : 's' }} ·
+                  Updated {{ formatVersionDate(item.updatedAt) }}
+                </span>
+                <span
+                  class="omb-draft-state"
+                  :class="`is-${draftStatusKind(item)}`"
+                  role="status"
+                  :data-testid="`draft-status-${index}`"
+                >
+                  <span class="omb-autosave-dot" aria-hidden="true" />
+                  {{ draftStatusLabel(item) }}
+                </span>
+                <div class="omb-list-actions omb-draft-actions">
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :disabled="activeDesignId === item.id"
+                    :data-testid="`open-draft-${index}`"
+                    @click="openDraft(item)"
+                  >
+                    Open
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`rename-draft-${index}`"
+                    @click="startRenameDraft(item, index)"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`duplicate-draft-${index}`"
+                    @click="duplicateDraft(item)"
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-icon-btn omb-danger"
+                    :title="`Delete ${item.name}`"
+                    :aria-label="`Delete ${item.name}`"
+                    :data-testid="`delete-draft-${index}`"
+                    @click="deleteDraft(item)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+                <p
+                  v-if="designNameError && renamingDesignId === item.id"
+                  class="omb-error"
+                  role="alert"
+                  :data-testid="`draft-rename-error-${index}`"
+                >
+                  {{ designNameError }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div
             v-else-if="activeTab === 'templates'"
             id="omb-panel-templates"
             role="tabpanel"
@@ -1548,37 +2125,106 @@ onBeforeUnmount(() => {
             </div>
             <p class="omb-panel-hint">
               Save snapshots of the current email and restore an earlier version at any time.
+              Restoring auto-saves the current design first.
             </p>
             <form class="omb-inline-form" @submit.prevent="saveVersion">
               <input
                 v-model="versionName"
                 type="text"
                 :placeholder="design.name || 'Version name'"
+                aria-label="Version name"
                 data-testid="version-name"
               />
               <button type="submit" class="omb-btn omb-btn-small" data-testid="save-version-btn">
                 Save version
               </button>
             </form>
+            <label class="omb-field omb-mt">
+              <span>Search versions</span>
+              <input
+                type="search"
+                :value="versionSearch"
+                placeholder="Search versions"
+                data-testid="version-search"
+                @input="onVersionSearchInput"
+              />
+            </label>
+            <p
+              v-if="historyError"
+              class="omb-error"
+              role="alert"
+              data-testid="history-error"
+            >
+              {{ historyError }}
+            </p>
             <p
               v-if="versions.length === 0"
               class="omb-panel-hint omb-mt"
               data-testid="history-empty"
             >
-              No saved versions yet.
+              {{
+                versionSearch.trim()
+                  ? 'No versions match your search.'
+                  : 'No saved versions yet.'
+              }}
             </p>
             <div v-else class="omb-list omb-mt">
               <div
                 v-for="(version, index) in versions"
                 :key="version.id"
-                class="omb-list-item"
+                class="omb-list-item omb-history-item"
                 :data-testid="`history-item-${index}`"
               >
-                <div class="omb-list-main">
-                  <strong>{{ version.name }}</strong>
+                <div v-if="renamingVersionId === version.id" class="omb-history-rename">
+                  <form
+                    class="omb-inline-form"
+                    @submit.prevent="commitVersionRename(version)"
+                  >
+                    <input
+                      v-model="renameVersionValue"
+                      type="text"
+                      :aria-label="`Rename ${version.name}`"
+                      :data-testid="`rename-version-input-${index}`"
+                    />
+                    <button
+                      type="submit"
+                      class="omb-btn omb-btn-small"
+                      :data-testid="`rename-version-save-${index}`"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      class="omb-btn omb-btn-small"
+                      :data-testid="`rename-version-cancel-${index}`"
+                      @click="cancelVersionRename"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                </div>
+                <div v-else class="omb-list-main">
+                  <div class="omb-history-name-row">
+                    <strong>{{ version.name }}</strong>
+                    <span
+                      v-if="version.auto"
+                      class="omb-badge"
+                      data-testid="version-auto-badge"
+                    >
+                      Auto
+                    </span>
+                  </div>
                   <span>{{ formatVersionDate(version.createdAt) }}</span>
                 </div>
-                <div class="omb-list-actions">
+                <div class="omb-list-actions omb-history-actions">
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`preview-version-${index}`"
+                    @click="previewVersion(version)"
+                  >
+                    Preview
+                  </button>
                   <button
                     type="button"
                     class="omb-btn omb-btn-small"
@@ -1586,6 +2232,14 @@ onBeforeUnmount(() => {
                     @click="restoreVersion(version.id)"
                   >
                     Restore
+                  </button>
+                  <button
+                    type="button"
+                    class="omb-btn omb-btn-small"
+                    :data-testid="`rename-version-${index}`"
+                    @click="startVersionRename(version, index)"
+                  >
+                    Rename
                   </button>
                   <button
                     type="button"
@@ -1669,7 +2323,7 @@ onBeforeUnmount(() => {
       <div
         ref="modalEl"
         class="omb-modal"
-        :class="{ 'omb-modal-wide': modal.type === 'preview' }"
+        :class="{ 'omb-modal-wide': modal.type === 'preview' || modal.type === 'version-preview' }"
         role="dialog"
         aria-modal="true"
         aria-labelledby="omb-modal-title"
@@ -1678,6 +2332,7 @@ onBeforeUnmount(() => {
       >
         <header class="omb-modal-head">
           <h2 id="omb-modal-title" v-if="modal.type === 'preview'">Email preview</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'version-preview'">Version preview</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'send-test'">Send test email</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">Export HTML</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">Plain-text version</h2>
@@ -1812,6 +2467,23 @@ onBeforeUnmount(() => {
             data-testid="export-json-code"
             :value="exportJson"
           />
+        </div>
+
+        <div v-else-if="modal.type === 'version-preview'" class="omb-modal-body">
+          <p class="omb-panel-hint">
+            <strong>{{ modal.version.name }}</strong> ·
+            {{ formatVersionDate(modal.version.createdAt) }}
+            <span v-if="modal.version.auto"> · Auto snapshot</span>
+          </p>
+          <div class="omb-preview-stage">
+            <iframe
+              class="omb-preview-frame"
+              title="Saved version preview"
+              sandbox=""
+              data-testid="version-preview-frame"
+              :srcdoc="versionPreviewHtml"
+            />
+          </div>
         </div>
 
         <div v-else class="omb-modal-body">

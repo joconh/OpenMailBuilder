@@ -22,7 +22,7 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 │                                                                          │
 │  Ports:        DesignStorePort  SavedRowStorePort  SavedBlockStorePort  │
 │                TemplateStorePort  VersionHistoryStorePort  ImageUploadPort│
-│                MediaLibraryPort (list/upload/remove/status)              │
+│                MediaLibraryPort  DesignLibraryPort                       │
 └────────────────────────────────────┬─────────────────────────────────────┘
                                      │ implemented by
                  ┌───────────────────▼──────────────────────┐
@@ -52,23 +52,24 @@ OpenMailBuilder follows hexagonal (ports & adapters) architecture with a pure Ty
 - **Merge tags (`merge-tags.ts`)** — `applyMergeTags` (HTML-escaped substitution), `applyMergeDataPlain` and `collectMergeTags` (declared tags plus tags embedded in content/data).
 - **Rich text helpers (`rich-text.ts`)** — `applyTextFormat` for bold/italic/underline/H1/H2/paragraph wrappers and `linkTextHtml` with safe-URL validation.
 - **Media helpers (`media.ts`)** — pure `validateMediaFile` checks MIME type, byte size, min/max width and height limits; `Editor` exposes `hasMediaLibrary`, `listMedia`, `uploadMedia`, `deleteMedia` and `getMediaStatus` over the optional `MediaLibraryPort`.
+- **Design library helpers (`design-library.ts`)** — pure name cleaning/validation (`cleanDesignName`, `validateDesignName`, 120-character limit) and row/block content counting used by library adapters. `Editor` exposes `hasDesignLibrary`, `listDesigns`, `createDesign`, `saveDesignAs`, `openDesign`, `renameDesign`, `duplicateDesign`, `deleteDesign`, `getActiveDesignId` and `detachDesign` over the optional `DesignLibraryPort`; opening/switching/creating drafts stays on the undo stack and restores the active design link.
 - **Use cases (`Editor`)** — the single façade the UI depends on:
   - selection, preview mode and subscriptions
   - row/column/block commands
   - undo/redo stacks with keyed coalescing (rapid edits in the same field become one undo step)
   - JSON/HTML/plain-text serialization (`exportHtml`, `exportText`, `exportJson`) with optional render options
-  - persistence through ports (design store, saved rows, saved blocks, templates, version history)
-  - typed workflow events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRestore`, `versionDelete`) with `on(event, handler)` returning an unsubscribe function
-  - named design versions (`saveVersion`, `listVersions`, `restoreVersion`, `deleteVersion`)
+  - persistence through ports (design store, design library, saved rows, saved blocks, templates, version history)
+  - typed workflow events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRename`, `versionRestore`, `versionDelete`, `designCreate`, `designOpen`, `designSave`, `designRename`, `designDuplicate`, `designDelete`) with `on(event, handler)` returning an unsubscribe function
+  - named design versions (`saveVersion`, `listVersions({ search? })`, `renameVersion`, `restoreVersion`, `deleteVersion`); restoring auto-snapshots the current design first and stays undoable
   - custom tool registry (schema groups/fields, defaults, display modes and audit validators)
   - configuration, branding, defaults, localization and content restrictions
-- **Ports** — `DesignStorePort`, `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`, `MediaLibraryPort` (`list`, `upload` with progress/cancel signal, `remove`, optional `status`). The core never imports a browser API or Vue.
+- **Ports** — `DesignStorePort`, `DesignLibraryPort` (`list`, `create`, `rename`, `duplicate`, `remove`, `load`, `save`), `SavedRowStorePort`, `SavedBlockStorePort`, `TemplateStorePort`, `VersionHistoryStorePort`, `ImageUploadPort`, `MediaLibraryPort` (`list`, `upload` with progress/cancel signal, `remove`, optional `status`). The core never imports a browser API or Vue.
 
 ### `@openmailbuilder/dom`
 
 Concrete driven adapters:
 
-- `LocalStorageDesignStore`, `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore`, `LocalStorageVersionHistoryStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
+- `LocalStorageDesignStore`, `LocalStorageDesignLibrary` (multi-draft records with validation, search/sort/pagination and quota errors), `LocalStorageSavedRowStore`, `LocalStorageSavedBlockStore`, `LocalStorageTemplateStore`, `LocalStorageVersionHistoryStore` (accept any `StorageLike`, including `MemoryStorage` for tests)
 - `DataUrlImageUploader` (validates image type and 2 MB max size, uses `FileReader` or a `Blob` fallback)
 - `LocalStorageMediaLibrary` (persisted data-URL media assets with search/pagination, max items, dimension/type/size validation via `validateMediaFile`, progress and abort signal handling, graceful `QuotaExceededError` messages and near-limit `status()` warnings) and `readImageDimensions`
 - `downloadTextFile`, `copyToClipboard` helpers with fallbacks
@@ -77,7 +78,7 @@ Concrete driven adapters:
 
 Driving adapter. Components only call `Editor` methods and read `EditorState` snapshots through `useEditorState`.
 
-- `EmailEditor.vue` — shell, toolbar, ARIA tabs (including History version snapshots), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
+- `EmailEditor.vue` — shell, toolbar, ARIA tabs (Design drafts library and History with version preview/rename/search), keyboard shortcuts, responsive mobile preview switching on viewport resize, focus-trapped modals (preview with sample merge data/dark/mobile controls, saved-version preview, export HTML/plain text/JSON, import JSON), plain-text export, debounced autosave with status indicator, toast messages.
 - `EmailCanvas.vue` — same-document canvas, rows/columns/blocks, selection, HTML5 drag/drop with visible drop indicators, pointer/touch drag support, row grip and toolbars, mobile width simulation.
 - `BlockView.vue` — previews each block type with inline styles; single-click rich text editing plus select-then-double-click/Enter/F2 inline editing for button labels, image captions, menu items and table cells (Enter/blur commits, Escape cancels, commits are undoable editor commands); selected-image resize handles on canvas; sanitized `v-html`.
 - `PropertiesPanel.vue` — design, row and per-block inspectors grouped into collapsible native `<details>` sections with persisted open state, rich-text formatting toolbar, column resizing, image/video thumbnail upload and media-library replacement (respecting `allowImageUpload`), merge tags, custom font options, grouped color swatches, schema-driven custom tool property groups/fields and scoped `#custom-inspector` slot.

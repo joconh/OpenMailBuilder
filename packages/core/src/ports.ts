@@ -1,5 +1,9 @@
 export type {
   DesignStorePort,
+  DesignLibraryPort,
+  DesignLibraryItem,
+  DesignLibraryQuery,
+  VersionHistoryQuery,
   SavedRowStorePort,
   SavedBlockStorePort,
   TemplateStorePort,

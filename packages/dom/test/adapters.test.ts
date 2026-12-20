@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBlock, createEmptyDesign, addRow, createRow } from '@openmailbuilder/core';
 import {
   DataUrlImageUploader,
+  LocalStorageDesignLibrary,
   LocalStorageDesignStore,
   LocalStorageMediaLibrary,
   LocalStorageSavedBlockStore,
@@ -300,5 +301,179 @@ describe('LocalStorageMediaLibrary', () => {
 
   it('returns zero dimensions when no browser image API exists', async () => {
     expect(await readImageDimensions(makeImageFile())).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe('LocalStorageDesignLibrary', () => {
+  const designWith = (name: string) => ({ ...createEmptyDesign(), name });
+
+  it('creates, lists, searches, sorts, paginates and loads drafts', async () => {
+    const storage = new MemoryStorage();
+    let n = 0;
+    let now = 100;
+    const library = new LocalStorageDesignLibrary(storage, 'test:designs', {
+      idGenerator: () => `design-${++n}`,
+      now: () => now++,
+    });
+    expect(await library.list()).toEqual([]);
+    expect(await library.load('missing')).toBeNull();
+
+    const blank = createEmptyDesign();
+    blank.rows.push({
+      id: 'r1',
+      columns: [
+        {
+          id: 'c1',
+          width: 100,
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          backgroundColor: 'transparent',
+          blocks: [createBlock('text', 'b1')],
+        },
+      ],
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      backgroundColor: 'transparent',
+    });
+    const alpha = await library.create('  Alpha  ', blank);
+    expect(alpha).toMatchObject({
+      id: 'design-1',
+      name: 'Alpha',
+      rowCount: 1,
+      blockCount: 1,
+      createdAt: 100,
+      updatedAt: 100,
+    });
+    const beta = await library.create('Beta', designWith('Custom'));
+    expect(beta.name).toBe('Beta');
+    const fallback = await library.create('   ', designWith('Fallback name'));
+    expect(fallback.name).toBe('Fallback name');
+    const untitled = await library.create('', createEmptyDesign());
+    expect(untitled.name).toBe('Untitled email');
+
+    expect((await library.list()).map((item) => item.name)).toEqual([
+      'Untitled email',
+      'Fallback name',
+      'Beta',
+      'Alpha',
+    ]);
+    expect((await library.list({ sort: 'name' })).map((item) => item.name)).toEqual([
+      'Alpha',
+      'Beta',
+      'Fallback name',
+      'Untitled email',
+    ]);
+    expect((await library.list({ sort: 'created' })).map((item) => item.name)[0]).toBe(
+      'Untitled email',
+    );
+    expect((await library.list({ search: 'alp' })).map((item) => item.name)).toEqual(['Alpha']);
+    expect((await library.list({ search: 'BET' })).map((item) => item.name)).toEqual(['Beta']);
+    expect(await library.list({ search: 'missing' })).toEqual([]);
+    expect(await library.list({ limit: 2 })).toHaveLength(2);
+    expect((await library.list({ limit: 2, offset: 2 })).map((item) => item.name)).toEqual([
+      'Beta',
+      'Alpha',
+    ]);
+    expect(await library.list({ offset: 10 })).toEqual([]);
+    expect(await library.list({ limit: 0 })).toEqual([]);
+
+    const loaded = await library.load(alpha.id);
+    expect(loaded?.name).toBe('Alpha');
+    expect(loaded?.rows[0]!.columns[0]!.blocks[0]!.id).toBe('b1');
+    // Loaded designs are independent copies.
+    loaded!.name = 'Mutated';
+    expect((await library.load(alpha.id))?.name).toBe('Alpha');
+  });
+
+  it('saves, renames, duplicates and removes drafts with validation', async () => {
+    const storage = new MemoryStorage();
+    let n = 0;
+    let now = 10;
+    const library = new LocalStorageDesignLibrary(storage, 'test:designs:ops', {
+      idGenerator: () => `d-${++n}`,
+      now: () => now++,
+    });
+    const created = await library.create('First', designWith('First'));
+    const renamed = await library.rename(created.id, '  Renamed  ');
+    expect(renamed.name).toBe('Renamed');
+    expect(renamed.updatedAt).toBeGreaterThan(created.updatedAt);
+    expect((await library.load(created.id))?.name).toBe('Renamed');
+    await expect(library.rename(created.id, '   ')).rejects.toThrow('Design name is required');
+    await expect(library.rename(created.id, 'x'.repeat(121))).rejects.toThrow(/120 characters/);
+    await expect(library.rename('missing', 'Name')).rejects.toThrow('Design not found');
+    expect(await library.rename(created.id, 'x'.repeat(140)).catch(() => null)).toBeNull();
+
+    const copy = await library.duplicate(created.id);
+    expect(copy).toMatchObject({ id: 'd-2', name: 'Renamed (copy)' });
+    const namedCopy = await library.duplicate(created.id, '  Launch copy  ');
+    expect(namedCopy.name).toBe('Launch copy');
+    const fallbackCopy = await library.duplicate(created.id, '   ');
+    expect(fallbackCopy.name).toBe('Renamed (copy)');
+    await expect(library.duplicate(created.id, 'x'.repeat(121))).rejects.toThrow(/120 characters/);
+    await expect(library.duplicate('missing')).rejects.toThrow('Design not found');
+
+    const updatedDesign = designWith('Updated name');
+    updatedDesign.mergeTags = ['first_name'];
+    const saved = await library.save(created.id, updatedDesign);
+    expect(saved.name).toBe('Updated name');
+    expect((await library.load(created.id))?.mergeTags).toEqual(['first_name']);
+    const blankNameSave = await library.save(created.id, designWith('   '));
+    expect(blankNameSave.name).toBe('Updated name');
+    await expect(library.save('missing', updatedDesign)).rejects.toThrow('Design not found');
+
+    await library.remove(copy.id);
+    expect((await library.list()).some((item) => item.id === copy.id)).toBe(false);
+    await library.remove('missing');
+
+    // Missing storage behaves like an empty, in-memory-only store.
+    const noStorage = new LocalStorageDesignLibrary(null, 'test:designs:none');
+    expect(await noStorage.list()).toEqual([]);
+    expect(await noStorage.load('x')).toBeNull();
+    const memoryOnly = await noStorage.create('Memory', designWith('Memory'));
+    expect(memoryOnly.name).toBe('Memory');
+    expect(memoryOnly.id).toMatch(/^design-/);
+    await noStorage.remove(memoryOnly.id);
+    await expect(noStorage.save('missing', updatedDesign)).rejects.toThrow('Design not found');
+  });
+
+  it('reports corrupt storage and quota errors', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('test:designs:bad', '{broken');
+    await expect(new LocalStorageDesignLibrary(storage, 'test:designs:bad').list()).rejects.toThrow(
+      'Could not read design library',
+    );
+    storage.setItem('test:designs:obj', '{"not":"array"}');
+    await expect(new LocalStorageDesignLibrary(storage, 'test:designs:obj').list()).rejects.toThrow(
+      'Could not read design library',
+    );
+
+    const quotaStorage = new MemoryStorage();
+    const library = new LocalStorageDesignLibrary(quotaStorage, 'test:designs:quota', {
+      idGenerator: () => 'q-1',
+      now: () => 1,
+    });
+    await library.create('Seed', designWith('Seed'));
+    let failWrites = true;
+    const baseSetItem = quotaStorage.setItem.bind(quotaStorage);
+    quotaStorage.setItem = (key, value) => {
+      if (!failWrites) {
+        baseSetItem(key, value);
+        return;
+      }
+      const error = new Error('Quota exceeded');
+      error.name = 'QuotaExceededError';
+      throw error;
+    };
+    await expect(library.create('Blocked', designWith('Blocked'))).rejects.toMatchObject({
+      name: 'QuotaExceededError',
+      message: expect.stringMatching(/storage is full/i),
+    });
+    quotaStorage.setItem = () => {
+      throw new Error('Different failure');
+    };
+    await expect(library.create('Blocked', designWith('Blocked'))).rejects.toThrow(
+      'Different failure',
+    );
+    failWrites = false;
+    quotaStorage.setItem = baseSetItem;
+    expect(await library.list()).toHaveLength(1);
   });
 });
