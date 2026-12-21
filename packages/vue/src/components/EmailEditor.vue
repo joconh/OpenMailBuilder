@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
 import {
   collectConditionFields,
   collectMergeTags,
@@ -29,6 +29,7 @@ import CodeViewer from './CodeViewer.vue';
 import EmailCanvas from './EmailCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
 import { createBrowserEditor } from '../createBrowserEditor.js';
+import { EDITOR_MESSAGES_KEY, formatMessage } from '../messages.js';
 import { designHasWork, type ConfirmActionHandler, type ConfirmActionRequest } from '../confirm.js';
 import type { AutosaveState, AutosaveStatus } from '../autosave.js';
 import { useEditorState } from '../useEditorState.js';
@@ -62,6 +63,7 @@ emit('ready', editor);
 
 const config = editor.getConfig();
 const messages = config.messages;
+provide(EDITOR_MESSAGES_KEY, computed(() => messages));
 const brandName = computed(() => config.branding.name ?? 'OpenMailBuilder');
 const brandLogo = computed(() => config.branding.logoUrl ?? '');
 const showBrand = computed(() => config.branding.showBrand ?? props.brand);
@@ -202,17 +204,31 @@ watch(
 const autosaveLabel = computed(() => {
   switch (autosaveState.value) {
     case 'pending':
-      return 'Unsaved changes';
+      return messages.autosaveUnsaved;
     case 'saving':
-      return 'Saving…';
+      return messages.autosaveSaving;
     case 'saved':
-      return 'Saved';
+      return messages.autosaveSaved;
     case 'error':
-      return 'Autosave failed';
+      return messages.autosaveFailed;
     default:
-      return 'Autosave on';
+      return messages.autosaveOn;
   }
 });
+
+function plural(count: number, one: string, many: string): string {
+  return formatMessage(count === 1 ? one : many, { count });
+}
+
+function draftMetaLabel(item: DesignLibraryItem): string {
+  const rows = item.rowCount ?? 0;
+  const blocks = item.blockCount ?? 0;
+  return formatMessage(messages.draftMeta, {
+    rows: plural(rows, messages.rowCountOne, messages.rowCountMany),
+    blocks: plural(blocks, messages.blockCountOne, messages.blockCountMany),
+    date: formatVersionDate(item.updatedAt),
+  });
+}
 
 const design = computed(() => state.value.design);
 const activeDesignId = computed(() => state.value.activeDesignId ?? null);
@@ -283,10 +299,10 @@ const auditCounts = computed(() => {
   return counts;
 });
 const auditFilters = computed<Array<{ id: AuditFilter; label: string; count: number }>>(() => [
-  { id: 'all', label: 'All', count: auditCounts.value.all },
-  { id: 'error', label: 'Errors', count: auditCounts.value.error },
-  { id: 'warning', label: 'Warnings', count: auditCounts.value.warning },
-  { id: 'info', label: 'Info', count: auditCounts.value.info },
+  { id: 'all', label: messages.allFilter, count: auditCounts.value.all },
+  { id: 'error', label: messages.errorsFilter, count: auditCounts.value.error },
+  { id: 'warning', label: messages.warningsFilter, count: auditCounts.value.warning },
+  { id: 'info', label: messages.infoFilter, count: auditCounts.value.info },
 ]);
 const visibleAuditIssues = computed(() =>
   auditFilter.value === 'all'
@@ -294,10 +310,14 @@ const visibleAuditIssues = computed(() =>
     : auditIssues.value.filter((issue) => issue.severity === auditFilter.value),
 );
 function auditSeverityLabel(severity: AuditIssue['severity']): string {
-  if (severity === 'error') return 'Error';
-  if (severity === 'warning') return 'Warning';
-  return 'Info';
+  if (severity === 'error') return messages.errorSeverity;
+  if (severity === 'warning') return messages.warningSeverity;
+  return messages.infoSeverity;
 }
+
+const auditFilterLabel = computed(
+  () => auditFilters.value.find((filter) => filter.id === auditFilter.value)?.label.toLowerCase() ?? auditFilter.value,
+);
 
 function selectAuditIssue(issue: AuditIssue) {
   if (issue.blockId) {
@@ -427,9 +447,9 @@ const templateFilterCounts = computed(() => {
 const templateFilters = computed<
   Array<{ id: 'all' | 'custom' | 'starters'; label: string; count: number }>
 >(() => [
-  { id: 'all', label: 'All', count: templateFilterCounts.value.all },
-  { id: 'custom', label: 'My templates', count: templateFilterCounts.value.custom },
-  { id: 'starters', label: 'Starters', count: templateFilterCounts.value.starters },
+  { id: 'all', label: messages.allFilter, count: templateFilterCounts.value.all },
+  { id: 'custom', label: messages.myTemplates, count: templateFilterCounts.value.custom },
+  { id: 'starters', label: messages.starters, count: templateFilterCounts.value.starters },
 ]);
 
 const visibleTemplates = computed(() => {
@@ -453,9 +473,9 @@ const savedFilterCounts = computed(() => ({
 const savedFilters = computed<
   Array<{ id: 'all' | 'blocks' | 'rows'; label: string; count: number }>
 >(() => [
-  { id: 'all', label: 'All', count: savedFilterCounts.value.all },
-  { id: 'blocks', label: 'Blocks', count: savedFilterCounts.value.blocks },
-  { id: 'rows', label: 'Rows', count: savedFilterCounts.value.rows },
+  { id: 'all', label: messages.allFilter, count: savedFilterCounts.value.all },
+  { id: 'blocks', label: messages.blocks, count: savedFilterCounts.value.blocks },
+  { id: 'rows', label: messages.rows, count: savedFilterCounts.value.rows },
 ]);
 
 const visibleSavedBlocks = computed(() => {
@@ -519,7 +539,7 @@ async function refreshSavedContent() {
     if (token !== savedRequestToken) return;
     savedRows.value = [];
     savedBlocks.value = [];
-    savedError.value = error instanceof Error ? error.message : 'Could not load saved content';
+    savedError.value = error instanceof Error ? error.message : messages.couldNotLoadSavedContent;
   } finally {
     if (token === savedRequestToken) savedLoading.value = false;
   }
@@ -536,7 +556,7 @@ async function refreshTemplates() {
   } catch (error) {
     if (token !== templateRequestToken) return;
     templates.value = [];
-    templatesError.value = error instanceof Error ? error.message : 'Could not load templates';
+    templatesError.value = error instanceof Error ? error.message : messages.couldNotLoadTemplates;
   } finally {
     if (token === templateRequestToken) templatesLoading.value = false;
   }
@@ -548,7 +568,7 @@ async function refreshVersions() {
     versions.value = await editor.listVersions(search ? { search } : {});
   } catch (error) {
     versions.value = [];
-    historyError.value = error instanceof Error ? error.message : 'Could not load versions';
+    historyError.value = error instanceof Error ? error.message : messages.couldNotLoadVersions;
   }
 }
 
@@ -569,7 +589,7 @@ async function refreshDesigns() {
   } catch (error) {
     if (token !== designRequestToken) return;
     designs.value = [];
-    designsError.value = error instanceof Error ? error.message : 'Could not load drafts';
+    designsError.value = error instanceof Error ? error.message : messages.couldNotLoadDrafts;
   } finally {
     if (token === designRequestToken) designsLoading.value = false;
   }
@@ -603,19 +623,19 @@ function draftStatusKind(item: DesignLibraryItem): string {
 }
 
 function draftStatusLabel(item: DesignLibraryItem): string {
-  if (activeDesignId.value !== item.id) return 'Saved';
-  if (!props.autosave) return dirty.value ? 'Unsaved changes' : 'Manual save';
+  if (activeDesignId.value !== item.id) return messages.autosaveSaved;
+  if (!props.autosave) return dirty.value ? messages.autosaveUnsaved : messages.manualSave;
   switch (autosaveState.value) {
     case 'pending':
-      return 'Unsaved changes';
+      return messages.autosaveUnsaved;
     case 'saving':
-      return 'Saving…';
+      return messages.autosaveSaving;
     case 'saved':
-      return 'Saved';
+      return messages.autosaveSaved;
     case 'error':
-      return 'Autosave failed';
+      return messages.autosaveFailed;
     default:
-      return dirty.value ? 'Unsaved changes' : 'Saved';
+      return dirty.value ? messages.autosaveUnsaved : messages.autosaveSaved;
   }
 }
 
@@ -647,7 +667,7 @@ async function runAutosave() {
       dirty.value = false;
     } catch (error) {
       autosaveState.value = 'error';
-      autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+      autosaveError.value = error instanceof Error ? error.message : messages.couldNotSaveDesign;
     }
   })();
   autosavePromise = task;
@@ -674,7 +694,7 @@ async function flushCurrentDraft(): Promise<boolean> {
     return true;
   } catch (error) {
     autosaveState.value = 'error';
-    autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+    autosaveError.value = error instanceof Error ? error.message : messages.couldNotSaveDesign;
     return false;
   }
 }
@@ -704,16 +724,15 @@ async function createBlankDraft() {
   try {
     const saved = await flushCurrentDraft();
     if (!saved) {
-      designActionError.value = autosaveError.value || 'Could not save the current draft';
+      designActionError.value = autosaveError.value || messages.couldNotSaveCurrentDraft;
       return;
     }
     if (!activeDesignId.value && designHasWork(design.value)) {
       const confirmed = await confirmDestructive({
-        title: 'Create a new draft?',
-        message:
-          'The current design will be replaced by a blank draft. You can still recover it with Undo.',
-        confirmLabel: 'New draft',
-        cancelLabel: 'Cancel',
+        title: messages.createNewDraftTitle,
+        message: messages.createNewDraftMessage,
+        confirmLabel: messages.newDraft,
+        cancelLabel: messages.cancel,
         tone: 'danger',
       });
       if (!confirmed) return;
@@ -725,9 +744,9 @@ async function createBlankDraft() {
     });
     resetDraftStatus();
     await refreshDesigns();
-    setStatus(`Draft created: ${item.name}`);
+    setStatus(formatMessage(messages.draftCreated, { name: item.name }));
   } catch (error) {
-    designActionError.value = error instanceof Error ? error.message : 'Could not create draft';
+    designActionError.value = error instanceof Error ? error.message : messages.couldNotCreateDraft;
   }
 }
 
@@ -746,9 +765,9 @@ async function saveCurrentAsDraft() {
     newDesignName.value = '';
     resetDraftStatus();
     await refreshDesigns();
-    setStatus(`Draft saved: ${item.name}`);
+    setStatus(formatMessage(messages.draftSaved, { name: item.name }));
   } catch (error) {
-    designActionError.value = error instanceof Error ? error.message : 'Could not save draft';
+    designActionError.value = error instanceof Error ? error.message : messages.couldNotSaveDraft;
   }
 }
 
@@ -759,16 +778,15 @@ async function openDraft(item: DesignLibraryItem) {
   try {
     const saved = await flushCurrentDraft();
     if (!saved) {
-      designActionError.value = autosaveError.value || 'Could not save the current draft';
+      designActionError.value = autosaveError.value || messages.couldNotSaveCurrentDraft;
       return;
     }
     if (!activeDesignId.value && designHasWork(design.value)) {
       const confirmed = await confirmDestructive({
-        title: `Open “${item.name}”?`,
-        message:
-          'The current unsaved design will be replaced by this draft. You can still recover it with Undo.',
-        confirmLabel: 'Open draft',
-        cancelLabel: 'Cancel',
+        title: formatMessage(messages.openDraftTitle, { name: item.name }),
+        message: messages.openDraftMessage,
+        confirmLabel: messages.openDraftConfirm,
+        cancelLabel: messages.cancel,
         tone: 'danger',
       });
       if (!confirmed) return;
@@ -778,9 +796,9 @@ async function openDraft(item: DesignLibraryItem) {
     });
     resetDraftStatus();
     await refreshDesigns();
-    setStatus(`Opened draft: ${item.name}`);
+    setStatus(formatMessage(messages.openedDraft, { name: item.name }));
   } catch (error) {
-    designActionError.value = error instanceof Error ? error.message : 'Could not open draft';
+    designActionError.value = error instanceof Error ? error.message : messages.couldNotOpenDraft;
   }
 }
 
@@ -813,9 +831,9 @@ async function commitRenameDraft(item: DesignLibraryItem) {
     renamingDesignId.value = null;
     renameDesignValue.value = '';
     await refreshDesigns();
-    setStatus('Draft renamed');
+    setStatus(messages.draftRenamed);
   } catch (error) {
-    designNameError.value = error instanceof Error ? error.message : 'Could not rename draft';
+    designNameError.value = error instanceof Error ? error.message : messages.couldNotRenameDraft;
   }
 }
 
@@ -826,16 +844,16 @@ async function duplicateDraft(item: DesignLibraryItem) {
     if (activeDesignId.value === item.id) {
       const saved = await flushCurrentDraft();
       if (!saved) {
-        designActionError.value = autosaveError.value || 'Could not save the current draft';
+        designActionError.value = autosaveError.value || messages.couldNotSaveCurrentDraft;
         return;
       }
     }
     const copy = await editor.duplicateDesign(item.id);
     await refreshDesigns();
     if (activeDesignId.value === item.id) resetDraftStatus();
-    setStatus(`Draft duplicated: ${copy.name}`);
+    setStatus(formatMessage(messages.draftDuplicated, { name: copy.name }));
   } catch (error) {
-    designActionError.value = error instanceof Error ? error.message : 'Could not duplicate draft';
+    designActionError.value = error instanceof Error ? error.message : messages.couldNotDuplicateDraft;
   }
 }
 
@@ -843,12 +861,12 @@ async function deleteDraft(item: DesignLibraryItem) {
   designActionError.value = '';
   const isActive = activeDesignId.value === item.id;
   const confirmed = await confirmDestructive({
-    title: 'Delete draft?',
+    title: messages.deleteDraftTitle,
     message: isActive
-      ? `“${item.name}” will be permanently removed from the draft library. The current canvas will stay open but will no longer be linked to a draft.`
-      : `“${item.name}” will be permanently removed from the draft library.`,
-    confirmLabel: 'Delete draft',
-    cancelLabel: 'Cancel',
+      ? formatMessage(messages.deleteDraftMessageActive, { name: item.name })
+      : formatMessage(messages.deleteDraftMessage, { name: item.name }),
+    confirmLabel: messages.deleteDraftConfirm,
+    cancelLabel: messages.cancel,
     tone: 'danger',
   });
   if (!confirmed) return;
@@ -857,9 +875,9 @@ async function deleteDraft(item: DesignLibraryItem) {
     await editor.deleteDesign(item.id);
     renamingDesignId.value = null;
     await refreshDesigns();
-    setStatus(isActive ? 'Draft deleted. Canvas unlinked.' : 'Draft deleted');
+    setStatus(isActive ? messages.draftDeletedUnlinked : messages.draftDeleted);
   } catch (error) {
-    designActionError.value = error instanceof Error ? error.message : 'Could not delete draft';
+    designActionError.value = error instanceof Error ? error.message : messages.couldNotDeleteDraft;
   }
 }
 
@@ -870,10 +888,10 @@ async function saveDesign() {
     autosaveState.value = 'saved';
     autosaveError.value = '';
     dirty.value = false;
-    setStatus('Design saved');
+    setStatus(messages.designSaved);
   } catch (error) {
     autosaveState.value = 'error';
-    autosaveError.value = error instanceof Error ? error.message : 'Could not save design';
+    autosaveError.value = error instanceof Error ? error.message : messages.couldNotSaveDesign;
     setStatus(autosaveError.value);
   }
 }
@@ -883,9 +901,9 @@ async function loadDesign() {
     await editor.loadDesign();
     await nextTick();
     dirty.value = false;
-    setStatus('Saved design loaded');
+    setStatus(messages.savedDesignLoaded);
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : 'Could not load design');
+    setStatus(error instanceof Error ? error.message : messages.couldNotLoadDesign);
   }
 }
 
@@ -907,17 +925,17 @@ function resolveConfirm(confirmed: boolean) {
 async function newDesign() {
   if (designHasWork(design.value)) {
     const confirmed = await confirmDestructive({
-      title: 'Start a new email?',
-      message: 'The current design will be replaced. You can still recover it with Undo.',
-      confirmLabel: 'New email',
-      cancelLabel: 'Cancel',
+      title: messages.startNewEmailTitle,
+      message: messages.startNewEmailMessage,
+      confirmLabel: messages.newEmailConfirm,
+      cancelLabel: messages.cancel,
       tone: 'danger',
     });
     if (!confirmed) return;
   }
   editor.replaceDesign(editor.createDefaultDesign());
   editor.detachDesign();
-  setStatus('New blank email');
+  setStatus(messages.newBlankEmail);
 }
 
 function openModal(type: StandardModalType) {
@@ -940,9 +958,9 @@ async function submitSendTest() {
     const recipient = sendTestTo.value.trim();
     await editor.sendTestEmail(recipient, { mergeData: previewMergeData.value });
     modal.value = null;
-    setStatus(`Test email sent to ${recipient}`);
+    setStatus(formatMessage(messages.testEmailSent, { recipient }));
   } catch (error) {
-    sendTestError.value = error instanceof Error ? error.message : 'Could not send test email';
+    sendTestError.value = error instanceof Error ? error.message : messages.couldNotSendTestEmail;
   } finally {
     sendTestSending.value = false;
   }
@@ -951,10 +969,10 @@ async function submitSendTest() {
 async function closeModal() {
   if (modal.value?.type === 'import-json' && importText.value.trim()) {
     const confirmed = await confirmDestructive({
-      title: 'Discard pasted JSON?',
-      message: 'The JSON you pasted has not been imported yet and will be lost.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: messages.discardPastedJsonTitle,
+      message: messages.discardPastedJsonMessage,
+      confirmLabel: messages.discard,
+      cancelLabel: messages.keepEditing,
       tone: 'danger',
     });
     if (!confirmed) return;
@@ -989,10 +1007,10 @@ async function applyImport() {
     const parsed = parseDesignJson(importText.value);
     if (designHasWork(design.value)) {
       const confirmed = await confirmDestructive({
-        title: 'Replace the current design?',
-        message: 'Importing this JSON will replace your current design. You can still recover it with Undo.',
-        confirmLabel: 'Import design',
-        cancelLabel: 'Cancel',
+        title: messages.replaceDesignTitle,
+        message: messages.replaceDesignMessage,
+        confirmLabel: messages.importDesignConfirm,
+        cancelLabel: messages.cancel,
         tone: 'danger',
       });
       if (!confirmed) return;
@@ -1000,7 +1018,7 @@ async function applyImport() {
     editor.replaceDesign(parsed);
     importError.value = '';
     modal.value = null;
-    setStatus('Design imported');
+    setStatus(messages.designImported);
   } catch (error) {
     importError.value = error instanceof Error ? error.message : messages.invalidDesignJson;
   }
@@ -1022,7 +1040,7 @@ async function onImportFile(event: Event) {
 
 async function copyCode(content: string) {
   const ok = await copyToClipboard(content);
-  setStatus(ok ? 'Copied to clipboard' : 'Copy failed — select the code and copy manually');
+  setStatus(ok ? messages.copiedToClipboard : messages.copyFailed);
 }
 
 function downloadHtml() {
@@ -1046,12 +1064,12 @@ async function saveSelectedRow() {
   if (!rowId) return;
   savedActionError.value = '';
   try {
-    await editor.saveRow(rowName.value || 'Saved row', rowId);
+    await editor.saveRow(rowName.value || messages.savedRowDefault, rowId);
     rowName.value = '';
     await refreshSavedContent();
-    setStatus('Row saved');
+    setStatus(messages.rowSaved);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not save row';
+    const message = error instanceof Error ? error.message : messages.couldNotSaveRow;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1061,9 +1079,9 @@ async function insertSavedRow(id: string) {
   savedActionError.value = '';
   try {
     await editor.insertSavedRow(id);
-    setStatus('Row inserted');
+    setStatus(messages.rowInserted);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not insert row';
+    const message = error instanceof Error ? error.message : messages.couldNotInsertRow;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1071,10 +1089,10 @@ async function insertSavedRow(id: string) {
 
 async function deleteSavedRow(id: string) {
   const confirmed = await confirmDestructive({
-    title: 'Delete saved row?',
-    message: 'This saved row will be permanently removed.',
-    confirmLabel: 'Delete',
-    cancelLabel: 'Cancel',
+    title: messages.deleteSavedRowTitle,
+    message: messages.deleteSavedRowMessage,
+    confirmLabel: messages.delete,
+    cancelLabel: messages.cancel,
     tone: 'danger',
   });
   if (!confirmed) return;
@@ -1083,9 +1101,9 @@ async function deleteSavedRow(id: string) {
     await editor.deleteSavedRow(id);
     if (renamingSavedKey.value === savedKey('row', id)) cancelRenameSaved();
     await refreshSavedContent();
-    setStatus('Saved row deleted');
+    setStatus(messages.savedRowDeleted);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not delete row';
+    const message = error instanceof Error ? error.message : messages.couldNotDeleteRow;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1117,9 +1135,9 @@ async function commitRenameSavedBlock(saved: SavedBlock) {
     renamingSavedKey.value = null;
     renameSavedValue.value = '';
     await refreshSavedContent();
-    setStatus('Saved block renamed');
+    setStatus(messages.savedBlockRenamed);
   } catch (error) {
-    savedRenameError.value = error instanceof Error ? error.message : 'Could not rename saved block';
+    savedRenameError.value = error instanceof Error ? error.message : messages.couldNotRenameSavedBlock;
   }
 }
 
@@ -1131,9 +1149,9 @@ async function commitRenameSavedRow(saved: SavedRow) {
     renamingSavedKey.value = null;
     renameSavedValue.value = '';
     await refreshSavedContent();
-    setStatus('Saved row renamed');
+    setStatus(messages.savedRowRenamed);
   } catch (error) {
-    savedRenameError.value = error instanceof Error ? error.message : 'Could not rename saved row';
+    savedRenameError.value = error instanceof Error ? error.message : messages.couldNotRenameSavedRow;
   }
 }
 
@@ -1142,9 +1160,9 @@ async function duplicateSavedBlock(id: string) {
   try {
     const copy = await editor.duplicateSavedBlock(id);
     await refreshSavedContent();
-    setStatus(`Saved block duplicated: ${copy.name}`);
+    setStatus(formatMessage(messages.savedBlockDuplicated, { name: copy.name }));
   } catch (error) {
-    savedActionError.value = error instanceof Error ? error.message : 'Could not duplicate saved block';
+    savedActionError.value = error instanceof Error ? error.message : messages.couldNotDuplicateSavedBlock;
   }
 }
 
@@ -1153,9 +1171,9 @@ async function duplicateSavedRow(id: string) {
   try {
     const copy = await editor.duplicateSavedRow(id);
     await refreshSavedContent();
-    setStatus(`Saved row duplicated: ${copy.name}`);
+    setStatus(formatMessage(messages.savedRowDuplicated, { name: copy.name }));
   } catch (error) {
-    savedActionError.value = error instanceof Error ? error.message : 'Could not duplicate saved row';
+    savedActionError.value = error instanceof Error ? error.message : messages.couldNotDuplicateSavedRow;
   }
 }
 
@@ -1164,12 +1182,12 @@ async function saveSelectedBlock() {
   if (!blockId) return;
   savedActionError.value = '';
   try {
-    await editor.saveBlock(blockName.value || 'Saved block', blockId);
+    await editor.saveBlock(blockName.value || messages.savedBlockDefault, blockId);
     blockName.value = '';
     await refreshSavedContent();
-    setStatus('Block saved');
+    setStatus(messages.blockSaved);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not save block';
+    const message = error instanceof Error ? error.message : messages.couldNotSaveBlock;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1179,9 +1197,9 @@ async function insertSavedBlock(id: string) {
   savedActionError.value = '';
   try {
     await editor.insertSavedBlock(id);
-    setStatus('Block inserted');
+    setStatus(messages.blockInserted);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not insert block';
+    const message = error instanceof Error ? error.message : messages.couldNotInsertBlock;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1189,10 +1207,10 @@ async function insertSavedBlock(id: string) {
 
 async function deleteSavedBlock(id: string) {
   const confirmed = await confirmDestructive({
-    title: 'Delete saved block?',
-    message: 'This saved block will be permanently removed.',
-    confirmLabel: 'Delete',
-    cancelLabel: 'Cancel',
+    title: messages.deleteSavedBlockTitle,
+    message: messages.deleteSavedBlockMessage,
+    confirmLabel: messages.delete,
+    cancelLabel: messages.cancel,
     tone: 'danger',
   });
   if (!confirmed) return;
@@ -1201,9 +1219,9 @@ async function deleteSavedBlock(id: string) {
     await editor.deleteSavedBlock(id);
     if (renamingSavedKey.value === savedKey('block', id)) cancelRenameSaved();
     await refreshSavedContent();
-    setStatus('Saved block deleted');
+    setStatus(messages.savedBlockDeleted);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not delete block';
+    const message = error instanceof Error ? error.message : messages.couldNotDeleteBlock;
     savedActionError.value = message;
     setStatus(message);
   }
@@ -1214,19 +1232,19 @@ async function useTemplate(template: Template) {
   try {
     if (designHasWork(design.value) || dirty.value) {
       const confirmed = await confirmDestructive({
-        title: 'Use this template?',
-        message: `“${template.name}” will replace your current design. You can still recover it with Undo.`,
-        confirmLabel: 'Use template',
-        cancelLabel: 'Cancel',
+        title: messages.useTemplateTitle,
+        message: formatMessage(messages.useTemplateMessage, { name: template.name }),
+        confirmLabel: messages.useTemplateConfirm,
+        cancelLabel: messages.cancel,
         tone: 'danger',
       });
       if (!confirmed) return;
     }
     await editor.loadTemplate(template.id);
     activeTab.value = 'blocks';
-    setStatus(`Template applied: ${template.name}`);
+    setStatus(formatMessage(messages.templateApplied, { name: template.name }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not load template';
+    const message = error instanceof Error ? error.message : messages.couldNotLoadTemplate;
     templateActionError.value = message;
     setStatus(message);
   }
@@ -1258,9 +1276,9 @@ async function commitRenameTemplate(template: Template) {
     renamingTemplateId.value = null;
     renameTemplateValue.value = '';
     await refreshTemplates();
-    setStatus('Template renamed');
+    setStatus(messages.templateRenamed);
   } catch (error) {
-    templateRenameError.value = error instanceof Error ? error.message : 'Could not rename template';
+    templateRenameError.value = error instanceof Error ? error.message : messages.couldNotRenameTemplate;
   }
 }
 
@@ -1269,9 +1287,9 @@ async function duplicateTemplateItem(id: string) {
   try {
     const copy = await editor.duplicateTemplate(id);
     await refreshTemplates();
-    setStatus(`Template duplicated: ${copy.name}`);
+    setStatus(formatMessage(messages.templateDuplicated, { name: copy.name }));
   } catch (error) {
-    templateActionError.value = error instanceof Error ? error.message : 'Could not duplicate template';
+    templateActionError.value = error instanceof Error ? error.message : messages.couldNotDuplicateTemplate;
   }
 }
 
@@ -1282,9 +1300,9 @@ async function saveTemplate() {
     await editor.saveTemplate(templateName.value || design.value.name);
     templateName.value = '';
     await refreshTemplates();
-    setStatus('Template saved');
+    setStatus(messages.templateSaved);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not save template';
+    const message = error instanceof Error ? error.message : messages.couldNotSaveTemplate;
     templateSaveError.value = message;
     setStatus(message);
   }
@@ -1292,10 +1310,10 @@ async function saveTemplate() {
 
 async function deleteTemplate(id: string) {
   const confirmed = await confirmDestructive({
-    title: 'Delete template?',
-    message: 'This saved template will be permanently removed.',
-    confirmLabel: 'Delete',
-    cancelLabel: 'Cancel',
+    title: messages.deleteTemplateTitle,
+    message: messages.deleteTemplateMessage,
+    confirmLabel: messages.delete,
+    cancelLabel: messages.cancel,
     tone: 'danger',
   });
   if (!confirmed) return;
@@ -1304,9 +1322,9 @@ async function deleteTemplate(id: string) {
     await editor.deleteTemplate(id);
     if (renamingTemplateId.value === id) cancelRenameTemplate();
     await refreshTemplates();
-    setStatus('Template deleted');
+    setStatus(messages.templateDeleted);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not delete template';
+    const message = error instanceof Error ? error.message : messages.couldNotDeleteTemplate;
     templateActionError.value = message;
     setStatus(message);
   }
@@ -1318,9 +1336,9 @@ async function saveVersion() {
     await editor.saveVersion(versionName.value || design.value.name);
     versionName.value = '';
     await refreshVersions();
-    setStatus('Version saved');
+    setStatus(messages.versionSaved);
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : 'Could not save version';
+    historyError.value = error instanceof Error ? error.message : messages.couldNotSaveVersion;
     setStatus(historyError.value);
   }
 }
@@ -1352,9 +1370,9 @@ async function commitVersionRename(version: DesignVersion) {
     renamingVersionId.value = null;
     renameVersionValue.value = '';
     await refreshVersions();
-    setStatus('Version renamed');
+    setStatus(messages.versionRenamed);
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : 'Could not rename version';
+    historyError.value = error instanceof Error ? error.message : messages.couldNotRenameVersion;
   }
 }
 
@@ -1363,20 +1381,19 @@ async function restoreVersion(id: string) {
   try {
     if (designHasWork(design.value)) {
       const confirmed = await confirmDestructive({
-        title: 'Restore this version?',
-        message:
-          'The current design will be auto-saved to history, then replaced by this saved version. You can also recover it with Undo.',
-        confirmLabel: 'Restore version',
-        cancelLabel: 'Cancel',
+        title: messages.restoreVersionTitle,
+        message: messages.restoreVersionMessage,
+        confirmLabel: messages.restoreVersionConfirm,
+        cancelLabel: messages.cancel,
         tone: 'danger',
       });
       if (!confirmed) return;
     }
     await editor.restoreVersion(id);
     await refreshVersions();
-    setStatus('Version restored · previous design auto-saved');
+    setStatus(messages.versionRestored);
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : 'Could not restore version';
+    historyError.value = error instanceof Error ? error.message : messages.couldNotRestoreVersion;
     setStatus(historyError.value);
   }
 }
@@ -1384,10 +1401,10 @@ async function restoreVersion(id: string) {
 async function deleteVersion(id: string) {
   historyError.value = '';
   const confirmed = await confirmDestructive({
-    title: 'Delete version?',
-    message: 'This saved version will be permanently removed.',
-    confirmLabel: 'Delete',
-    cancelLabel: 'Cancel',
+    title: messages.deleteVersionTitle,
+    message: messages.deleteVersionMessage,
+    confirmLabel: messages.delete,
+    cancelLabel: messages.cancel,
     tone: 'danger',
   });
   if (!confirmed) return;
@@ -1395,24 +1412,24 @@ async function deleteVersion(id: string) {
     await editor.deleteVersion(id);
     await refreshVersions();
   } catch (error) {
-    historyError.value = error instanceof Error ? error.message : 'Could not delete version';
+    historyError.value = error instanceof Error ? error.message : messages.couldNotDeleteVersion;
     setStatus(historyError.value);
   }
 }
 
 function removeRowWithUndo(rowId: string) {
   editor.removeRow(rowId);
-  setStatus('Row deleted', { label: 'Undo', run: () => editor.undo() });
+  setStatus(messages.rowDeleted, { label: messages.undo, run: () => editor.undo() });
 }
 
 function removeBlockWithUndo(blockId: string) {
   editor.removeBlock(blockId);
-  setStatus('Block deleted', { label: 'Undo', run: () => editor.undo() });
+  setStatus(messages.blockDeleted, { label: messages.undo, run: () => editor.undo() });
 }
 
 function onCanvasDeleted(kind: 'row' | 'block') {
-  setStatus(kind === 'row' ? 'Row deleted' : 'Block deleted', {
-    label: 'Undo',
+  setStatus(kind === 'row' ? messages.rowDeleted : messages.blockDeleted, {
+    label: messages.undo,
     run: () => editor.undo(),
   });
 }
@@ -1621,6 +1638,9 @@ onBeforeUnmount(() => {
     class="omb-shell"
     :class="`is-theme-${themeMode}`"
     :data-theme="config.theme"
+    :data-direction="config.direction"
+    :dir="config.direction"
+    :lang="config.locale"
     :style="shellStyle"
     data-testid="email-editor"
   >
@@ -1643,8 +1663,8 @@ onBeforeUnmount(() => {
         :class="{ active: leftDrawerOpen }"
         :aria-expanded="leftDrawerOpen"
         aria-controls="omb-blocks-panel"
-        aria-label="Open blocks and layout panels"
-        title="Blocks and layouts"
+        :aria-label="messages.openBlocksPanels"
+        :title="messages.blocksLayoutsTitle"
         data-testid="toggle-blocks-panel"
         @click="toggleLeftDrawer"
       >
@@ -1673,13 +1693,13 @@ onBeforeUnmount(() => {
           v-else
           class="omb-autosave"
           :class="{ 'is-pending': dirty }"
-          :title="dirty ? 'Autosave is off. Save manually to keep your changes.' : 'Autosave is off'"
+          :title="dirty ? messages.autosaveOffHint : messages.autosaveOff"
           role="status"
           aria-live="polite"
           data-testid="autosave-off"
         >
           <span class="omb-autosave-dot" aria-hidden="true" />
-          {{ dirty ? 'Unsaved changes' : 'Manual save' }}
+          {{ dirty ? messages.autosaveUnsaved : messages.manualSave }}
         </span>
       </div>
 
@@ -1707,11 +1727,11 @@ onBeforeUnmount(() => {
           <AppIcon name="redo" />
         </button>
         <span class="omb-divider" />
-        <div class="omb-segmented" role="group" aria-label="Preview width">
+        <div class="omb-segmented" role="group" :aria-label="messages.previewWidth">
           <button
             type="button"
             :class="{ active: !isMobile }"
-            title="Desktop width"
+            :title="messages.desktopWidth"
             data-testid="desktop-btn"
             @click="editor.setPreviewMode('desktop')"
           >
@@ -1720,7 +1740,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             :class="{ active: isMobile }"
-            title="Mobile width"
+            :title="messages.mobileWidth"
             data-testid="mobile-btn"
             @click="editor.setPreviewMode('mobile')"
           >
@@ -1746,7 +1766,7 @@ onBeforeUnmount(() => {
             data-testid="more-actions-btn"
             @click="moreOpen = !moreOpen"
           >
-            More
+            {{ messages.more }}
           </button>
           <div
             id="omb-more-actions"
@@ -1790,8 +1810,8 @@ onBeforeUnmount(() => {
           :class="{ active: rightDrawerOpen }"
           :aria-expanded="rightDrawerOpen"
           aria-controls="omb-properties-panel"
-          aria-label="Open properties panel"
-          title="Properties"
+          :aria-label="messages.openPropertiesPanel"
+          :title="messages.properties"
           data-testid="toggle-properties-panel"
           @click="toggleRightDrawer"
         >
@@ -1807,14 +1827,18 @@ onBeforeUnmount(() => {
       role="alert"
       data-testid="autosave-error"
     >
-      <span>Autosave failed: {{ autosaveError || 'Could not save design' }}</span>
+      <span>{{
+        formatMessage(messages.autosaveFailedBanner, {
+          message: autosaveError || messages.couldNotSaveDesign,
+        })
+      }}</span>
       <button
         type="button"
         class="omb-btn omb-btn-small"
         data-testid="autosave-retry"
         @click="runAutosave"
       >
-        Retry
+        {{ messages.retry }}
       </button>
     </div>
 
@@ -1845,13 +1869,13 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="omb-icon-btn omb-drawer-close"
-          aria-label="Close panels"
+          :aria-label="messages.closePanels"
           data-testid="close-left-panel"
           @click="leftDrawerOpen = false"
         >
           <AppIcon name="close" :size="16" />
         </button>
-        <nav class="omb-tabs" role="tablist" aria-label="Builder panels">
+        <nav class="omb-tabs" role="tablist" :aria-label="messages.builderPanels">
           <button
             type="button"
             :id="'omb-tab-blocks'"
@@ -1902,7 +1926,7 @@ onBeforeUnmount(() => {
             data-testid="designs-tab"
             @click="selectTab('designs')"
           >
-            <AppIcon name="folder" :size="16" /> Designs
+            <AppIcon name="folder" :size="16" /> {{ messages.designs }}
           </button>
           <button
             type="button"
@@ -1964,7 +1988,7 @@ onBeforeUnmount(() => {
             class="omb-panel-section"
             data-testid="rows-panel"
           >
-            <h3 class="omb-panel-title">Add a row</h3>
+            <h3 class="omb-panel-title">{{ messages.addRow }}</h3>
             <div class="omb-layout-list">
               <button
                 v-for="columns in [1, 2, 3, 4]"
@@ -1978,7 +2002,7 @@ onBeforeUnmount(() => {
                 <span class="omb-layout-preview">
                   <span v-for="i in columns" :key="i" class="omb-layout-cell" />
                 </span>
-                <span>{{ columns }} column{{ columns > 1 ? 's' : '' }}</span>
+                <span>{{ plural(columns, messages.columnCountOne, messages.columnCountMany) }}</span>
               </button>
             </div>
 
@@ -1989,15 +2013,15 @@ onBeforeUnmount(() => {
               @delete-row="removeRowWithUndo"
             />
 
-            <h3 class="omb-panel-title omb-mt">Save selected row</h3>
+            <h3 class="omb-panel-title omb-mt">{{ messages.saveSelectedRow }}</h3>
             <p v-if="!selectedRowForSave" class="omb-panel-hint">
-              Select a row or a block on the canvas to save its row for reuse.
+              {{ messages.selectRowHint }}
             </p>
             <form class="omb-inline-form" @submit.prevent="saveSelectedRow">
               <input
                 v-model="rowName"
                 type="text"
-                placeholder="Row name"
+                :placeholder="messages.rowName"
                 data-testid="save-row-name"
                 :disabled="!selectedRowForSave"
               />
@@ -2007,7 +2031,7 @@ onBeforeUnmount(() => {
                 data-testid="save-row-btn"
                 :disabled="!selectedRowForSave"
               >
-                Save
+                {{ messages.save }}
               </button>
             </form>
           </div>
@@ -2028,23 +2052,23 @@ onBeforeUnmount(() => {
                 data-testid="saved-refresh"
                 @click="refreshSavedContent"
               >
-                Refresh
+                {{ messages.refresh }}
               </button>
             </div>
             <p class="omb-panel-hint">
-              Reuse saved blocks and rows in any email. Rename, duplicate or remove them safely.
+              {{ messages.savedHint }}
             </p>
             <label class="omb-field omb-mt">
-              <span>Search saved content</span>
+              <span>{{ messages.searchSavedContent }}</span>
               <input
                 type="search"
                 :value="savedSearch"
-                placeholder="Search saved content"
+                :placeholder="messages.searchSavedContent"
                 data-testid="saved-search"
                 @input="onSavedSearchInput"
               />
             </label>
-            <div class="omb-filter-row" role="group" aria-label="Filter saved content">
+            <div class="omb-filter-row" role="group" :aria-label="messages.filterSavedContent">
               <button
                 v-for="filter in savedFilters"
                 :key="filter.id"
@@ -2073,7 +2097,7 @@ onBeforeUnmount(() => {
               role="status"
               data-testid="saved-loading"
             >
-              Loading saved content…
+              {{ messages.loadingSavedContent }}
             </p>
             <div v-else-if="savedError" class="omb-error-row" role="alert">
               <p class="omb-error" data-testid="saved-error">{{ savedError }}</p>
@@ -2083,21 +2107,21 @@ onBeforeUnmount(() => {
                 data-testid="saved-retry"
                 @click="refreshSavedContent"
               >
-                Retry
+                {{ messages.retry }}
               </button>
             </div>
 
             <div data-testid="saved-blocks-panel">
-              <h3 class="omb-panel-title omb-mt">Saved blocks</h3>
+              <h3 class="omb-panel-title omb-mt">{{ messages.savedBlocksTitle }}</h3>
               <p v-if="!selectedBlockForSave" class="omb-panel-hint">
-                Select a block on the canvas to save it for reuse.
+                {{ messages.saveBlockHint }}
               </p>
               <form class="omb-inline-form" @submit.prevent="saveSelectedBlock">
                 <input
                   v-model="blockName"
                   type="text"
-                  placeholder="Block name"
-                  aria-label="Saved block name"
+                  :placeholder="messages.blockName"
+                  :aria-label="messages.savedBlockName"
                   data-testid="save-block-name"
                   :disabled="!selectedBlockForSave"
                 />
@@ -2107,7 +2131,7 @@ onBeforeUnmount(() => {
                   data-testid="save-block-btn"
                   :disabled="!selectedBlockForSave"
                 >
-                  Save
+                  {{ messages.save }}
                 </button>
               </form>
 
@@ -2119,8 +2143,8 @@ onBeforeUnmount(() => {
                 >
                   {{
                     savedBlocks.length === 0
-                      ? 'No saved blocks yet. Save a selected block to reuse it in any email.'
-                      : 'No saved blocks match your search or filter.'
+                      ? messages.noSavedBlocks
+                      : messages.noSavedBlocksMatch
                   }}
                 </p>
                 <div v-else class="omb-list omb-mt" data-testid="saved-blocks-list">
@@ -2138,7 +2162,7 @@ onBeforeUnmount(() => {
                           sandbox=""
                           tabindex="-1"
                           loading="lazy"
-                          :title="`${saved.name} preview`"
+                          :title="formatMessage(messages.previewOf, { name: saved.name })"
                           :data-testid="`saved-block-preview-${index}`"
                         />
                       </div>
@@ -2151,7 +2175,7 @@ onBeforeUnmount(() => {
                           <input
                             v-model="renameSavedValue"
                             type="text"
-                            :aria-label="`Rename ${saved.name}`"
+                            :aria-label="formatMessage(messages.renameItem, { name: saved.name })"
                             :data-testid="`rename-saved-block-input-${index}`"
                           />
                           <button
@@ -2159,7 +2183,7 @@ onBeforeUnmount(() => {
                             class="omb-btn omb-btn-small"
                             :data-testid="`rename-saved-block-save-${index}`"
                           >
-                            Save
+                            {{ messages.save }}
                           </button>
                           <button
                             type="button"
@@ -2167,12 +2191,12 @@ onBeforeUnmount(() => {
                             :data-testid="`rename-saved-block-cancel-${index}`"
                             @click="cancelRenameSaved"
                           >
-                            Cancel
+                            {{ messages.cancel }}
                           </button>
                         </form>
                         <template v-else>
                           <strong>{{ saved.name }}</strong>
-                          <span>{{ saved.block.type }} block</span>
+                          <span>{{ formatMessage(messages.blockTypeLabel, { type: saved.block.type }) }}</span>
                         </template>
                         <p
                           v-if="savedRenameError && renamingSavedKey === savedKey('block', saved.id)"
@@ -2194,7 +2218,7 @@ onBeforeUnmount(() => {
                         :data-testid="`insert-saved-block-${index}`"
                         @click="insertSavedBlock(saved.id)"
                       >
-                        Insert
+                        {{ messages.insert }}
                       </button>
                       <button
                         type="button"
@@ -2202,7 +2226,7 @@ onBeforeUnmount(() => {
                         :data-testid="`rename-saved-block-${index}`"
                         @click="startRenameSaved('block', saved, index)"
                       >
-                        Rename
+                        {{ messages.renameAction }}
                       </button>
                       <button
                         type="button"
@@ -2210,13 +2234,13 @@ onBeforeUnmount(() => {
                         :data-testid="`duplicate-saved-block-${index}`"
                         @click="duplicateSavedBlock(saved.id)"
                       >
-                        Duplicate
+                        {{ messages.duplicate }}
                       </button>
                       <button
                         type="button"
                         class="omb-icon-btn omb-danger"
-                        :title="`Delete ${saved.name}`"
-                        :aria-label="`Delete saved block ${saved.name}`"
+                        :title="formatMessage(messages.deleteItem, { name: saved.name })"
+                        :aria-label="formatMessage(messages.deleteSavedBlockLabel, { name: saved.name })"
                         :data-testid="`delete-saved-block-${index}`"
                         @click="deleteSavedBlock(saved.id)"
                       >
@@ -2238,8 +2262,8 @@ onBeforeUnmount(() => {
                 >
                   {{
                     savedRows.length === 0
-                      ? 'No saved rows yet. Save a row from the Rows tab to reuse it in any email.'
-                      : 'No saved rows match your search or filter.'
+                      ? messages.noSavedRows
+                      : messages.noSavedRowsMatch
                   }}
                 </p>
                 <div v-else class="omb-list" data-testid="saved-rows-list">
@@ -2257,7 +2281,7 @@ onBeforeUnmount(() => {
                           sandbox=""
                           tabindex="-1"
                           loading="lazy"
-                          :title="`${saved.name} preview`"
+                          :title="formatMessage(messages.previewOf, { name: saved.name })"
                           :data-testid="`saved-row-preview-${index}`"
                         />
                       </div>
@@ -2270,7 +2294,7 @@ onBeforeUnmount(() => {
                           <input
                             v-model="renameSavedValue"
                             type="text"
-                            :aria-label="`Rename ${saved.name}`"
+                            :aria-label="formatMessage(messages.renameItem, { name: saved.name })"
                             :data-testid="`rename-saved-row-input-${index}`"
                           />
                           <button
@@ -2278,7 +2302,7 @@ onBeforeUnmount(() => {
                             class="omb-btn omb-btn-small"
                             :data-testid="`rename-saved-row-save-${index}`"
                           >
-                            Save
+                            {{ messages.save }}
                           </button>
                           <button
                             type="button"
@@ -2286,13 +2310,13 @@ onBeforeUnmount(() => {
                             :data-testid="`rename-saved-row-cancel-${index}`"
                             @click="cancelRenameSaved"
                           >
-                            Cancel
+                            {{ messages.cancel }}
                           </button>
                         </form>
                         <template v-else>
                           <strong>{{ saved.name }}</strong>
                           <span>
-                            {{ saved.row.columns.length }} column{{ saved.row.columns.length > 1 ? 's' : '' }}
+                            {{ plural(saved.row.columns.length, messages.columnCountOne, messages.columnCountMany) }}
                           </span>
                         </template>
                         <p
@@ -2315,7 +2339,7 @@ onBeforeUnmount(() => {
                         :data-testid="`insert-saved-row-${index}`"
                         @click="insertSavedRow(saved.id)"
                       >
-                        Insert
+                        {{ messages.insert }}
                       </button>
                       <button
                         type="button"
@@ -2323,7 +2347,7 @@ onBeforeUnmount(() => {
                         :data-testid="`rename-saved-row-${index}`"
                         @click="startRenameSaved('row', saved, index)"
                       >
-                        Rename
+                        {{ messages.renameAction }}
                       </button>
                       <button
                         type="button"
@@ -2331,13 +2355,13 @@ onBeforeUnmount(() => {
                         :data-testid="`duplicate-saved-row-${index}`"
                         @click="duplicateSavedRow(saved.id)"
                       >
-                        Duplicate
+                        {{ messages.duplicate }}
                       </button>
                       <button
                         type="button"
                         class="omb-icon-btn omb-danger"
-                        :title="`Delete ${saved.name}`"
-                        :aria-label="`Delete saved row ${saved.name}`"
+                        :title="formatMessage(messages.deleteItem, { name: saved.name })"
+                        :aria-label="formatMessage(messages.deleteSavedRowLabel, { name: saved.name })"
                         :data-testid="`delete-saved-row-${index}`"
                         @click="deleteSavedRow(saved.id)"
                       >
@@ -2359,25 +2383,25 @@ onBeforeUnmount(() => {
             data-testid="designs-panel"
           >
             <div class="omb-panel-header-row">
-              <h3 class="omb-panel-title">Design drafts</h3>
+              <h3 class="omb-panel-title">{{ messages.designDrafts }}</h3>
               <button
                 type="button"
                 class="omb-link-btn"
                 data-testid="designs-refresh"
                 @click="refreshDesigns"
               >
-                Refresh
+                {{ messages.refresh }}
               </button>
             </div>
             <p class="omb-panel-hint">
-              Save multiple drafts, switch between them safely, and keep autosave state per draft.
+              {{ messages.designsHint }}
             </p>
             <form class="omb-inline-form" @submit.prevent="createBlankDraft">
               <input
                 v-model="newDesignName"
                 type="text"
-                placeholder="Draft name"
-                aria-label="New draft name"
+                :placeholder="messages.draftName"
+                :aria-label="messages.newDraftName"
                 data-testid="draft-name-input"
               />
               <button
@@ -2385,7 +2409,7 @@ onBeforeUnmount(() => {
                 class="omb-btn omb-btn-small omb-btn-primary"
                 data-testid="create-draft-btn"
               >
-                New draft
+                {{ messages.newDraft }}
               </button>
             </form>
             <div class="omb-draft-save-row">
@@ -2395,7 +2419,7 @@ onBeforeUnmount(() => {
                 data-testid="save-as-draft-btn"
                 @click="saveCurrentAsDraft"
               >
-                Save current as new draft
+                {{ messages.saveCurrentAsDraft }}
               </button>
             </div>
             <p
@@ -2407,11 +2431,11 @@ onBeforeUnmount(() => {
               {{ designActionError }}
             </p>
             <label class="omb-field omb-mt">
-              <span>Search drafts</span>
+              <span>{{ messages.searchDrafts }}</span>
               <input
                 type="search"
                 :value="designSearch"
-                placeholder="Search drafts"
+                :placeholder="messages.searchDrafts"
                 data-testid="draft-search"
                 @input="onDesignSearchInput"
               />
@@ -2422,7 +2446,7 @@ onBeforeUnmount(() => {
               role="status"
               data-testid="designs-loading"
             >
-              Loading drafts…
+              {{ messages.loadingDrafts }}
             </p>
             <div v-else-if="designsError" class="omb-error-row" role="alert">
               <p class="omb-error" data-testid="designs-error">{{ designsError }}</p>
@@ -2432,7 +2456,7 @@ onBeforeUnmount(() => {
                 data-testid="designs-retry"
                 @click="refreshDesigns"
               >
-                Retry
+                {{ messages.retry }}
               </button>
             </div>
             <p
@@ -2442,8 +2466,8 @@ onBeforeUnmount(() => {
             >
               {{
                 designSearch.trim()
-                  ? 'No drafts match your search.'
-                  : 'No drafts yet. Save the current email as a draft or create a new one.'
+                  ? messages.noDraftsMatch
+                  : messages.noDrafts
               }}
             </p>
             <div v-else class="omb-list omb-mt" data-testid="designs-list">
@@ -2463,7 +2487,7 @@ onBeforeUnmount(() => {
                     <input
                       v-model="renameDesignValue"
                       type="text"
-                      :aria-label="`Rename ${item.name}`"
+                      :aria-label="formatMessage(messages.renameItem, { name: item.name })"
                       :data-testid="`draft-rename-input-${index}`"
                     />
                     <button
@@ -2471,7 +2495,7 @@ onBeforeUnmount(() => {
                       class="omb-btn omb-btn-small"
                       :data-testid="`draft-rename-save-${index}`"
                     >
-                      Save
+                      {{ messages.save }}
                     </button>
                     <button
                       type="button"
@@ -2479,7 +2503,7 @@ onBeforeUnmount(() => {
                       :data-testid="`draft-rename-cancel-${index}`"
                       @click="cancelRenameDraft"
                     >
-                      Cancel
+                      {{ messages.cancel }}
                     </button>
                   </form>
                   <template v-else>
@@ -2489,14 +2513,12 @@ onBeforeUnmount(() => {
                       class="omb-badge"
                       data-testid="draft-current-badge"
                     >
-                      Current
+                      {{ messages.current }}
                     </span>
                   </template>
                 </div>
                 <span class="omb-draft-meta">
-                  {{ item.rowCount ?? 0 }} row{{ (item.rowCount ?? 0) === 1 ? '' : 's' }} ·
-                  {{ item.blockCount ?? 0 }} block{{ (item.blockCount ?? 0) === 1 ? '' : 's' }} ·
-                  Updated {{ formatVersionDate(item.updatedAt) }}
+                  {{ draftMetaLabel(item) }}
                 </span>
                 <span
                   class="omb-draft-state"
@@ -2515,7 +2537,7 @@ onBeforeUnmount(() => {
                     :data-testid="`open-draft-${index}`"
                     @click="openDraft(item)"
                   >
-                    Open
+                    {{ messages.openDraftAction }}
                   </button>
                   <button
                     type="button"
@@ -2523,7 +2545,7 @@ onBeforeUnmount(() => {
                     :data-testid="`rename-draft-${index}`"
                     @click="startRenameDraft(item, index)"
                   >
-                    Rename
+                    {{ messages.renameAction }}
                   </button>
                   <button
                     type="button"
@@ -2531,13 +2553,13 @@ onBeforeUnmount(() => {
                     :data-testid="`duplicate-draft-${index}`"
                     @click="duplicateDraft(item)"
                   >
-                    Duplicate
+                    {{ messages.duplicate }}
                   </button>
                   <button
                     type="button"
                     class="omb-icon-btn omb-danger"
-                    :title="`Delete ${item.name}`"
-                    :aria-label="`Delete ${item.name}`"
+                    :title="formatMessage(messages.deleteItem, { name: item.name })"
+                    :aria-label="formatMessage(messages.deleteItem, { name: item.name })"
                     :data-testid="`delete-draft-${index}`"
                     @click="deleteDraft(item)"
                   >
@@ -2565,28 +2587,28 @@ onBeforeUnmount(() => {
             data-testid="templates-panel"
           >
             <div class="omb-panel-header-row">
-              <h3 class="omb-panel-title">Templates</h3>
+              <h3 class="omb-panel-title">{{ messages.templatesTitle }}</h3>
               <button
                 type="button"
                 class="omb-link-btn"
                 data-testid="templates-refresh"
                 @click="refreshTemplates"
               >
-                Refresh
+                {{ messages.refresh }}
               </button>
             </div>
-            <p class="omb-panel-hint">Start from a ready-made layout or reuse your own.</p>
+            <p class="omb-panel-hint">{{ messages.templatesHint }}</p>
             <label class="omb-field omb-mt">
-              <span>Search templates</span>
+              <span>{{ messages.searchTemplates }}</span>
               <input
                 type="search"
                 :value="templateSearch"
-                placeholder="Search templates"
+                :placeholder="messages.searchTemplates"
                 data-testid="template-search"
                 @input="onTemplateSearchInput"
               />
             </label>
-            <div class="omb-filter-row" role="group" aria-label="Filter templates">
+            <div class="omb-filter-row" role="group" :aria-label="messages.filterTemplates">
               <button
                 v-for="filter in templateFilters"
                 :key="filter.id"
@@ -2615,7 +2637,7 @@ onBeforeUnmount(() => {
               role="status"
               data-testid="templates-loading"
             >
-              Loading templates…
+              {{ messages.loadingTemplates }}
             </p>
             <div v-else-if="templatesError" class="omb-error-row" role="alert">
               <p class="omb-error" data-testid="templates-error">{{ templatesError }}</p>
@@ -2625,7 +2647,7 @@ onBeforeUnmount(() => {
                 data-testid="templates-retry"
                 @click="refreshTemplates"
               >
-                Retry
+                {{ messages.retry }}
               </button>
             </div>
             <p
@@ -2635,8 +2657,8 @@ onBeforeUnmount(() => {
             >
               {{
                 templateSearch.trim() || templateFilter !== 'all'
-                  ? 'No templates match your search or filter.'
-                  : 'No templates yet. Save the current email to create one.'
+                  ? messages.noTemplatesMatch
+                  : messages.noTemplates
               }}
             </p>
             <div v-else class="omb-template-list omb-mt" data-testid="templates-list">
@@ -2654,7 +2676,7 @@ onBeforeUnmount(() => {
                       sandbox=""
                       tabindex="-1"
                       loading="lazy"
-                      :title="`${template.name} preview`"
+                      :title="formatMessage(messages.previewOf, { name: template.name })"
                       :data-testid="`template-preview-${index}`"
                     />
                   </div>
@@ -2667,7 +2689,7 @@ onBeforeUnmount(() => {
                       <input
                         v-model="renameTemplateValue"
                         type="text"
-                        :aria-label="`Rename ${template.name}`"
+                        :aria-label="formatMessage(messages.renameItem, { name: template.name })"
                         :data-testid="`rename-template-input-${index}`"
                       />
                       <button
@@ -2675,7 +2697,7 @@ onBeforeUnmount(() => {
                         class="omb-btn omb-btn-small"
                         :data-testid="`rename-template-save-${index}`"
                       >
-                        Save
+                        {{ messages.save }}
                       </button>
                       <button
                         type="button"
@@ -2683,16 +2705,16 @@ onBeforeUnmount(() => {
                         :data-testid="`rename-template-cancel-${index}`"
                         @click="cancelRenameTemplate"
                       >
-                        Cancel
+                        {{ messages.cancel }}
                       </button>
                     </form>
                     <template v-else>
                       <strong>{{ template.name }}</strong>
-                      <span class="omb-badge">{{ template.builtIn ? 'Starter' : 'Custom' }}</span>
+                      <span class="omb-badge">{{ template.builtIn ? messages.starter : messages.custom }}</span>
                     </template>
                     <p v-if="template.description">{{ template.description }}</p>
                     <span class="omb-template-meta">
-                      {{ template.design.rows.length }} row{{ template.design.rows.length === 1 ? '' : 's' }}
+                      {{ plural(template.design.rows.length, messages.rowCountOne, messages.rowCountMany) }}
                     </span>
                     <p
                       v-if="templateRenameError && renamingTemplateId === template.id"
@@ -2711,7 +2733,7 @@ onBeforeUnmount(() => {
                     :data-testid="`use-template-${index}`"
                     @click="useTemplate(template)"
                   >
-                    Use
+                    {{ messages.useAction }}
                   </button>
                   <button
                     v-if="!template.builtIn"
@@ -2720,7 +2742,7 @@ onBeforeUnmount(() => {
                     :data-testid="`rename-template-${index}`"
                     @click="startRenameTemplate(template, index)"
                   >
-                    Rename
+                    {{ messages.renameAction }}
                   </button>
                   <button
                     type="button"
@@ -2728,14 +2750,14 @@ onBeforeUnmount(() => {
                     :data-testid="`duplicate-template-${index}`"
                     @click="duplicateTemplateItem(template.id)"
                   >
-                    Duplicate
+                    {{ messages.duplicate }}
                   </button>
                   <button
                     v-if="!template.builtIn"
                     type="button"
                     class="omb-icon-btn omb-danger"
-                    :title="`Delete ${template.name}`"
-                    :aria-label="`Delete template ${template.name}`"
+                    :title="formatMessage(messages.deleteItem, { name: template.name })"
+                    :aria-label="formatMessage(messages.deleteTemplateLabel, { name: template.name })"
                     :data-testid="`delete-template-${index}`"
                     @click="deleteTemplate(template.id)"
                   >
@@ -2745,17 +2767,17 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <h3 class="omb-panel-title omb-mt">Save current email</h3>
+            <h3 class="omb-panel-title omb-mt">{{ messages.saveCurrentEmail }}</h3>
             <form class="omb-inline-form" @submit.prevent="saveTemplate">
               <input
                 v-model="templateName"
                 type="text"
                 :placeholder="design.name"
-                aria-label="Template name"
+                :aria-label="messages.templateName"
                 data-testid="save-template-name"
               />
               <button type="submit" class="omb-btn omb-btn-small" data-testid="save-template-btn">
-                Save
+                {{ messages.save }}
               </button>
             </form>
             <p
@@ -2778,9 +2800,9 @@ onBeforeUnmount(() => {
           >
             <div class="omb-panel-header-row">
               <h3 class="omb-panel-title">{{ messages.auditTitle }}</h3>
-              <span class="omb-panel-hint">{{ auditIssues.length }} issue{{ auditIssues.length === 1 ? '' : 's' }}</span>
+              <span class="omb-panel-hint">{{ plural(auditIssues.length, messages.issueCountOne, messages.issueCountMany) }}</span>
             </div>
-            <div class="omb-audit-summary" role="group" aria-label="Filter audit issues">
+            <div class="omb-audit-summary" role="group" :aria-label="messages.filterAuditIssues">
               <button
                 v-for="filter in auditFilters"
                 :key="filter.id"
@@ -2798,14 +2820,14 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p v-if="auditIssues.length === 0" class="omb-panel-hint" data-testid="audit-empty">
-              No issues found. Your email looks ready.
+              {{ messages.auditEmpty }}
             </p>
             <p
               v-else-if="visibleAuditIssues.length === 0"
               class="omb-panel-hint"
               data-testid="audit-filter-empty"
             >
-              No {{ auditFilter }} issues found.
+              {{ formatMessage(messages.auditFilterEmpty, { filter: auditFilterLabel }) }}
             </p>
             <div v-else class="omb-list">
               <button
@@ -2814,14 +2836,14 @@ onBeforeUnmount(() => {
                 type="button"
                 class="omb-list-item omb-audit-item"
                 :class="`is-${issue.severity}`"
-                :aria-label="`${auditSeverityLabel(issue.severity)}: ${issue.message} (${issue.code}). Select to edit`"
+                :aria-label="formatMessage(messages.selectToEdit, { severity: auditSeverityLabel(issue.severity), message: issue.message, code: issue.code })"
                 :data-testid="`audit-issue-${index}`"
                 @click="selectAuditIssue(issue)"
               >
                 <span class="omb-audit-main">
                   <span class="omb-audit-severity">{{ issue.severity }}</span>
                   <strong>{{ issue.message }}</strong>
-                  <span>{{ issue.code }} · Select to edit</span>
+                  <span>{{ issue.code }} · {{ messages.selectToEditShort }}</span>
                 </span>
               </button>
             </div>
@@ -2837,30 +2859,29 @@ onBeforeUnmount(() => {
           >
             <div class="omb-panel-header-row">
               <h3 class="omb-panel-title">{{ messages.historyTitle }}</h3>
-              <button type="button" class="omb-link-btn" @click="refreshVersions">Refresh</button>
+              <button type="button" class="omb-link-btn" @click="refreshVersions">{{ messages.refresh }}</button>
             </div>
             <p class="omb-panel-hint">
-              Save snapshots of the current email and restore an earlier version at any time.
-              Restoring auto-saves the current design first.
+              {{ messages.historyHint }}
             </p>
             <form class="omb-inline-form" @submit.prevent="saveVersion">
               <input
                 v-model="versionName"
                 type="text"
-                :placeholder="design.name || 'Version name'"
-                aria-label="Version name"
+                :placeholder="design.name || messages.versionName"
+                :aria-label="messages.versionName"
                 data-testid="version-name"
               />
               <button type="submit" class="omb-btn omb-btn-small" data-testid="save-version-btn">
-                Save version
+                {{ messages.saveVersion }}
               </button>
             </form>
             <label class="omb-field omb-mt">
-              <span>Search versions</span>
+              <span>{{ messages.searchVersions }}</span>
               <input
                 type="search"
                 :value="versionSearch"
-                placeholder="Search versions"
+                :placeholder="messages.searchVersions"
                 data-testid="version-search"
                 @input="onVersionSearchInput"
               />
@@ -2880,8 +2901,8 @@ onBeforeUnmount(() => {
             >
               {{
                 versionSearch.trim()
-                  ? 'No versions match your search.'
-                  : 'No saved versions yet.'
+                  ? messages.noVersionsMatch
+                  : messages.noVersions
               }}
             </p>
             <div v-else class="omb-list omb-mt">
@@ -2899,7 +2920,7 @@ onBeforeUnmount(() => {
                     <input
                       v-model="renameVersionValue"
                       type="text"
-                      :aria-label="`Rename ${version.name}`"
+                      :aria-label="formatMessage(messages.renameItem, { name: version.name })"
                       :data-testid="`rename-version-input-${index}`"
                     />
                     <button
@@ -2907,7 +2928,7 @@ onBeforeUnmount(() => {
                       class="omb-btn omb-btn-small"
                       :data-testid="`rename-version-save-${index}`"
                     >
-                      Save
+                      {{ messages.save }}
                     </button>
                     <button
                       type="button"
@@ -2915,7 +2936,7 @@ onBeforeUnmount(() => {
                       :data-testid="`rename-version-cancel-${index}`"
                       @click="cancelVersionRename"
                     >
-                      Cancel
+                      {{ messages.cancel }}
                     </button>
                   </form>
                 </div>
@@ -2927,7 +2948,7 @@ onBeforeUnmount(() => {
                       class="omb-badge"
                       data-testid="version-auto-badge"
                     >
-                      Auto
+                      {{ messages.autoLabel }}
                     </span>
                   </div>
                   <span>{{ formatVersionDate(version.createdAt) }}</span>
@@ -2939,7 +2960,7 @@ onBeforeUnmount(() => {
                     :data-testid="`preview-version-${index}`"
                     @click="previewVersion(version)"
                   >
-                    Preview
+                    {{ messages.preview }}
                   </button>
                   <button
                     type="button"
@@ -2947,7 +2968,7 @@ onBeforeUnmount(() => {
                     :data-testid="`restore-version-${index}`"
                     @click="restoreVersion(version.id)"
                   >
-                    Restore
+                    {{ messages.restore }}
                   </button>
                   <button
                     type="button"
@@ -2955,13 +2976,13 @@ onBeforeUnmount(() => {
                     :data-testid="`rename-version-${index}`"
                     @click="startVersionRename(version, index)"
                   >
-                    Rename
+                    {{ messages.renameAction }}
                   </button>
                   <button
                     type="button"
                     class="omb-icon-btn omb-danger"
-                    title="Delete version"
-                    aria-label="Delete version"
+                    :title="messages.deleteVersion"
+                    :aria-label="messages.deleteVersion"
                     :data-testid="`delete-version-${index}`"
                     @click="deleteVersion(version.id)"
                   >
@@ -2977,9 +2998,9 @@ onBeforeUnmount(() => {
 
       <main ref="stageEl" class="omb-stage">
         <div class="omb-stage-bar">
-          <span class="omb-stage-title">Canvas</span>
+          <span class="omb-stage-title">{{ messages.canvas }}</span>
           <span class="omb-stage-meta">
-            {{ isMobile ? 'Mobile · 375px' : `Desktop · ${design.body.contentWidth}px` }}
+            {{ isMobile ? messages.stageMobile : formatMessage(messages.stageDesktop, { width: design.body.contentWidth }) }}
           </span>
         </div>
         <EmailCanvas
@@ -3007,7 +3028,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="omb-icon-btn omb-drawer-close"
-          aria-label="Close properties"
+          :aria-label="messages.closeProperties"
           data-testid="close-right-panel"
           @click="rightDrawerOpen = false"
         >
@@ -3047,10 +3068,10 @@ onBeforeUnmount(() => {
         data-testid="modal"
       >
         <header class="omb-modal-head">
-          <h2 id="omb-modal-title" v-if="modal.type === 'preview'">Email preview</h2>
-          <h2 id="omb-modal-title" v-else-if="modal.type === 'version-preview'">Version preview</h2>
-          <h2 id="omb-modal-title" v-else-if="modal.type === 'send-test'">Send test email</h2>
-          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">Export HTML</h2>
+          <h2 id="omb-modal-title" v-if="modal.type === 'preview'">{{ messages.emailPreviewTitle }}</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'version-preview'">{{ messages.versionPreviewTitle }}</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'send-test'">{{ messages.sendTestEmailTitle }}</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">{{ messages.exportHtml }}</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">{{ messages.plainTextVersion }}</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-json'">{{ messages.designJson }}</h2>
           <h2 id="omb-modal-title" v-else>{{ messages.importTitle }}</h2>
@@ -3061,14 +3082,14 @@ onBeforeUnmount(() => {
 
         <div v-if="modal.type === 'preview'" class="omb-modal-body">
           <div class="omb-preview-controls">
-            <div class="omb-segmented" role="group" aria-label="Preview width">
+            <div class="omb-segmented" role="group" :aria-label="messages.previewWidth">
               <button
                 type="button"
                 :class="{ active: !isMobile }"
                 data-testid="preview-desktop-btn"
                 @click="editor.setPreviewMode('desktop')"
               >
-                <AppIcon name="desktop" :size="14" /> Desktop
+                <AppIcon name="desktop" :size="14" /> {{ messages.desktop }}
               </button>
               <button
                 type="button"
@@ -3076,19 +3097,17 @@ onBeforeUnmount(() => {
                 data-testid="preview-mobile-btn"
                 @click="editor.setPreviewMode('mobile')"
               >
-                <AppIcon name="mobile" :size="14" /> Mobile
+                <AppIcon name="mobile" :size="14" /> {{ messages.mobile }}
               </button>
             </div>
             <label class="omb-toggle">
               <input v-model="previewDark" type="checkbox" data-testid="preview-dark-toggle" />
-              <span>Dark mode preview</span>
+              <span>{{ messages.darkModePreview }}</span>
             </label>
           </div>
           <div v-if="previewTags.length" class="omb-preview-data">
             <p class="omb-panel-hint">
-              Sample merge data: fill values for conditions and merge tags. Arrays/objects can be
-              entered as JSON (for example <code>[{"name":"Tea"}]</code>) to preview loops. Exported
-              HTML keeps the tags.
+              {{ messages.sampleMergeDataBefore }} <code>[{"name":"Tea"}]</code> {{ messages.sampleMergeDataAfter }}
             </p>
             <div class="omb-preview-data-grid">
               <label v-for="tag in previewTags" :key="tag" class="omb-field">
@@ -3109,7 +3128,7 @@ onBeforeUnmount(() => {
           >
             <iframe
               class="omb-preview-frame"
-              title="Email preview"
+              :title="messages.emailPreviewFrameTitle"
               sandbox=""
               data-testid="preview-frame"
               :srcdoc="previewHtml"
@@ -3119,19 +3138,18 @@ onBeforeUnmount(() => {
 
         <div v-else-if="modal.type === 'send-test'" class="omb-modal-body">
           <p class="omb-panel-hint">
-            Sends the current email with preview sample data applied through your configured send
-            test port. The exported merge tags and layout remain unchanged.
+            {{ messages.sendTestHint }}
           </p>
           <form class="omb-send-test-form" novalidate @submit.prevent="submitSendTest">
             <label class="omb-field">
-              <span>Recipient email</span>
+              <span>{{ messages.recipientEmail }}</span>
               <input
                 v-model="sendTestTo"
                 type="email"
                 inputmode="email"
                 autocomplete="email"
                 placeholder="you@example.com"
-                aria-label="Recipient email"
+                :aria-label="messages.recipientEmail"
                 data-testid="send-test-to"
               />
             </label>
@@ -3144,7 +3162,7 @@ onBeforeUnmount(() => {
               :disabled="sendTestSending"
               data-testid="send-test-submit"
             >
-              {{ sendTestSending ? 'Sending…' : 'Send test' }}
+              {{ sendTestSending ? messages.sendTestSending : messages.sendTest }}
             </button>
           </form>
         </div>
@@ -3239,12 +3257,12 @@ onBeforeUnmount(() => {
           <p class="omb-panel-hint">
             <strong>{{ modal.version.name }}</strong> ·
             {{ formatVersionDate(modal.version.createdAt) }}
-            <span v-if="modal.version.auto"> · Auto snapshot</span>
+            <span v-if="modal.version.auto"> {{ messages.autoSnapshot }}</span>
           </p>
           <div class="omb-preview-stage">
             <iframe
               class="omb-preview-frame"
-              title="Saved version preview"
+              :title="messages.savedVersionPreviewTitle"
               sandbox=""
               data-testid="version-preview-frame"
               :srcdoc="versionPreviewHtml"

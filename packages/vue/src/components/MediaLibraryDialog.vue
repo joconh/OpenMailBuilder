@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Editor, MediaAsset } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
+import { formatMessage, useEditorMessages } from '../messages.js';
 
 const props = withDefaults(
   defineProps<{
@@ -10,7 +11,7 @@ const props = withDefaults(
     alt?: string;
     teleportTo?: string | HTMLElement;
   }>(),
-  { title: 'Choose image', alt: '', teleportTo: 'body' },
+  { title: undefined, alt: '', teleportTo: 'body' },
 );
 
 const emit = defineEmits<{
@@ -19,6 +20,8 @@ const emit = defineEmits<{
 }>();
 
 const config = computed(() => props.editor.getConfig());
+const messages = useEditorMessages();
+const resolvedTitle = computed(() => props.title ?? messages.value.chooseImage);
 const allowUpload = computed(() => config.value.restrictions.allowImageUpload !== false);
 const themeMode = computed(() => {
   if (config.value.theme !== 'auto') return config.value.theme;
@@ -90,7 +93,7 @@ async function refresh() {
   } catch (caught) {
     if (token !== refreshToken) return;
     assets.value = [];
-    error.value = caught instanceof Error ? caught.message : 'Could not load media library';
+    error.value = caught instanceof Error ? caught.message : messages.value.mediaLoadError;
   } finally {
     if (token === refreshToken) loading.value = false;
   }
@@ -178,7 +181,7 @@ async function startUpload(file: Blob) {
       uploadProgress.value = 0;
     } else {
       uploadState.value = 'error';
-      uploadError.value = caught instanceof Error ? caught.message : 'Upload failed';
+      uploadError.value = caught instanceof Error ? caught.message : messages.value.uploadFailed;
     }
   } finally {
     if (token === uploadToken) activeController = null;
@@ -216,7 +219,7 @@ async function confirmDelete() {
     await nextTick();
     searchEl.value?.focus();
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'Could not delete image';
+    error.value = caught instanceof Error ? caught.message : messages.value.mediaDeleteError;
   } finally {
     deleting.value = false;
   }
@@ -323,13 +326,13 @@ onBeforeUnmount(() => {
         >
           <header class="omb-modal-head">
             <div>
-              <h2 id="omb-media-title">{{ title }}</h2>
-              <p class="omb-panel-hint">Choose an image from the library or upload a new one.</p>
+              <h2 id="omb-media-title">{{ resolvedTitle }}</h2>
+              <p class="omb-panel-hint">{{ messages.chooseImageHint }}</p>
             </div>
             <button
               type="button"
               class="omb-icon-btn"
-              aria-label="Close"
+              :aria-label="messages.close"
               data-testid="media-close"
               @click="requestClose"
             >
@@ -349,13 +352,13 @@ onBeforeUnmount(() => {
 
             <div class="omb-media-toolbar">
               <label class="omb-media-search">
-                <span class="omb-sr-only">Search media</span>
+                <span class="omb-sr-only">{{ messages.searchMedia }}</span>
                 <input
                   ref="searchEl"
                   type="search"
                   :value="search"
-                  placeholder="Search images"
-                  aria-label="Search media"
+                  :placeholder="messages.searchImages"
+                  :aria-label="messages.searchMedia"
                   data-testid="media-search"
                   @input="onSearchInput"
                 />
@@ -369,7 +372,7 @@ onBeforeUnmount(() => {
                 @click="openFilePicker"
               >
                 <AppIcon name="upload" :size="15" />
-                Upload image
+                {{ messages.uploadImage }}
               </button>
               <input
                 v-if="allowUpload"
@@ -395,14 +398,14 @@ onBeforeUnmount(() => {
               @drop.prevent="onDrop"
             >
               <AppIcon name="upload" :size="20" />
-              <p>Drop an image here or use Upload image.</p>
+              <p>{{ messages.dropImageHint }}</p>
             </div>
 
             <div v-if="uploading" class="omb-media-progress-wrap">
               <div
                 class="omb-media-progress"
                 role="progressbar"
-                aria-label="Image upload progress"
+                :aria-label="messages.imageUploadProgress"
                 aria-valuemin="0"
                 aria-valuemax="100"
                 :aria-valuenow="uploadProgress"
@@ -417,7 +420,7 @@ onBeforeUnmount(() => {
                 data-testid="media-upload-cancel"
                 @click="cancelUpload"
               >
-                Cancel
+                {{ messages.cancel }}
               </button>
             </div>
             <div
@@ -430,7 +433,7 @@ onBeforeUnmount(() => {
                 role="status"
                 data-testid="media-upload-canceled"
               >
-                Upload canceled.
+                {{ messages.uploadCanceled }}
               </p>
               <p v-else class="omb-error" role="alert" data-testid="media-upload-error">
                 {{ uploadError }}
@@ -442,13 +445,13 @@ onBeforeUnmount(() => {
                 data-testid="media-upload-retry"
                 @click="retryUpload"
               >
-                Retry
+                {{ messages.retry }}
               </button>
             </div>
 
             <p v-if="error" class="omb-error" role="alert" data-testid="media-error">{{ error }}</p>
             <p v-if="loading" class="omb-media-state" role="status" data-testid="media-loading">
-              Loading library…
+              {{ messages.loadingLibrary }}
             </p>
             <p
               v-else-if="!error && assets.length === 0"
@@ -457,8 +460,8 @@ onBeforeUnmount(() => {
             >
               {{
                 search.trim()
-                  ? 'No images match your search.'
-                  : 'No images yet. Upload one to get started.'
+                  ? messages.noImagesMatch
+                  : messages.noImagesYet
               }}
             </p>
             <ul v-else-if="assets.length > 0" class="omb-media-grid" data-testid="media-grid">
@@ -486,7 +489,7 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="omb-icon-btn omb-media-delete"
-                  :aria-label="`Delete ${asset.name}`"
+                  :aria-label="formatMessage(messages.deleteAsset, { name: asset.name })"
                   :data-testid="`media-delete-${asset.id}`"
                   @click.stop="askDelete(asset)"
                 >
@@ -503,7 +506,7 @@ onBeforeUnmount(() => {
               data-testid="media-delete-confirm-panel"
             >
               <p id="omb-media-delete-title">
-                Delete “{{ pendingDelete.name }}”? This cannot be undone.
+                {{ formatMessage(messages.mediaDeleteConfirm, { name: pendingDelete.name }) }}
               </p>
               <div class="omb-media-confirm-actions">
                 <button
@@ -512,7 +515,7 @@ onBeforeUnmount(() => {
                   data-testid="media-delete-cancel"
                   @click="pendingDelete = null"
                 >
-                  Cancel
+                  {{ messages.cancel }}
                 </button>
                 <button
                   type="button"
@@ -521,7 +524,7 @@ onBeforeUnmount(() => {
                   :disabled="deleting"
                   @click="confirmDelete"
                 >
-                  Delete
+                  {{ messages.delete }}
                 </button>
               </div>
             </div>
@@ -529,16 +532,16 @@ onBeforeUnmount(() => {
 
           <footer class="omb-modal-foot omb-media-foot">
             <label class="omb-field omb-media-alt">
-              <span>Alt text</span>
+              <span>{{ messages.mediaAltLabel }}</span>
               <input
                 type="text"
                 :value="altText"
-                placeholder="Describe the image"
+                :placeholder="messages.mediaAltPlaceholder"
                 data-testid="media-alt-input"
                 @input="altText = inputValue($event)"
               />
               <small class="omb-panel-hint">
-                Describe the image for people who cannot see it. Leave blank only if decorative.
+                {{ messages.mediaAltHelp }}
               </small>
             </label>
             <div class="omb-media-foot-actions">
@@ -548,7 +551,7 @@ onBeforeUnmount(() => {
                 data-testid="media-cancel"
                 @click="requestClose"
               >
-                Cancel
+                {{ messages.cancel }}
               </button>
               <button
                 type="button"
@@ -557,7 +560,7 @@ onBeforeUnmount(() => {
                 :disabled="!selectedAsset"
                 @click="chooseSelected"
               >
-                Use image
+                {{ messages.useImage }}
               </button>
             </div>
           </footer>

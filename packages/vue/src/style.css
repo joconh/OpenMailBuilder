@@ -101,7 +101,7 @@
   align-items: center;
   gap: 9px;
   min-width: 0;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .omb-logo {
@@ -346,12 +346,12 @@
 .omb-sidebar-left {
   width: 264px;
   flex-direction: row;
-  border-right: 1px solid var(--omb-border);
+  border-inline-end: 1px solid var(--omb-border);
 }
 
 .omb-sidebar-right {
   width: 300px;
-  border-left: 1px solid var(--omb-border);
+  border-inline-start: 1px solid var(--omb-border);
 }
 
 .omb-tabs {
@@ -359,7 +359,7 @@
   flex-direction: column;
   width: 62px;
   flex: none;
-  border-right: 1px solid var(--omb-border);
+  border-inline-end: 1px solid var(--omb-border);
   background: var(--omb-surface);
 }
 
@@ -370,7 +370,7 @@
   gap: 4px;
   padding: 10px 2px 9px;
   border: 0;
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
   background: transparent;
   color: var(--omb-muted);
   font-size: 11px;
@@ -385,7 +385,7 @@
 
 .omb-tabs button.active {
   color: var(--omb-accent);
-  border-left-color: var(--omb-accent);
+  border-inline-start-color: var(--omb-accent);
   background: var(--omb-surface-accent);
 }
 
@@ -493,7 +493,7 @@
 
 .omb-audit-item {
   width: 100%;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -526,7 +526,7 @@
 }
 
 .omb-audit-item.is-error {
-  border-left: 3px solid var(--omb-danger);
+  border-inline-start: 3px solid var(--omb-danger);
 }
 
 .omb-audit-item.is-error .omb-audit-severity {
@@ -534,7 +534,7 @@
 }
 
 .omb-audit-item.is-warning {
-  border-left: 3px solid var(--omb-warning);
+  border-inline-start: 3px solid var(--omb-warning);
 }
 
 .omb-audit-item.is-warning .omb-audit-severity {
@@ -542,7 +542,7 @@
 }
 
 .omb-audit-item.is-info {
-  border-left: 3px solid var(--omb-info);
+  border-inline-start: 3px solid var(--omb-info);
 }
 
 .omb-audit-item.is-info .omb-audit-severity {
@@ -573,7 +573,7 @@
   background: var(--omb-surface);
   color: var(--omb-ink);
   font-weight: 550;
-  text-align: left;
+  text-align: start;
   transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
 }
 
@@ -614,7 +614,7 @@
   border-radius: 9px;
   border: 1px solid var(--omb-border);
   background: var(--omb-surface);
-  text-align: left;
+  text-align: start;
   font-weight: 550;
 }
 
@@ -762,7 +762,7 @@
 .omb-row-grip {
   position: absolute;
   top: 4px;
-  left: 4px;
+  inset-inline-start: 4px;
   z-index: 9;
   display: inline-grid;
   place-items: center;
@@ -831,7 +831,7 @@
 .omb-block-toolbar {
   position: absolute;
   top: calc(100% + 4px);
-  right: 4px;
+  inset-inline-end: 4px;
   z-index: 20;
   display: flex;
   align-items: center;
@@ -851,8 +851,7 @@
 .omb-block-toolbar::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   top: -6px;
   height: 6px;
 }
@@ -971,8 +970,7 @@
 .omb-block.is-drop-before::before {
   content: '';
   position: absolute;
-  left: 4px;
-  right: 4px;
+  inset-inline: 4px;
   top: -2px;
   z-index: 15;
   height: 3px;
@@ -1008,7 +1006,7 @@
 .omb-inline-toolbar {
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 36;
   transform: translateY(calc(-100% - 6px));
   display: flex;
@@ -1108,7 +1106,7 @@
 .omb-inline-link-popover {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 45;
   display: block;
   width: 270px;
@@ -1169,7 +1167,7 @@
 .omb-video-provider-badge {
   position: absolute;
   top: 8px;
-  left: 8px;
+  inset-inline-start: 8px;
   width: 24px;
   height: 24px;
   border-radius: 6px;
@@ -1500,7 +1498,7 @@
 .omb-color-popover {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -1553,7 +1551,7 @@
 
 .omb-alpha-value {
   min-width: 30px;
-  text-align: right;
+  text-align: end;
   font-size: 10px;
   color: var(--omb-muted);
 }
@@ -1625,7 +1623,7 @@
   color: var(--omb-ink);
   font-size: 12px;
   font-weight: 550;
-  text-align: left;
+  text-align: start;
 }
 
 .omb-column-item:hover {
@@ -1636,7 +1634,7 @@
 .omb-column-meta {
   font-size: 10px;
   color: var(--omb-muted);
-  text-align: right;
+  text-align: end;
 }
 
 .omb-field-grid {
@@ -1759,7 +1757,7 @@
 .omb-social-icon {
   display: inline-block;
   vertical-align: middle;
-  margin-right: 5px;
+  margin-inline-end: 5px;
   border: 0;
 }
 
@@ -1985,7 +1983,7 @@
   border: 0;
   background: transparent;
   padding: 0;
-  text-align: left;
+  text-align: start;
 }
 
 .omb-list-main strong {
@@ -2044,7 +2042,7 @@
 
 .omb-badge {
   display: inline-block;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--omb-surface-muted);
@@ -2284,7 +2282,7 @@
   display: none;
   position: absolute;
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
   z-index: 5;
   background: var(--omb-surface);
   border: 1px solid var(--omb-border);
@@ -2326,7 +2324,7 @@
     display: none;
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 120;
     flex-direction: column;
     align-items: stretch;
@@ -2407,7 +2405,7 @@
   }
 
   .omb-sidebar-right .omb-props-head {
-    padding-right: 48px;
+    padding-inline-end: 48px;
   }
 
   .omb-tabs {
@@ -2461,12 +2459,11 @@
 
   .omb-sidebar-right {
     top: auto;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     bottom: 0;
     width: 100%;
     height: min(72vh, 540px);
-    border-left: 0;
+    border-inline-start: 0;
     border-top: 1px solid var(--omb-border);
     border-radius: 16px 16px 0 0;
     transform: translateY(102%);
@@ -2481,12 +2478,12 @@
   }
 
   .omb-sidebar-right .omb-props-head {
-    padding-right: 52px;
+    padding-inline-end: 52px;
   }
 
   .omb-drawer-close {
     top: 10px;
-    right: 10px;
+    inset-inline-end: 10px;
   }
 }
 
@@ -3012,7 +3009,7 @@
 
 .omb-media-progress-label {
   min-width: 36px;
-  text-align: right;
+  text-align: end;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--omb-ink-soft);
@@ -3063,7 +3060,7 @@
   border-radius: 9px;
   background: var(--omb-surface);
   color: var(--omb-ink);
-  text-align: left;
+  text-align: start;
 }
 
 .omb-media-asset:hover {
@@ -3108,7 +3105,7 @@
 .omb-media-delete {
   position: absolute;
   top: 10px;
-  right: 10px;
+  inset-inline-end: 10px;
   width: 28px;
   height: 28px;
   border: 1px solid var(--omb-border);
@@ -3335,7 +3332,7 @@
 }
 
 .omb-brand-reset {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 1px 4px;
   border: 0;
   border-radius: 4px;
@@ -3580,7 +3577,7 @@
 
   .omb-shell .omb-media-delete {
     top: 4px;
-    right: 4px;
+    inset-inline-end: 4px;
     width: 44px;
     height: 44px;
   }
@@ -3937,5 +3934,36 @@
 @media (max-width: 760px) {
   .omb-import-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Right-to-left shell support */
+/* Symmetric spacing and borders use logical properties above. These rules
+   mirror absolute/transform-based drawers and overlays that are physical. */
+@media (max-width: 1024px) {
+  .omb-shell[dir='rtl'] .omb-sidebar-left {
+    left: auto;
+    right: 0;
+    transform: translateX(102%);
+    border-right: 0;
+    border-left: 1px solid var(--omb-border);
+  }
+
+  .omb-shell[dir='rtl'] .omb-sidebar-left.is-open {
+    transform: translateX(0);
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  .omb-shell[dir='rtl'] .omb-sidebar-right {
+    right: auto;
+    left: 0;
+    transform: translateX(-102%);
+    border-left: 0;
+    border-right: 1px solid var(--omb-border);
+  }
+
+  .omb-shell[dir='rtl'] .omb-sidebar-right.is-open {
+    transform: translateX(0);
   }
 }

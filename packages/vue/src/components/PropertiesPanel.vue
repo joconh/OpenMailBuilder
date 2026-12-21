@@ -29,6 +29,11 @@ import InspectorSection from './InspectorSection.vue';
 import MediaLibraryDialog from './MediaLibraryDialog.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
+  formatMessage,
+  localizedConditionOperatorLabel,
+  localizedSocialNetworkLabel,
+} from '../messages.js';
+import {
   activeTextBlockId,
   applyTextColorCommand,
   applyTextLinkCommand,
@@ -125,26 +130,40 @@ const blockBoxStyle = computed(() => {
 });
 
 const panelTitle = computed(() => {
-  if (row.value) return 'Row settings';
-  if (selectedColumn.value) return 'Column settings';
+  const copy = messages.value;
+  if (row.value) return copy.rowSettings;
+  if (selectedColumn.value) return copy.columnSettings;
   if (block.value) {
     if (block.value.type === 'custom') return block.value.label;
     const labels: Record<string, string> = {
-      text: 'Text',
-      image: 'Image',
-      button: 'Button',
-      divider: 'Divider',
-      spacer: 'Spacer',
-      html: 'HTML',
-      menu: 'Menu',
-      table: 'Table',
-      social: 'Social',
-      video: 'Video',
+      text: copy.blockText,
+      image: copy.blockImage,
+      button: copy.blockButton,
+      divider: copy.blockDivider,
+      spacer: copy.blockSpacer,
+      html: copy.blockHtml,
+      menu: copy.blockMenu,
+      table: copy.blockTable,
+      social: copy.blockSocial,
+      video: copy.blockVideo,
     };
-    return `${labels[block.value.type] ?? 'Block'} settings`;
+    return formatMessage(copy.blockSettings, { type: labels[block.value.type] ?? copy.block });
   }
-  return messages.value.emailSettings;
+  return copy.emailSettings;
 });
+const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
+function paddingSideLabel(side: keyof Padding): string {
+  const copy = messages.value;
+  return {
+    top: copy.paddingTop,
+    right: copy.paddingRight,
+    bottom: copy.paddingBottom,
+    left: copy.paddingLeft,
+  }[side];
+}
+function presetLabel(preset: { label: string }): string {
+  return preset.label === 'Equal' ? messages.value.equal : preset.label;
+}
 
 const panelIcon = computed(() => {
   if (row.value) return 'rows';
@@ -166,7 +185,7 @@ const brandFontOptions = computed(() => {
   const options = fontOptions.value;
   if (options.some((font) => font.family === brand.value.fontFamily)) return options;
   return [
-    { name: brand.value.fontFamily || 'Custom', family: brand.value.fontFamily },
+    { name: brand.value.fontFamily || messages.value.custom, family: brand.value.fontFamily },
     ...options,
   ];
 });
@@ -229,8 +248,6 @@ const mediaDialog = ref<null | { context: 'image' | 'video'; title: string; alt:
 const mediaOverlayTarget = computed<string | HTMLElement>(
   () => panelRoot.value?.closest('.omb-shell') ?? 'body',
 );
-
-const paddingSides: (keyof Padding)[] = ['top', 'right', 'bottom', 'left'];
 
 function inputValue(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
@@ -586,7 +603,7 @@ function addMenuItem() {
   const current = menuBlock.value;
   if (!current) return;
   props.editor.updateBlock(current.id, {
-    items: [...current.items, { label: 'Item', href: 'https://' }],
+    items: [...current.items, { label: messages.value.menuItemDefault, href: 'https://' }],
   });
 }
 
@@ -645,7 +662,7 @@ function addTableColumn() {
   const nextHeaderCount = current.headers.length + 1;
   const columns = Math.max(nextHeaderCount, ...current.rows.map((row) => row.length));
   props.editor.updateBlock(current.id, {
-    headers: [...current.headers, `Column ${current.headers.length + 1}`],
+    headers: [...current.headers, formatMessage(messages.value.columnLabel, { index: current.headers.length + 1 })],
     rows: current.rows.map((row) => {
       const next = [...row];
       while (next.length < columns) next.push('');
@@ -688,7 +705,7 @@ async function onVideoThumbnailFile(event: Event) {
     const uploaded = await props.editor.uploadImage(file);
     updateBlockField('thumbnailSrc', uploaded.url);
   } catch (error) {
-    uploadError.value = error instanceof Error ? error.message : 'Upload failed';
+    uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
     input.value = '';
   }
@@ -761,12 +778,12 @@ function openMediaDialog(context: 'image' | 'video') {
   if (context === 'image') {
     const current = imageBlock.value;
     if (!current) return;
-    mediaDialog.value = { context, title: 'Choose image', alt: current.alt };
+    mediaDialog.value = { context, title: messages.value.chooseImage, alt: current.alt };
     return;
   }
   const current = videoBlock.value;
   if (!current) return;
-  mediaDialog.value = { context, title: 'Choose video thumbnail', alt: current.thumbnailAlt };
+  mediaDialog.value = { context, title: messages.value.chooseVideoThumbnail, alt: current.thumbnailAlt };
 }
 
 function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
@@ -798,7 +815,7 @@ async function onImageFile(event: Event) {
     const uploaded = await props.editor.uploadImage(file);
     updateBlockField('src', uploaded.url);
   } catch (error) {
-    uploadError.value = error instanceof Error ? error.message : 'Upload failed';
+    uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
     input.value = '';
   }
@@ -817,7 +834,7 @@ async function onImageFile(event: Event) {
       data-testid="column-back-to-row"
       @click="editor.select({ kind: 'row', id: selectedColumn.row.id })"
     >
-      Row
+      {{ messages.row }}
     </button>
     <button
       v-if="row || block || selectedColumn"
@@ -826,18 +843,18 @@ async function onImageFile(event: Event) {
       data-testid="props-back-to-design"
       @click="editor.select({ kind: 'design' })"
     >
-      Email
+      {{ messages.email }}
     </button>
   </div>
 
   <!-- Row settings -->
   <template v-if="row">
-    <InspectorSection title="Appearance" section-id="appearance">
+    <InspectorSection :title="messages.appearance" section-id="appearance">
       <label class="omb-field">
-        <span>Background</span>
+        <span>{{ messages.background }}</span>
         <ColorField
           :model-value="row.backgroundColor"
-          label="Row background"
+          :label="messages.rowBackground"
           test-id="row-bg"
           @update:model-value="updateRowField('backgroundColor', $event)"
         />
@@ -845,13 +862,13 @@ async function onImageFile(event: Event) {
 
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Padding</span>
+          <span>{{ messages.padding }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: rowPaddingOverridden() }"
             data-testid="brand-state-row-padding"
           >
-            {{ rowPaddingOverridden() ? 'Overridden' : 'Inherited' }}
+            {{ rowPaddingOverridden() ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="rowPaddingOverridden()"
@@ -860,12 +877,12 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-row-padding"
             @click="resetRowPadding"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <div class="omb-padding-grid">
           <label v-for="side in paddingSides" :key="side">
-            <span>{{ side }}</span>
+            <span>{{ paddingSideLabel(side) }}</span>
             <input
               type="number"
               min="0"
@@ -879,19 +896,19 @@ async function onImageFile(event: Event) {
 
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Vertical align</span>
+          <span>{{ messages.verticalAlign }}</span>
           <select
             :value="row.verticalAlign ?? 'top'"
             data-testid="row-valign"
             @change="updateRowField('verticalAlign', inputValue($event))"
           >
-            <option value="top">Top</option>
-            <option value="middle">Middle</option>
-            <option value="bottom">Bottom</option>
+            <option value="top">{{ messages.top }}</option>
+            <option value="middle">{{ messages.middle }}</option>
+            <option value="bottom">{{ messages.bottom }}</option>
           </select>
         </label>
         <label class="omb-field">
-          <span>Border width</span>
+          <span>{{ messages.borderWidth }}</span>
           <input
             type="number"
             min="0"
@@ -904,19 +921,19 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Border style</span>
+          <span>{{ messages.borderStyle }}</span>
           <select
             :value="row.borderStyle ?? 'solid'"
             data-testid="row-border-style"
             @change="updateRowField('borderStyle', inputValue($event))"
           >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-            <option value="dotted">Dotted</option>
+            <option value="solid">{{ messages.solid }}</option>
+            <option value="dashed">{{ messages.dashed }}</option>
+            <option value="dotted">{{ messages.dotted }}</option>
           </select>
         </label>
         <label class="omb-field">
-          <span>Corner radius</span>
+          <span>{{ messages.cornerRadius }}</span>
           <input
             type="number"
             min="0"
@@ -928,17 +945,17 @@ async function onImageFile(event: Event) {
         </label>
       </div>
       <label class="omb-field">
-        <span>Border color</span>
+        <span>{{ messages.borderColor }}</span>
         <ColorField
           :model-value="row.borderColor ?? ''"
-          label="Row border color"
-          placeholder="None"
+          :label="messages.rowBorderColor"
+          :placeholder="messages.none"
           test-id="row-border-color"
           @update:model-value="updateRowField('borderColor', $event || undefined)"
         />
       </label>
     </InspectorSection>
-    <InspectorSection title="Visibility" section-id="visibility">
+    <InspectorSection :title="messages.visibility" section-id="visibility">
       <div class="omb-field-grid">
         <label class="omb-toggle">
           <input
@@ -947,7 +964,7 @@ async function onImageFile(event: Event) {
             data-testid="row-hide-desktop"
             @change="updateRowField('hideOnDesktop', inputChecked($event))"
           />
-          <span>Hide on desktop</span>
+          <span>{{ messages.hideOnDesktop }}</span>
         </label>
         <label class="omb-toggle">
           <input
@@ -956,14 +973,14 @@ async function onImageFile(event: Event) {
             data-testid="row-hide-mobile"
             @change="updateRowField('hideOnMobile', inputChecked($event))"
           />
-          <span>Hide on mobile</span>
+          <span>{{ messages.hideOnMobile }}</span>
         </label>
       </div>
     </InspectorSection>
-    <InspectorSection title="Layout" section-id="row-layout" :hint="`${row.columns.length} columns`">
+    <InspectorSection :title="messages.layout" section-id="row-layout" :hint="formatMessage(messages.columnsCount, { count: row.columns.length })">
       <div class="omb-field" data-testid="row-columns-editor">
-        <span>Columns</span>
-        <div class="omb-column-count" role="group" aria-label="Column count">
+        <span>{{ messages.columns }}</span>
+        <div class="omb-column-count" role="group" :aria-label="messages.columnCount">
           <button
             v-for="count in COLUMN_COUNTS"
             :key="count"
@@ -979,7 +996,7 @@ async function onImageFile(event: Event) {
       </div>
 
       <div class="omb-field">
-        <span>Preset widths</span>
+        <span>{{ messages.presetWidths }}</span>
         <div class="omb-preset-list">
           <button
             v-for="preset in COLUMN_PRESETS[row.columns.length] ?? []"
@@ -998,13 +1015,13 @@ async function onImageFile(event: Event) {
                 :style="{ flexGrow: width, flexBasis: 0 }"
               />
             </span>
-            <span>{{ preset.label }}</span>
+            <span>{{ presetLabel(preset) }}</span>
           </button>
         </div>
       </div>
 
       <div class="omb-field">
-        <span>Edit columns</span>
+        <span>{{ messages.editColumns }}</span>
         <div class="omb-column-list">
           <button
             v-for="(column, index) in row.columns"
@@ -1014,21 +1031,21 @@ async function onImageFile(event: Event) {
             :data-testid="`row-column-${index}`"
             @click="editor.select({ kind: 'column', id: column.id })"
           >
-            <span>Column {{ index + 1 }}</span>
+            <span>{{ formatMessage(messages.columnLabel, { index: index + 1 }) }}</span>
             <span class="omb-column-meta">
               {{ column.width }}%
-              <template v-if="column.hideOnDesktop"> · Desktop hidden</template>
-              <template v-if="column.hideOnMobile"> · Mobile hidden</template>
+              <template v-if="column.hideOnDesktop"> · {{ messages.desktopHidden }}</template>
+              <template v-if="column.hideOnMobile"> · {{ messages.mobileHidden }}</template>
             </span>
           </button>
         </div>
       </div>
 
       <div v-if="row.columns.length > 1" class="omb-field">
-        <span>Custom widths</span>
+        <span>{{ messages.customWidths }}</span>
         <div v-for="(column, index) in row.columns" :key="column.id" class="omb-column-width">
           <div class="omb-column-width-head">
-            <span>Column {{ index + 1 }}</span>
+            <span>{{ formatMessage(messages.columnLabel, { index: index + 1 }) }}</span>
             <strong>{{ column.width }}%</strong>
           </div>
           <input
@@ -1047,12 +1064,12 @@ async function onImageFile(event: Event) {
 
   <!-- Column settings -->
   <template v-else-if="selectedColumn">
-    <InspectorSection title="Appearance" section-id="appearance">
+    <InspectorSection :title="messages.appearance" section-id="appearance">
       <label class="omb-field">
-        <span>Background</span>
+        <span>{{ messages.background }}</span>
         <ColorField
           :model-value="selectedColumn.column.backgroundColor"
-          label="Column background"
+          :label="messages.columnBackground"
           test-id="column-bg"
           @update:model-value="updateColumnField('backgroundColor', $event)"
         />
@@ -1060,13 +1077,13 @@ async function onImageFile(event: Event) {
 
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Padding</span>
+          <span>{{ messages.padding }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: columnPaddingOverridden() }"
             data-testid="brand-state-column-padding"
           >
-            {{ columnPaddingOverridden() ? 'Overridden' : 'Inherited' }}
+            {{ columnPaddingOverridden() ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="columnPaddingOverridden()"
@@ -1075,12 +1092,12 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-column-padding"
             @click="resetColumnPadding"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <div class="omb-padding-grid">
           <label v-for="side in paddingSides" :key="side">
-            <span>{{ side }}</span>
+            <span>{{ paddingSideLabel(side) }}</span>
             <input
               type="number"
               min="0"
@@ -1094,7 +1111,7 @@ async function onImageFile(event: Event) {
 
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Border width</span>
+          <span>{{ messages.borderWidth }}</span>
           <input
             type="number"
             min="0"
@@ -1105,25 +1122,25 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Border style</span>
+          <span>{{ messages.borderStyle }}</span>
           <select
             :value="selectedColumn.column.borderStyle ?? 'solid'"
             data-testid="column-border-style"
             @change="updateColumnField('borderStyle', inputValue($event))"
           >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-            <option value="dotted">Dotted</option>
+            <option value="solid">{{ messages.solid }}</option>
+            <option value="dashed">{{ messages.dashed }}</option>
+            <option value="dotted">{{ messages.dotted }}</option>
           </select>
         </label>
       </div>
 
       <label class="omb-field">
-        <span>Border color</span>
+        <span>{{ messages.borderColor }}</span>
         <ColorField
           :model-value="selectedColumn.column.borderColor ?? ''"
-          label="Column border color"
-          placeholder="None"
+          :label="messages.columnBorderColor"
+          :placeholder="messages.none"
           test-id="column-border-color"
           @update:model-value="updateColumnField('borderColor', $event || undefined)"
         />
@@ -1131,7 +1148,7 @@ async function onImageFile(event: Event) {
 
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Corner radius</span>
+          <span>{{ messages.cornerRadius }}</span>
           <input
             type="number"
             min="0"
@@ -1142,7 +1159,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label v-if="selectedColumn.row.columns.length > 1" class="omb-field">
-          <span>Width: {{ selectedColumn.column.width }}%</span>
+          <span>{{ formatMessage(messages.widthValue, { value: selectedColumn.column.width }) }}</span>
           <input
             type="range"
             min="10"
@@ -1156,19 +1173,19 @@ async function onImageFile(event: Event) {
       </div>
 
       <label class="omb-field">
-        <span>Vertical align</span>
+        <span>{{ messages.verticalAlign }}</span>
         <select
           :value="selectedColumn.column.verticalAlign ?? 'top'"
           data-testid="column-valign"
           @change="updateColumnField('verticalAlign', inputValue($event))"
         >
-          <option value="top">Top</option>
-          <option value="middle">Middle</option>
-          <option value="bottom">Bottom</option>
+          <option value="top">{{ messages.top }}</option>
+          <option value="middle">{{ messages.middle }}</option>
+          <option value="bottom">{{ messages.bottom }}</option>
         </select>
       </label>
     </InspectorSection>
-    <InspectorSection title="Visibility" section-id="visibility">
+    <InspectorSection :title="messages.visibility" section-id="visibility">
       <div class="omb-field">
         <label class="omb-toggle">
           <input
@@ -1177,7 +1194,7 @@ async function onImageFile(event: Event) {
             data-testid="column-hide-desktop"
             @change="updateColumnField('hideOnDesktop', inputChecked($event))"
           />
-          <span>Hide on desktop</span>
+          <span>{{ messages.hideOnDesktop }}</span>
         </label>
         <label class="omb-toggle">
           <input
@@ -1186,7 +1203,7 @@ async function onImageFile(event: Event) {
             data-testid="column-hide-mobile"
             @change="updateColumnField('hideOnMobile', inputChecked($event))"
           />
-          <span>Hide on mobile</span>
+          <span>{{ messages.hideOnMobile }}</span>
         </label>
       </div>
     </InspectorSection>
@@ -1194,9 +1211,9 @@ async function onImageFile(event: Event) {
 
   <!-- Text block -->
   <template v-else-if="textBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <label class="omb-field">
-        <span>Content (HTML supported)</span>
+        <span>{{ messages.contentHtmlSupported }}</span>
         <textarea
           rows="5"
           data-testid="prop-content"
@@ -1205,7 +1222,7 @@ async function onImageFile(event: Event) {
         />
       </label>
       <div v-if="design.mergeTags.length" class="omb-field">
-        <span>Insert merge tag</span>
+        <span>{{ messages.insertMergeTag }}</span>
         <div class="omb-tag-list">
           <button
             v-for="tag in design.mergeTags"
@@ -1219,23 +1236,23 @@ async function onImageFile(event: Event) {
         </div>
       </div>
     </InspectorSection>
-    <InspectorSection title="Link & tracking" section-id="link">
+    <InspectorSection :title="messages.linkTracking" section-id="link">
       <div class="omb-field">
-        <span>Link</span>
+        <span>{{ messages.link }}</span>
         <LinkEditor
           test-id-prefix="prop-link"
           url-test-id="format-link-input"
           button-test-id="format-link-btn"
           show-action
-          action-label="Link"
+          :action-label="messages.link"
           @submit="applyTextLink"
         />
       </div>
     </InspectorSection>
-    <InspectorSection title="Typography" section-id="typography">
+    <InspectorSection :title="messages.typography" section-id="typography">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Line height</span>
+          <span>{{ messages.lineHeight }}</span>
           <input
             type="number"
             min="8"
@@ -1245,7 +1262,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Letter spacing</span>
+          <span>{{ messages.letterSpacing }}</span>
           <input
             type="number"
             min="-5"
@@ -1259,13 +1276,13 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Text color</span>
+          <span>{{ messages.textColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: textColorOverridden }"
             data-testid="brand-state-text-color"
           >
-            {{ textColorOverridden ? 'Overridden' : 'Inherited' }}
+            {{ textColorOverridden ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="textColorOverridden"
@@ -1274,7 +1291,7 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-text-color"
             @click="resetTextColor"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <div v-if="colorGroups.length" class="omb-color-groups">
@@ -1295,17 +1312,17 @@ async function onImageFile(event: Event) {
             </div>
           </div>
         </div>
-        <span v-else class="omb-panel-hint">Use the formatting toolbar or color palette to override.</span>
+        <span v-else class="omb-panel-hint">{{ messages.overrideHint }}</span>
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Font family</span>
+          <span>{{ messages.fontFamily }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: textFontOverridden }"
             data-testid="brand-state-text-font"
           >
-            {{ textFontOverridden ? 'Overridden' : 'Inherited' }}
+            {{ textFontOverridden ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="textFontOverridden"
@@ -1314,16 +1331,16 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-text-font"
             @click="resetTextFont"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <select
           :value="textBlock.fontFamily ?? ''"
           data-testid="prop-text-font"
-          aria-label="Font family"
+          :aria-label="messages.fontFamily"
           @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
         >
-          <option value="">Use email default</option>
+          <option value="">{{ messages.useEmailDefault }}</option>
           <option v-for="font in fontOptions" :key="font.family" :value="font.family">
             {{ font.name }}
           </option>
@@ -1334,9 +1351,9 @@ async function onImageFile(event: Event) {
 
   <!-- Image block -->
   <template v-else-if="imageBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <label class="omb-field">
-        <span>Image URL</span>
+        <span>{{ messages.imageUrl }}</span>
         <input
           type="text"
           :value="imageBlock.src"
@@ -1345,7 +1362,7 @@ async function onImageFile(event: Event) {
         />
       </label>
       <label v-if="allowImageUpload" class="omb-field">
-        <span>Upload image</span>
+        <span>{{ messages.uploadImage }}</span>
         <input type="file" accept="image/*" data-testid="prop-image-file" @change="onImageFile" />
       </label>
       <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
@@ -1357,11 +1374,11 @@ async function onImageFile(event: Event) {
           @click="openMediaDialog('image')"
         >
           <AppIcon name="image" :size="14" />
-          Replace image
+          {{ messages.replaceImage }}
         </button>
       </div>
       <label class="omb-field">
-        <span>Alt text</span>
+        <span>{{ messages.altText }}</span>
         <input
           type="text"
           :value="imageBlock.alt"
@@ -1370,19 +1387,19 @@ async function onImageFile(event: Event) {
         />
       </label>
       <label class="omb-field">
-        <span>Caption</span>
+        <span>{{ messages.caption }}</span>
         <input
           type="text"
           :value="imageBlock.caption ?? ''"
-          placeholder="Optional caption"
+          :placeholder="messages.optionalCaption"
           data-testid="prop-image-caption"
           @input="updateBlockField('caption', inputValue($event) || undefined)"
         />
       </label>
     </InspectorSection>
-    <InspectorSection title="Link & tracking" section-id="link">
+    <InspectorSection :title="messages.linkTracking" section-id="link">
       <div class="omb-field">
-        <span>Link</span>
+        <span>{{ messages.link }}</span>
         <LinkEditor
           test-id-prefix="image-link"
           url-test-id="prop-image-href"
@@ -1395,10 +1412,10 @@ async function onImageFile(event: Event) {
         />
       </div>
     </InspectorSection>
-    <InspectorSection title="Size & alignment" section-id="block-size">
+    <InspectorSection :title="messages.sizeAlignment" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Width: {{ imageBlock.width }}%</span>
+          <span>{{ formatMessage(messages.widthValue, { value: imageBlock.width }) }}</span>
           <input
             type="range"
             min="10"
@@ -1408,7 +1425,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Height (px)</span>
+          <span>{{ messages.heightPx }}</span>
           <input
             type="number"
             min="0"
@@ -1420,7 +1437,7 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Corner radius</span>
+          <span>{{ messages.cornerRadius }}</span>
           <input
             type="number"
             min="0"
@@ -1429,11 +1446,11 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Alignment</span>
+          <span>{{ messages.alignment }}</span>
           <select :value="imageBlock.align" @change="updateBlockField('align', inputValue($event))">
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
           </select>
         </label>
       </div>
@@ -1442,9 +1459,9 @@ async function onImageFile(event: Event) {
 
   <!-- Button block -->
   <template v-else-if="buttonBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <label class="omb-field">
-        <span>Label</span>
+        <span>{{ messages.label }}</span>
         <input
           type="text"
           :value="buttonBlock.text"
@@ -1453,9 +1470,9 @@ async function onImageFile(event: Event) {
         />
       </label>
     </InspectorSection>
-    <InspectorSection title="Link & tracking" section-id="link">
+    <InspectorSection :title="messages.linkTracking" section-id="link">
       <div class="omb-field">
-        <span>Link</span>
+        <span>{{ messages.link }}</span>
         <LinkEditor
           test-id-prefix="button-link"
           url-test-id="prop-button-href"
@@ -1468,16 +1485,16 @@ async function onImageFile(event: Event) {
         />
       </div>
     </InspectorSection>
-    <InspectorSection title="Style" section-id="block-style">
+    <InspectorSection :title="messages.style" section-id="block-style">
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Background color</span>
+          <span>{{ messages.backgroundColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: buttonBrandOverrides.background }"
             data-testid="brand-state-button-bg"
           >
-            {{ buttonBrandOverrides.background ? 'Overridden' : 'Inherited' }}
+            {{ buttonBrandOverrides.background ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="buttonBrandOverrides.background"
@@ -1486,25 +1503,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-button-bg"
             @click="resetButtonBrand('backgroundColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="buttonBlock.backgroundColor"
-          label="Button background color"
+          :label="messages.buttonBackgroundColor"
           test-id="prop-button-bg"
           @update:model-value="updateBlockField('backgroundColor', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Text color</span>
+          <span>{{ messages.textColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: buttonBrandOverrides.color }"
             data-testid="brand-state-button-color"
           >
-            {{ buttonBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+            {{ buttonBrandOverrides.color ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="buttonBrandOverrides.color"
@@ -1513,12 +1530,12 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-button-color"
             @click="resetButtonBrand('color')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="buttonBlock.color"
-          label="Button text color"
+          :label="messages.buttonTextColor"
           test-id="prop-button-color"
           @update:model-value="updateBlockField('color', $event)"
         />
@@ -1526,13 +1543,13 @@ async function onImageFile(event: Event) {
       <div class="omb-field-grid">
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Font size</span>
+            <span>{{ messages.fontSize }}</span>
             <span
               class="omb-brand-flag"
               :class="{ overridden: buttonBrandOverrides.fontSize }"
               data-testid="brand-state-button-size"
             >
-              {{ buttonBrandOverrides.fontSize ? 'Overridden' : 'Inherited' }}
+              {{ buttonBrandOverrides.fontSize ? messages.overridden : messages.inherited }}
             </span>
             <button
               v-if="buttonBrandOverrides.fontSize"
@@ -1541,26 +1558,26 @@ async function onImageFile(event: Event) {
               data-testid="brand-reset-button-size"
               @click="resetButtonBrand('fontSize')"
             >
-              Reset
+              {{ messages.reset }}
             </button>
           </div>
           <input
             type="number"
             min="8"
             :value="buttonBlock.fontSize"
-            aria-label="Button font size"
+            :aria-label="messages.buttonFontSize"
             @input="updateBlockField('fontSize', inputNumber($event))"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Corner radius</span>
+            <span>{{ messages.cornerRadius }}</span>
             <span
               class="omb-brand-flag"
               :class="{ overridden: buttonBrandOverrides.radius }"
               data-testid="brand-state-button-radius"
             >
-              {{ buttonBrandOverrides.radius ? 'Overridden' : 'Inherited' }}
+              {{ buttonBrandOverrides.radius ? messages.overridden : messages.inherited }}
             </span>
             <button
               v-if="buttonBrandOverrides.radius"
@@ -1569,21 +1586,21 @@ async function onImageFile(event: Event) {
               data-testid="brand-reset-button-radius"
               @click="resetButtonBrand('borderRadius')"
             >
-              Reset
+              {{ messages.reset }}
             </button>
           </div>
           <input
             type="number"
             min="0"
             :value="buttonBlock.borderRadius"
-            aria-label="Button corner radius"
+            :aria-label="messages.buttonCornerRadius"
             @input="updateBlockField('borderRadius', inputNumber($event))"
           />
         </div>
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Height (px)</span>
+          <span>{{ messages.heightPx }}</span>
           <input
             type="number"
             min="0"
@@ -1593,7 +1610,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Letter spacing</span>
+          <span>{{ messages.letterSpacing }}</span>
           <input
             type="number"
             min="-5"
@@ -1607,16 +1624,16 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Text transform</span>
+          <span>{{ messages.textTransform }}</span>
           <select
             :value="buttonBlock.textTransform ?? 'none'"
             data-testid="prop-button-text-transform"
             @change="updateBlockField('textTransform', inputValue($event))"
           >
-            <option value="none">None</option>
-            <option value="uppercase">Uppercase</option>
-            <option value="lowercase">Lowercase</option>
-            <option value="capitalize">Capitalize</option>
+            <option value="none">{{ messages.none }}</option>
+            <option value="uppercase">{{ messages.uppercase }}</option>
+            <option value="lowercase">{{ messages.lowercase }}</option>
+            <option value="capitalize">{{ messages.capitalize }}</option>
           </select>
         </label>
         <label class="omb-toggle">
@@ -1626,12 +1643,12 @@ async function onImageFile(event: Event) {
             data-testid="prop-button-full-width"
             @change="updateBlockField('fullWidth', inputChecked($event))"
           />
-          <span>Full width</span>
+          <span>{{ messages.fullWidth }}</span>
         </label>
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Border width</span>
+          <span>{{ messages.borderWidth }}</span>
           <input
             type="number"
             min="0"
@@ -1643,13 +1660,13 @@ async function onImageFile(event: Event) {
         </label>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Font weight</span>
+            <span>{{ messages.fontWeight }}</span>
             <span
               class="omb-brand-flag"
               :class="{ overridden: buttonBrandOverrides.fontWeight }"
               data-testid="brand-state-button-weight"
             >
-              {{ buttonBrandOverrides.fontWeight ? 'Overridden' : 'Inherited' }}
+              {{ buttonBrandOverrides.fontWeight ? messages.overridden : messages.inherited }}
             </span>
             <button
               v-if="buttonBrandOverrides.fontWeight"
@@ -1658,7 +1675,7 @@ async function onImageFile(event: Event) {
               data-testid="brand-reset-button-weight"
               @click="resetButtonBrand('fontWeight')"
             >
-              Reset
+              {{ messages.reset }}
             </button>
           </div>
           <input
@@ -1668,39 +1685,39 @@ async function onImageFile(event: Event) {
             step="100"
             :value="buttonBlock.fontWeight ?? 700"
             data-testid="prop-button-font-weight"
-            aria-label="Button font weight"
+            :aria-label="messages.buttonFontWeight"
             @input="updateBlockField('fontWeight', inputNumber($event))"
           />
         </div>
       </div>
       <label class="omb-field">
-        <span>Border style</span>
+        <span>{{ messages.borderStyle }}</span>
         <select
           :value="buttonBlock.borderStyle ?? 'solid'"
           data-testid="prop-button-border-style"
           @change="updateBlockField('borderStyle', inputValue($event))"
         >
-          <option value="solid">Solid</option>
-          <option value="dashed">Dashed</option>
-          <option value="dotted">Dotted</option>
+          <option value="solid">{{ messages.solid }}</option>
+          <option value="dashed">{{ messages.dashed }}</option>
+          <option value="dotted">{{ messages.dotted }}</option>
         </select>
       </label>
       <label class="omb-field">
-        <span>Border color</span>
+        <span>{{ messages.borderColor }}</span>
         <ColorField
           :model-value="buttonBlock.borderColor ?? ''"
-          label="Button border color"
-          placeholder="None"
+          :label="messages.buttonBorderColor"
+          :placeholder="messages.none"
           test-id="prop-button-border-color"
           @update:model-value="updateBlockField('borderColor', $event || undefined)"
         />
       </label>
       <label class="omb-field">
-        <span>Alignment</span>
+        <span>{{ messages.alignment }}</span>
         <select :value="buttonBlock.align" @change="updateBlockField('align', inputValue($event))">
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
+          <option value="left">{{ messages.left }}</option>
+          <option value="center">{{ messages.center }}</option>
+          <option value="right">{{ messages.right }}</option>
         </select>
       </label>
     </InspectorSection>
@@ -1708,16 +1725,16 @@ async function onImageFile(event: Event) {
 
   <!-- Divider block -->
   <template v-else-if="dividerBlock">
-    <InspectorSection title="Style" section-id="block-style">
+    <InspectorSection :title="messages.style" section-id="block-style">
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Color</span>
+          <span>{{ messages.color }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: dividerColorOverridden }"
             data-testid="brand-state-divider-color"
           >
-            {{ dividerColorOverridden ? 'Overridden' : 'Inherited' }}
+            {{ dividerColorOverridden ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="dividerColorOverridden"
@@ -1726,19 +1743,19 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-divider-color"
             @click="resetDividerColor"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="dividerBlock.color"
-          label="Divider color"
+          :label="messages.dividerColor"
           test-id="prop-divider-color"
           @update:model-value="updateBlockField('color', $event)"
         />
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Thickness</span>
+          <span>{{ messages.thickness }}</span>
           <input
             type="number"
             min="1"
@@ -1748,7 +1765,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Width: {{ dividerBlock.width }}%</span>
+          <span>{{ formatMessage(messages.widthValue, { value: dividerBlock.width }) }}</span>
           <input
             type="range"
             min="10"
@@ -1759,27 +1776,27 @@ async function onImageFile(event: Event) {
         </label>
       </div>
       <label class="omb-field">
-        <span>Alignment</span>
+        <span>{{ messages.alignment }}</span>
         <select
           :value="dividerBlock.align ?? 'center'"
           data-testid="prop-divider-align"
           @change="updateBlockField('align', inputValue($event))"
         >
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
+          <option value="left">{{ messages.left }}</option>
+          <option value="center">{{ messages.center }}</option>
+          <option value="right">{{ messages.right }}</option>
         </select>
       </label>
       <label class="omb-field">
-        <span>Line style</span>
+        <span>{{ messages.lineStyle }}</span>
         <select
           :value="dividerBlock.lineStyle ?? 'solid'"
           data-testid="prop-divider-linestyle"
           @change="updateBlockField('lineStyle', inputValue($event))"
         >
-          <option value="solid">Solid</option>
-          <option value="dashed">Dashed</option>
-          <option value="dotted">Dotted</option>
+          <option value="solid">{{ messages.solid }}</option>
+          <option value="dashed">{{ messages.dashed }}</option>
+          <option value="dotted">{{ messages.dotted }}</option>
         </select>
       </label>
     </InspectorSection>
@@ -1787,22 +1804,22 @@ async function onImageFile(event: Event) {
 
   <!-- Menu block -->
   <template v-else-if="menuBlock">
-    <InspectorSection title="Items" section-id="menu-items">
+    <InspectorSection :title="messages.items" section-id="menu-items">
       <div class="omb-field">
-        <span>Menu items</span>
+        <span>{{ messages.menuItems }}</span>
         <div v-for="(item, index) in menuBlock.items" :key="`${index}-${item.label}`" class="omb-menu-item-row">
           <input
             type="text"
             :value="item.label"
-            aria-label="Menu label"
+            :aria-label="messages.menuItemDefault"
             :data-testid="`prop-menu-label-${index}`"
             @input="updateMenuItem(index, { label: inputValue($event) })"
           />
           <button
             type="button"
             class="omb-icon-btn omb-danger"
-            title="Remove item"
-            aria-label="Remove item"
+            :title="messages.removeItem"
+            :aria-label="messages.removeItem"
             :data-testid="`menu-remove-item-${index}`"
             @click="removeMenuItem(index)"
           >
@@ -1823,14 +1840,14 @@ async function onImageFile(event: Event) {
           </div>
         </div>
         <button type="button" class="omb-btn omb-btn-small" data-testid="menu-add-item" @click="addMenuItem">
-          <AppIcon name="plus" :size="14" /> Add item
+          <AppIcon name="plus" :size="14" /> {{ messages.addItem }}
         </button>
       </div>
     </InspectorSection>
-    <InspectorSection title="Typography & style" section-id="typography">
+    <InspectorSection :title="messages.typographyStyle" section-id="typography">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Font size</span>
+          <span>{{ messages.fontSize }}</span>
           <input
             type="number"
             min="8"
@@ -1840,7 +1857,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Font weight</span>
+          <span>{{ messages.fontWeight }}</span>
           <input
             type="number"
             min="100"
@@ -1853,7 +1870,7 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Letter spacing</span>
+          <span>{{ messages.letterSpacing }}</span>
           <input
             type="number"
             min="-5"
@@ -1865,7 +1882,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Item spacing</span>
+          <span>{{ messages.itemSpacing }}</span>
           <input
             type="number"
             min="0"
@@ -1878,13 +1895,13 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Font family</span>
+          <span>{{ messages.fontFamily }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: menuBrandOverrides.fontFamily }"
             data-testid="brand-state-menu-font"
           >
-            {{ menuBrandOverrides.fontFamily ? 'Overridden' : 'Inherited' }}
+            {{ menuBrandOverrides.fontFamily ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="menuBrandOverrides.fontFamily"
@@ -1893,16 +1910,16 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-menu-font"
             @click="resetMenuBrand('fontFamily')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <select
           :value="menuBlock.fontFamily ?? ''"
           data-testid="prop-menu-font"
-          aria-label="Menu font family"
+          :aria-label="messages.fontFamily"
           @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
         >
-          <option value="">Use email default</option>
+          <option value="">{{ messages.useEmailDefault }}</option>
           <option v-for="font in brandFontOptions" :key="font.family" :value="font.family">
             {{ font.name }}
           </option>
@@ -1910,13 +1927,13 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Link color</span>
+          <span>{{ messages.linkColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: menuBrandOverrides.color }"
             data-testid="brand-state-menu-color"
           >
-            {{ menuBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+            {{ menuBrandOverrides.color ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="menuBrandOverrides.color"
@@ -1925,22 +1942,22 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-menu-color"
             @click="resetMenuBrand('color')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="menuBlock.color"
-          label="Menu link color"
+          :label="messages.menuLinkColor"
           test-id="prop-menu-color"
           @update:model-value="updateBlockField('color', $event)"
         />
       </div>
       <label class="omb-field">
-        <span>Alignment</span>
+        <span>{{ messages.alignment }}</span>
         <select :value="menuBlock.align" @change="updateBlockField('align', inputValue($event))">
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
+          <option value="left">{{ messages.left }}</option>
+          <option value="center">{{ messages.center }}</option>
+          <option value="right">{{ messages.right }}</option>
         </select>
       </label>
     </InspectorSection>
@@ -1948,9 +1965,9 @@ async function onImageFile(event: Event) {
 
   <!-- Table block -->
   <template v-else-if="tableBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <div class="omb-field">
-        <span>Headers</span>
+        <span>{{ messages.headers }}</span>
         <div class="omb-table-header-grid">
           <div
             v-for="(header, index) in tableBlock.headers"
@@ -1960,7 +1977,7 @@ async function onImageFile(event: Event) {
             <input
               type="text"
               :value="header"
-              :aria-label="`Header ${index + 1}`"
+              :aria-label="formatMessage(messages.tableHeaderLabel, { index: index + 1 })"
               :data-testid="`prop-table-header-${index}`"
               @input="updateTableHeader(index, inputValue($event))"
             />
@@ -1968,8 +1985,8 @@ async function onImageFile(event: Event) {
               v-if="tableBlock.headers.length > 1"
               type="button"
               class="omb-icon-btn omb-danger"
-              title="Remove column"
-              aria-label="Remove column"
+              :title="messages.removeColumn"
+              :aria-label="messages.removeColumn"
               :data-testid="`table-remove-column-${index}`"
               @click="removeTableColumn(index)"
             >
@@ -1979,7 +1996,7 @@ async function onImageFile(event: Event) {
         </div>
       </div>
       <div class="omb-field">
-        <span>Rows</span>
+        <span>{{ messages.rows }}</span>
         <div v-for="(tableRow, rowIndex) in tableBlock.rows" :key="`row-${rowIndex}`" class="omb-table-editor-row">
           <div class="omb-table-editor-cells">
             <input
@@ -1987,7 +2004,7 @@ async function onImageFile(event: Event) {
               :key="`cell-${rowIndex}-${colIndex}`"
               type="text"
               :value="cell"
-              :aria-label="`Row ${rowIndex + 1} column ${colIndex + 1}`"
+              :aria-label="formatMessage(messages.tableCellLabel, { row: rowIndex + 1, column: colIndex + 1 })"
               :data-testid="`prop-table-cell-${rowIndex}-${colIndex}`"
               @input="updateTableCell(rowIndex, colIndex, inputValue($event))"
             />
@@ -1995,8 +2012,8 @@ async function onImageFile(event: Event) {
           <button
             type="button"
             class="omb-icon-btn omb-danger"
-            title="Remove row"
-            aria-label="Remove row"
+            :title="messages.removeRow"
+            :aria-label="messages.removeRow"
             :data-testid="`table-remove-row-${rowIndex}`"
             @click="removeTableRow(rowIndex)"
           >
@@ -2005,10 +2022,10 @@ async function onImageFile(event: Event) {
         </div>
         <div class="omb-inline-form">
           <button type="button" class="omb-btn omb-btn-small" data-testid="table-add-row" @click="addTableRow">
-            <AppIcon name="plus" :size="14" /> Row
+            <AppIcon name="plus" :size="14" /> {{ messages.row }}
           </button>
           <button type="button" class="omb-btn omb-btn-small" data-testid="table-add-column" @click="addTableColumn">
-            <AppIcon name="plus" :size="14" /> Column
+            <AppIcon name="plus" :size="14" /> {{ messages.column }}
           </button>
         </div>
       </div>
@@ -2019,13 +2036,13 @@ async function onImageFile(event: Event) {
           data-testid="prop-table-header-row"
           @change="updateBlockField('headerRow', inputChecked($event))"
         />
-        <span>Show header row</span>
+        <span>{{ messages.showHeaderRow }}</span>
       </label>
     </InspectorSection>
-    <InspectorSection title="Style" section-id="block-style">
+    <InspectorSection :title="messages.style" section-id="block-style">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Cell padding</span>
+          <span>{{ messages.cellPadding }}</span>
           <input
             type="number"
             min="0"
@@ -2036,21 +2053,21 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Cell align</span>
+          <span>{{ messages.cellAlign }}</span>
           <select
             :value="tableBlock.cellAlign ?? 'left'"
             data-testid="prop-table-cell-align"
             @change="updateBlockField('cellAlign', inputValue($event))"
           >
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
           </select>
         </label>
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Border width</span>
+          <span>{{ messages.borderWidth }}</span>
           <input
             type="number"
             min="0"
@@ -2061,20 +2078,20 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Border style</span>
+          <span>{{ messages.borderStyle }}</span>
           <select
             :value="tableBlock.borderStyle ?? 'solid'"
             data-testid="prop-table-border-style"
             @change="updateBlockField('borderStyle', inputValue($event))"
           >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-            <option value="dotted">Dotted</option>
+            <option value="solid">{{ messages.solid }}</option>
+            <option value="dashed">{{ messages.dashed }}</option>
+            <option value="dotted">{{ messages.dotted }}</option>
           </select>
         </label>
       </div>
       <label class="omb-field">
-        <span>Corner radius</span>
+        <span>{{ messages.cornerRadius }}</span>
         <input
           type="number"
           min="0"
@@ -2086,13 +2103,13 @@ async function onImageFile(event: Event) {
       </label>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Header background</span>
+          <span>{{ messages.headerBackground }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: tableBrandOverrides.headerBackground }"
             data-testid="brand-state-table-header-bg"
           >
-            {{ tableBrandOverrides.headerBackground ? 'Overridden' : 'Inherited' }}
+            {{ tableBrandOverrides.headerBackground ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="tableBrandOverrides.headerBackground"
@@ -2101,25 +2118,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-table-header-bg"
             @click="resetTableBrand('headerBackgroundColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="tableBlock.headerBackgroundColor"
-          label="Table header background"
+          :label="messages.tableHeaderBackground"
           test-id="prop-table-header-bg"
           @update:model-value="updateBlockField('headerBackgroundColor', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Header text</span>
+          <span>{{ messages.headerText }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: tableBrandOverrides.headerColor }"
             data-testid="brand-state-table-header-color"
           >
-            {{ tableBrandOverrides.headerColor ? 'Overridden' : 'Inherited' }}
+            {{ tableBrandOverrides.headerColor ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="tableBrandOverrides.headerColor"
@@ -2128,25 +2145,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-table-header-color"
             @click="resetTableBrand('headerColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="tableBlock.headerColor"
-          label="Table header text"
+          :label="messages.tableHeaderText"
           test-id="prop-table-header-color"
           @update:model-value="updateBlockField('headerColor', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Border color</span>
+          <span>{{ messages.borderColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: tableBrandOverrides.border }"
             data-testid="brand-state-table-border-color"
           >
-            {{ tableBrandOverrides.border ? 'Overridden' : 'Inherited' }}
+            {{ tableBrandOverrides.border ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="tableBrandOverrides.border"
@@ -2155,25 +2172,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-table-border-color"
             @click="resetTableBrand('borderColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="tableBlock.borderColor"
-          label="Table border color"
+          :label="messages.tableBorderColor"
           test-id="prop-table-border-color"
           @update:model-value="updateBlockField('borderColor', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Cell text</span>
+          <span>{{ messages.cellText }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: tableBrandOverrides.cell }"
             data-testid="brand-state-table-cell-color"
           >
-            {{ tableBrandOverrides.cell ? 'Overridden' : 'Inherited' }}
+            {{ tableBrandOverrides.cell ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="tableBrandOverrides.cell"
@@ -2182,18 +2199,18 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-table-cell-color"
             @click="resetTableBrand('cellColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="tableBlock.cellColor"
-          label="Table cell text"
+          :label="messages.tableCellText"
           test-id="prop-table-cell-color"
           @update:model-value="updateBlockField('cellColor', $event)"
         />
       </div>
       <label class="omb-field">
-        <span>Font size</span>
+        <span>{{ messages.fontSize }}</span>
         <input
           type="number"
           min="8"
@@ -2207,9 +2224,9 @@ async function onImageFile(event: Event) {
 
   <!-- Social block -->
   <template v-else-if="socialBlock">
-    <InspectorSection title="Links" section-id="social-links">
+    <InspectorSection :title="messages.links" section-id="social-links">
       <div class="omb-field">
-        <span>Links</span>
+        <span>{{ messages.links }}</span>
         <div
           v-for="(link, index) in socialBlock.links"
           :key="`${link.network}-${index}`"
@@ -2222,14 +2239,14 @@ async function onImageFile(event: Event) {
               @change="updateSocialLink(index, { network: inputValue($event) as SocialNetwork })"
             >
               <option v-for="network in SOCIAL_NETWORKS" :key="network.id" :value="network.id">
-                {{ network.label }}
+                {{ localizedSocialNetworkLabel(messages, network.id) }}
               </option>
             </select>
             <button
               type="button"
               class="omb-icon-btn omb-danger"
-              title="Remove link"
-              aria-label="Remove link"
+              :title="messages.removeLink"
+              :aria-label="messages.removeLink"
               :data-testid="`social-remove-link-${index}`"
               @click="removeSocialLink(index)"
             >
@@ -2250,8 +2267,8 @@ async function onImageFile(event: Event) {
           <input
             type="text"
             :value="link.iconSrc ?? ''"
-            placeholder="Custom logo URL (optional)"
-            aria-label="Social icon URL"
+            :placeholder="messages.customLogoUrl"
+            :aria-label="messages.socialIconUrl"
             :data-testid="`prop-social-link-icon-${index}`"
             @input="updateSocialLink(index, { iconSrc: inputValue($event) || undefined })"
           />
@@ -2262,20 +2279,20 @@ async function onImageFile(event: Event) {
           data-testid="social-add-link"
           @click="addSocialLink"
         >
-          <AppIcon name="plus" :size="14" /> Add link
+          <AppIcon name="plus" :size="14" /> {{ messages.addLink }}
         </button>
       </div>
     </InspectorSection>
-    <InspectorSection title="Style" section-id="block-style">
+    <InspectorSection :title="messages.style" section-id="block-style">
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Text color</span>
+          <span>{{ messages.textColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: socialBrandOverrides.color }"
             data-testid="brand-state-social-color"
           >
-            {{ socialBrandOverrides.color ? 'Overridden' : 'Inherited' }}
+            {{ socialBrandOverrides.color ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="socialBrandOverrides.color"
@@ -2284,25 +2301,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-social-color"
             @click="resetSocialBrand('color')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="socialBlock.color"
-          label="Social text color"
+          :label="messages.socialTextColor"
           test-id="prop-social-color"
           @update:model-value="updateBlockField('color', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Background color</span>
+          <span>{{ messages.backgroundColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: socialBrandOverrides.background }"
             data-testid="brand-state-social-bg"
           >
-            {{ socialBrandOverrides.background ? 'Overridden' : 'Inherited' }}
+            {{ socialBrandOverrides.background ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="socialBrandOverrides.background"
@@ -2311,19 +2328,19 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-social-bg"
             @click="resetSocialBrand('backgroundColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="socialBlock.backgroundColor"
-          label="Social background color"
+          :label="messages.socialBackgroundColor"
           test-id="prop-social-bg"
           @update:model-value="updateBlockField('backgroundColor', $event)"
         />
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Font size</span>
+          <span>{{ messages.fontSize }}</span>
           <input
             type="number"
             min="8"
@@ -2333,11 +2350,11 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Alignment</span>
+          <span>{{ messages.alignment }}</span>
           <select :value="socialBlock.align" @change="updateBlockField('align', inputValue($event))">
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
           </select>
         </label>
       </div>
@@ -2348,11 +2365,11 @@ async function onImageFile(event: Event) {
           data-testid="prop-social-icon-only"
           @change="updateBlockField('iconOnly', inputChecked($event))"
         />
-        <span>Icons only (hide labels)</span>
+        <span>{{ messages.iconsOnly }}</span>
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Icon size</span>
+          <span>{{ messages.iconSize }}</span>
           <input
             type="number"
             min="8"
@@ -2363,7 +2380,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Icon spacing</span>
+          <span>{{ messages.iconSpacing }}</span>
           <input
             type="number"
             min="0"
@@ -2375,7 +2392,7 @@ async function onImageFile(event: Event) {
         </label>
       </div>
       <label class="omb-field">
-        <span>Icon radius</span>
+        <span>{{ messages.iconRadius }}</span>
         <input
           type="number"
           min="0"
@@ -2390,9 +2407,9 @@ async function onImageFile(event: Event) {
 
   <!-- Video block -->
   <template v-else-if="videoBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <label class="omb-field">
-        <span>Thumbnail URL</span>
+        <span>{{ messages.thumbnailUrl }}</span>
         <input
           type="text"
           :value="videoBlock.thumbnailSrc"
@@ -2401,7 +2418,7 @@ async function onImageFile(event: Event) {
         />
       </label>
       <label v-if="allowImageUpload" class="omb-field">
-        <span>Upload thumbnail</span>
+        <span>{{ messages.uploadThumbnail }}</span>
         <input
           type="file"
           accept="image/*"
@@ -2418,11 +2435,11 @@ async function onImageFile(event: Event) {
           @click="openMediaDialog('video')"
         >
           <AppIcon name="upload" :size="14" />
-          Choose from library
+          {{ messages.chooseFromLibrary }}
         </button>
       </div>
       <label class="omb-field">
-        <span>Thumbnail alt text</span>
+        <span>{{ messages.thumbnailAltText }}</span>
         <input
           type="text"
           :value="videoBlock.thumbnailAlt"
@@ -2431,9 +2448,9 @@ async function onImageFile(event: Event) {
         />
       </label>
     </InspectorSection>
-    <InspectorSection title="Link & tracking" section-id="link">
+    <InspectorSection :title="messages.linkTracking" section-id="link">
       <div class="omb-field">
-        <span>Link</span>
+        <span>{{ messages.link }}</span>
         <LinkEditor
           test-id-prefix="video-link"
           url-test-id="prop-video-href"
@@ -2446,29 +2463,29 @@ async function onImageFile(event: Event) {
         />
       </div>
     </InspectorSection>
-    <InspectorSection title="Playback" section-id="video-playback">
+    <InspectorSection :title="messages.playback" section-id="video-playback">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Provider</span>
+          <span>{{ messages.provider }}</span>
           <select
             :value="videoBlock.provider ?? 'auto'"
             data-testid="prop-video-provider"
             @change="updateBlockField('provider', inputValue($event))"
           >
-            <option value="auto">Auto-detect</option>
-            <option value="youtube">YouTube</option>
-            <option value="vimeo">Vimeo</option>
-            <option value="custom">Custom</option>
+            <option value="auto">{{ messages.autoDetect }}</option>
+            <option value="youtube">{{ messages.youtube }}</option>
+            <option value="vimeo">{{ messages.vimeo }}</option>
+            <option value="custom">{{ messages.custom }}</option>
           </select>
         </label>
         <label class="omb-field">
-          <span>Aspect ratio</span>
+          <span>{{ messages.aspectRatio }}</span>
           <select
             :value="videoBlock.aspectRatio ?? 'auto'"
             data-testid="prop-video-aspect-ratio"
             @change="updateBlockField('aspectRatio', inputValue($event))"
           >
-            <option value="auto">Auto</option>
+            <option value="auto">{{ messages.auto }}</option>
             <option value="16:9">16:9</option>
             <option value="4:3">4:3</option>
             <option value="1:1">1:1</option>
@@ -2482,7 +2499,7 @@ async function onImageFile(event: Event) {
           data-testid="prop-video-play-icon"
           @change="updateBlockField('showPlayIcon', ($event.target as HTMLInputElement).checked)"
         />
-        <span>Show play overlay</span>
+        <span>{{ messages.showPlayOverlay }}</span>
       </label>
       <label class="omb-toggle">
         <input
@@ -2491,11 +2508,11 @@ async function onImageFile(event: Event) {
           data-testid="prop-video-provider-badge"
           @change="updateBlockField('showProviderBadge', inputChecked($event))"
         />
-        <span>Show provider badge</span>
+        <span>{{ messages.showProviderBadge }}</span>
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Play icon size</span>
+          <span>{{ messages.playIconSize }}</span>
           <input
             type="number"
             min="24"
@@ -2506,20 +2523,20 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Play icon color</span>
+          <span>{{ messages.playIconColor }}</span>
           <ColorField
             :model-value="videoBlock.playIconColor ?? '#ffffff'"
-            label="Play icon color"
+            :label="messages.playIconColor"
             test-id="prop-video-play-color"
             @update:model-value="updateBlockField('playIconColor', $event)"
           />
         </label>
       </div>
     </InspectorSection>
-    <InspectorSection title="Size & alignment" section-id="block-size">
+    <InspectorSection :title="messages.sizeAlignment" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Width: {{ videoBlock.width }}%</span>
+          <span>{{ formatMessage(messages.widthValue, { value: videoBlock.width }) }}</span>
           <input
             type="range"
             min="10"
@@ -2530,7 +2547,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Height (px)</span>
+          <span>{{ messages.heightPx }}</span>
           <input
             type="number"
             min="0"
@@ -2542,7 +2559,7 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Corner radius</span>
+          <span>{{ messages.cornerRadius }}</span>
           <input
             type="number"
             min="0"
@@ -2551,11 +2568,11 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Alignment</span>
+          <span>{{ messages.alignment }}</span>
           <select :value="videoBlock.align" @change="updateBlockField('align', inputValue($event))">
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
           </select>
         </label>
       </div>
@@ -2564,10 +2581,10 @@ async function onImageFile(event: Event) {
 
   <!-- Spacer block -->
   <template v-else-if="spacerBlock">
-    <InspectorSection title="Size" section-id="block-size">
+    <InspectorSection :title="messages.size" section-id="block-size">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Height: {{ spacerBlock.height }}px</span>
+          <span>{{ formatMessage(messages.heightValue, { value: spacerBlock.height }) }}</span>
           <input
             type="range"
             min="4"
@@ -2578,7 +2595,7 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Width: {{ spacerBlock.width ?? 100 }}%</span>
+          <span>{{ formatMessage(messages.widthValue, { value: spacerBlock.width ?? 100 }) }}</span>
           <input
             type="range"
             min="10"
@@ -2594,9 +2611,9 @@ async function onImageFile(event: Event) {
 
   <!-- HTML block -->
   <template v-else-if="htmlBlock">
-    <InspectorSection title="Content" section-id="content">
+    <InspectorSection :title="messages.content" section-id="content">
       <label class="omb-field">
-        <span>Raw HTML</span>
+        <span>{{ messages.rawHtml }}</span>
         <textarea
           rows="8"
           class="omb-code-input"
@@ -2606,7 +2623,7 @@ async function onImageFile(event: Event) {
         />
       </label>
       <div v-if="design.mergeTags.length" class="omb-field">
-        <span>Insert merge tag</span>
+        <span>{{ messages.insertMergeTag }}</span>
         <div class="omb-tag-list">
           <button
             v-for="tag in design.mergeTags"
@@ -2624,7 +2641,7 @@ async function onImageFile(event: Event) {
 
   <!-- Custom block -->
   <template v-else-if="customBlock">
-    <p class="omb-panel-hint">{{ customBlock.label }} (custom block)</p>
+    <p class="omb-panel-hint">{{ customBlock.label }} {{ messages.customBlock }}</p>
     <template v-if="customGroups.length">
       <InspectorSection
         v-for="group in customGroups"
@@ -2695,7 +2712,7 @@ async function onImageFile(event: Event) {
       </InspectorSection>
     </template>
     <template v-else>
-      <InspectorSection title="Content" section-id="custom-content">
+      <InspectorSection :title="messages.content" section-id="custom-content">
         <label v-for="(value, key) in customBlock.data" :key="key" class="omb-field">
           <span>{{ key }}</span>
           <input
@@ -2718,16 +2735,16 @@ async function onImageFile(event: Event) {
   <!-- Shared block appearance -->
   <InspectorSection
     v-if="block && (blockBackground || blockBoxStyle)"
-    title="Appearance"
+    :title="messages.appearance"
     section-id="block-appearance"
     :hint="block.type"
   >
     <!-- Background for block types without a dedicated color control -->
     <label v-if="blockBackground" class="omb-field">
-      <span>Background</span>
+      <span>{{ messages.background }}</span>
       <ColorField
         :model-value="blockBackground.backgroundColor ?? 'transparent'"
-        label="Block background"
+        :label="messages.blockBackground"
         :test-id="`prop-${blockBackground.type}-bg`"
         @update:model-value="updateBlockField('backgroundColor', $event)"
       />
@@ -2736,7 +2753,7 @@ async function onImageFile(event: Event) {
     <template v-if="blockBoxStyle">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Border width</span>
+          <span>{{ messages.borderWidth }}</span>
           <input
             type="number"
             min="0"
@@ -2747,30 +2764,30 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Border style</span>
+          <span>{{ messages.borderStyle }}</span>
           <select
             :value="blockBoxStyle.borderStyle ?? 'solid'"
             :data-testid="`prop-${blockBoxStyle.type}-border-style`"
             @change="updateBlockField('borderStyle', inputValue($event))"
           >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-            <option value="dotted">Dotted</option>
+            <option value="solid">{{ messages.solid }}</option>
+            <option value="dashed">{{ messages.dashed }}</option>
+            <option value="dotted">{{ messages.dotted }}</option>
           </select>
         </label>
       </div>
       <label class="omb-field">
-        <span>Border color</span>
+        <span>{{ messages.borderColor }}</span>
         <ColorField
           :model-value="blockBoxStyle.borderColor ?? ''"
-          label="Block border color"
-          placeholder="None"
+          :label="messages.blockBorderColor"
+          :placeholder="messages.none"
           :test-id="`prop-${blockBoxStyle.type}-border-color`"
           @update:model-value="updateBlockField('borderColor', $event || undefined)"
         />
       </label>
       <label v-if="blockBoxStyle.type !== 'image'" class="omb-field">
-        <span>Corner radius</span>
+        <span>{{ messages.cornerRadius }}</span>
         <input
           type="number"
           min="0"
@@ -2785,18 +2802,18 @@ async function onImageFile(event: Event) {
 
   <InspectorSection
     v-if="block && 'padding' in block && block.padding"
-    title="Spacing"
+    :title="messages.spacing"
     section-id="spacing"
   >
     <div class="omb-field omb-padding-section">
       <div class="omb-field-head">
-        <span>Padding</span>
+        <span>{{ messages.padding }}</span>
         <span
           class="omb-brand-flag"
           :class="{ overridden: blockPaddingOverridden }"
           data-testid="brand-state-block-padding"
         >
-          {{ blockPaddingOverridden ? 'Overridden' : 'Inherited' }}
+          {{ blockPaddingOverridden ? messages.overridden : messages.inherited }}
         </span>
         <button
           v-if="blockPaddingOverridden"
@@ -2805,12 +2822,12 @@ async function onImageFile(event: Event) {
           data-testid="brand-reset-block-padding"
           @click="resetBlockPadding"
         >
-          Reset
+          {{ messages.reset }}
         </button>
       </div>
       <div class="omb-padding-grid">
         <label v-for="side in paddingSides" :key="side">
-          <span>{{ side }}</span>
+          <span>{{ paddingSideLabel(side) }}</span>
           <input
             type="number"
             min="0"
@@ -2822,7 +2839,7 @@ async function onImageFile(event: Event) {
     </div>
   </InspectorSection>
 
-  <InspectorSection v-if="block" title="Visibility" section-id="visibility">
+  <InspectorSection v-if="block" :title="messages.visibility" section-id="visibility">
     <div class="omb-field-grid">
       <label class="omb-toggle">
         <input
@@ -2831,7 +2848,7 @@ async function onImageFile(event: Event) {
           data-testid="prop-block-hide-desktop"
           @change="updateBlockField('hideOnDesktop', inputChecked($event))"
         />
-        <span>Hide on desktop</span>
+        <span>{{ messages.hideOnDesktop }}</span>
       </label>
       <label class="omb-toggle">
         <input
@@ -2840,27 +2857,27 @@ async function onImageFile(event: Event) {
           data-testid="prop-block-hide-mobile"
           @change="updateBlockField('hideOnMobile', inputChecked($event))"
         />
-        <span>Hide on mobile</span>
+        <span>{{ messages.hideOnMobile }}</span>
       </label>
     </div>
   </InspectorSection>
 
   <InspectorSection
     v-if="row || selectedColumn || block"
-    title="Display condition"
+    :title="messages.displayCondition"
     section-id="condition"
-    hint="Optional"
+    :hint="messages.optional"
   >
     <div class="omb-field omb-condition-editor" data-testid="condition-editor">
-      <span>Display condition</span>
+      <span>{{ messages.displayCondition }}</span>
       <template v-if="condition">
         <div class="omb-condition-grid">
           <input
             type="text"
             :value="condition.field"
             list="omb-condition-field-options"
-            placeholder="Merge field"
-            aria-label="Condition field"
+            :placeholder="messages.mergeField"
+            :aria-label="messages.conditionField"
             data-testid="prop-condition-field"
             @input="updateConditionField(inputValue($event))"
           />
@@ -2869,12 +2886,12 @@ async function onImageFile(event: Event) {
           </datalist>
           <select
             :value="condition.operator"
-            aria-label="Condition operator"
+            :aria-label="messages.conditionOperator"
             data-testid="prop-condition-operator"
             @change="updateConditionOperator(inputValue($event) as ConditionOperator)"
           >
             <option v-for="operator in CONDITION_OPERATORS" :key="operator.id" :value="operator.id">
-              {{ operator.label }}
+              {{ localizedConditionOperatorLabel(messages, operator.id) }}
             </option>
           </select>
         </div>
@@ -2882,8 +2899,8 @@ async function onImageFile(event: Event) {
           v-if="!isUnaryCondition"
           type="text"
           :value="condition.value ?? ''"
-          placeholder="Value"
-          aria-label="Condition value"
+          :placeholder="messages.value"
+          :aria-label="messages.conditionValue"
           data-testid="prop-condition-value"
           @input="updateConditionValue(inputValue($event))"
         />
@@ -2893,7 +2910,7 @@ async function onImageFile(event: Event) {
           data-testid="condition-remove"
           @click="removeCondition"
         >
-          Remove condition
+          {{ messages.removeCondition }}
         </button>
       </template>
       <button
@@ -2903,17 +2920,17 @@ async function onImageFile(event: Event) {
         data-testid="condition-add"
         @click="addCondition"
       >
-        <AppIcon name="plus" :size="14" /> Add condition
+        <AppIcon name="plus" :size="14" /> {{ messages.addCondition }}
       </button>
-      <p class="omb-panel-hint">Show this content only when a merge field matches the preview data.</p>
+      <p class="omb-panel-hint">{{ messages.conditionHint }}</p>
     </div>
   </InspectorSection>
 
   <!-- Design settings -->
   <template v-if="!row && !block && !selectedColumn">
-    <InspectorSection title="Details" section-id="design-details">
+    <InspectorSection :title="messages.details" section-id="design-details">
       <label class="omb-field">
-        <span>Email name</span>
+        <span>{{ messages.emailName }}</span>
         <input
           type="text"
           :value="design.name"
@@ -2922,18 +2939,18 @@ async function onImageFile(event: Event) {
         />
       </label>
       <label class="omb-field">
-        <span>Preheader</span>
+        <span>{{ messages.preheader }}</span>
         <input
           type="text"
           :value="design.body.preheader ?? ''"
-          placeholder="Preview text shown in inboxes"
+          :placeholder="messages.previewTextPlaceholder"
           data-testid="prop-body-preheader"
           @input="updateBodyField('preheader', inputValue($event) || undefined)"
         />
       </label>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Language</span>
+          <span>{{ messages.language }}</span>
           <input
             type="text"
             :value="design.body.lang ?? ''"
@@ -2943,27 +2960,27 @@ async function onImageFile(event: Event) {
           />
         </label>
         <label class="omb-field">
-          <span>Page title</span>
+          <span>{{ messages.pageTitle }}</span>
           <input
             type="text"
             :value="design.body.pageTitle ?? ''"
-            placeholder="Defaults to email name"
+            :placeholder="messages.pageTitlePlaceholder"
             data-testid="prop-body-page-title"
             @input="updateBodyField('pageTitle', inputValue($event) || undefined)"
           />
         </label>
       </div>
     </InspectorSection>
-    <InspectorSection title="Layout & typography" section-id="design-theme">
+    <InspectorSection :title="messages.layoutTypography" section-id="design-theme">
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Background</span>
+          <span>{{ messages.background }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: bodyBrandOverridden('backgroundColor') }"
             data-testid="brand-state-body-bg"
           >
-            {{ bodyBrandOverridden('backgroundColor') ? 'Overridden' : 'Inherited' }}
+            {{ bodyBrandOverridden('backgroundColor') ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="bodyBrandOverridden('backgroundColor')"
@@ -2972,25 +2989,25 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-body-bg"
             @click="resetBodyBrand('backgroundColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="design.body.backgroundColor"
-          label="Email background"
+          :label="messages.emailBackground"
           test-id="prop-body-bg"
           @update:model-value="updateBodyField('backgroundColor', $event)"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Content width: {{ design.body.contentWidth }}px</span>
+          <span>{{ formatMessage(messages.contentWidthValue, { value: design.body.contentWidth }) }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: bodyBrandOverridden('contentWidth') }"
             data-testid="brand-state-body-width"
           >
-            {{ bodyBrandOverridden('contentWidth') ? 'Overridden' : 'Inherited' }}
+            {{ bodyBrandOverridden('contentWidth') ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="bodyBrandOverridden('contentWidth')"
@@ -2999,7 +3016,7 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-body-width"
             @click="resetBodyBrand('contentWidth')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <input
@@ -3009,19 +3026,19 @@ async function onImageFile(event: Event) {
           step="10"
           :value="design.body.contentWidth"
           data-testid="prop-content-width"
-          aria-label="Content width"
+          :aria-label="messages.contentWidth"
           @input="updateBodyField('contentWidth', inputNumber($event))"
         />
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Font family</span>
+          <span>{{ messages.fontFamily }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: bodyBrandOverridden('fontFamily') }"
             data-testid="brand-state-body-font"
           >
-            {{ bodyBrandOverridden('fontFamily') ? 'Overridden' : 'Inherited' }}
+            {{ bodyBrandOverridden('fontFamily') ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="bodyBrandOverridden('fontFamily')"
@@ -3030,13 +3047,13 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-body-font"
             @click="resetBodyBrand('fontFamily')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <select
           :value="design.body.fontFamily"
           data-testid="prop-body-font"
-          aria-label="Font family"
+          :aria-label="messages.fontFamily"
           @change="updateBodyField('fontFamily', inputValue($event))"
         >
           <option v-for="font in fontOptions" :key="font.family" :value="font.family">
@@ -3046,13 +3063,13 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Default text color</span>
+          <span>{{ messages.defaultTextColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: bodyBrandOverridden('textColor') }"
             data-testid="brand-state-body-text"
           >
-            {{ bodyBrandOverridden('textColor') ? 'Overridden' : 'Inherited' }}
+            {{ bodyBrandOverridden('textColor') ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="bodyBrandOverridden('textColor')"
@@ -3061,12 +3078,12 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-body-text"
             @click="resetBodyBrand('textColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="design.body.textColor"
-          label="Default text color"
+          :label="messages.defaultTextColor"
           test-id="prop-body-text-color"
           @update:model-value="updateBodyField('textColor', $event)"
         />
@@ -3091,13 +3108,13 @@ async function onImageFile(event: Event) {
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Link color</span>
+          <span>{{ messages.linkColor }}</span>
           <span
             class="omb-brand-flag"
             :class="{ overridden: bodyBrandOverridden('linkColor') }"
             data-testid="brand-state-body-link"
           >
-            {{ bodyBrandOverridden('linkColor') ? 'Overridden' : 'Inherited' }}
+            {{ bodyBrandOverridden('linkColor') ? messages.overridden : messages.inherited }}
           </span>
           <button
             v-if="bodyBrandOverridden('linkColor')"
@@ -3106,111 +3123,108 @@ async function onImageFile(event: Event) {
             data-testid="brand-reset-body-link"
             @click="resetBodyBrand('linkColor')"
           >
-            Reset
+            {{ messages.reset }}
           </button>
         </div>
         <ColorField
           :model-value="design.body.linkColor ?? ''"
-          label="Link color"
-          placeholder="Default"
+          :label="messages.linkColor"
+          :placeholder="messages.default"
           test-id="prop-body-link-color"
           @update:model-value="updateBodyField('linkColor', $event || undefined)"
         />
       </div>
     </InspectorSection>
-    <InspectorSection title="Brand styles" section-id="design-brand-kit">
-      <p class="omb-panel-hint">
-        Global defaults inherited by new designs, rows and blocks. Override any element in its
-        inspector, then reset it back to these brand styles.
-      </p>
+    <InspectorSection :title="messages.brandStyles" section-id="design-brand-kit">
+      <p class="omb-panel-hint">{{ messages.brandStylesHint }}</p>
       <div class="omb-brand-grid">
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Primary color</span>
+            <span>{{ messages.primaryColor }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('primaryColor') }" data-testid="brand-state-primaryColor">
-              {{ brandFieldOverridden('primaryColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('primaryColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('primaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-primaryColor" @click="resetBrandField('primaryColor')">Reset</button>
+            <button v-if="brandFieldOverridden('primaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-primaryColor" @click="resetBrandField('primaryColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.primaryColor"
-            label="Brand primary color"
+            :label="messages.brandPrimaryColor"
             test-id="brand-primary-color"
             @update:model-value="updateBrandField('primaryColor', $event)"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Secondary color</span>
+            <span>{{ messages.secondaryColor }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('secondaryColor') }" data-testid="brand-state-secondaryColor">
-              {{ brandFieldOverridden('secondaryColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('secondaryColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('secondaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-secondaryColor" @click="resetBrandField('secondaryColor')">Reset</button>
+            <button v-if="brandFieldOverridden('secondaryColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-secondaryColor" @click="resetBrandField('secondaryColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.secondaryColor"
-            label="Brand secondary color"
+            :label="messages.brandSecondaryColor"
             test-id="brand-secondary-color"
             @update:model-value="updateBrandField('secondaryColor', $event)"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Background</span>
+            <span>{{ messages.background }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('backgroundColor') }" data-testid="brand-state-backgroundColor">
-              {{ brandFieldOverridden('backgroundColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('backgroundColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('backgroundColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-backgroundColor" @click="resetBrandField('backgroundColor')">Reset</button>
+            <button v-if="brandFieldOverridden('backgroundColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-backgroundColor" @click="resetBrandField('backgroundColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.backgroundColor"
-            label="Brand background color"
+            :label="messages.brandBackgroundColor"
             test-id="brand-background-color"
             @update:model-value="updateBrandField('backgroundColor', $event)"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Text color</span>
+            <span>{{ messages.textColor }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('textColor') }" data-testid="brand-state-textColor">
-              {{ brandFieldOverridden('textColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('textColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('textColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-textColor" @click="resetBrandField('textColor')">Reset</button>
+            <button v-if="brandFieldOverridden('textColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-textColor" @click="resetBrandField('textColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.textColor"
-            label="Brand text color"
+            :label="messages.brandTextColor"
             test-id="brand-text-color"
             @update:model-value="updateBrandField('textColor', $event)"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Link color</span>
+            <span>{{ messages.linkColor }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('linkColor') }" data-testid="brand-state-linkColor">
-              {{ brandFieldOverridden('linkColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('linkColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('linkColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-linkColor" @click="resetBrandField('linkColor')">Reset</button>
+            <button v-if="brandFieldOverridden('linkColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-linkColor" @click="resetBrandField('linkColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.linkColor"
-            label="Brand link color"
-            placeholder="Default"
+            :label="messages.brandLinkColor"
+            :placeholder="messages.default"
             test-id="brand-link-color"
             @update:model-value="updateBrandField('linkColor', $event)"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Font family</span>
+            <span>{{ messages.fontFamily }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('fontFamily') }" data-testid="brand-state-fontFamily">
-              {{ brandFieldOverridden('fontFamily') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('fontFamily') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('fontFamily')" type="button" class="omb-brand-reset" data-testid="brand-reset-fontFamily" @click="resetBrandField('fontFamily')">Reset</button>
+            <button v-if="brandFieldOverridden('fontFamily')" type="button" class="omb-brand-reset" data-testid="brand-reset-fontFamily" @click="resetBrandField('fontFamily')">{{ messages.reset }}</button>
           </div>
           <select
             :value="brand.fontFamily"
-            aria-label="Brand font family"
+            :aria-label="messages.brandFontFamily"
             data-testid="brand-font"
             @change="updateBrandField('fontFamily', inputValue($event))"
           >
@@ -3221,15 +3235,15 @@ async function onImageFile(event: Event) {
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Button text color</span>
+            <span>{{ messages.buttonTextColor }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonTextColor') }" data-testid="brand-state-buttonTextColor">
-              {{ brandFieldOverridden('buttonTextColor') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('buttonTextColor') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('buttonTextColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonTextColor" @click="resetBrandField('buttonTextColor')">Reset</button>
+            <button v-if="brandFieldOverridden('buttonTextColor')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonTextColor" @click="resetBrandField('buttonTextColor')">{{ messages.reset }}</button>
           </div>
           <ColorField
             :model-value="brand.buttonTextColor"
-            label="Brand button text color"
+            :label="messages.brandButtonTextColor"
             test-id="brand-button-text-color"
             @update:model-value="updateBrandField('buttonTextColor', $event)"
           />
@@ -3238,35 +3252,35 @@ async function onImageFile(event: Event) {
       <div class="omb-field-grid">
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Button radius</span>
+            <span>{{ messages.buttonRadius }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonBorderRadius') }" data-testid="brand-state-buttonBorderRadius">
-              {{ brandFieldOverridden('buttonBorderRadius') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('buttonBorderRadius') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('buttonBorderRadius')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonBorderRadius" @click="resetBrandField('buttonBorderRadius')">Reset</button>
+            <button v-if="brandFieldOverridden('buttonBorderRadius')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonBorderRadius" @click="resetBrandField('buttonBorderRadius')">{{ messages.reset }}</button>
           </div>
           <input
             type="number"
             min="0"
             :value="brand.buttonBorderRadius"
             data-testid="brand-button-radius"
-            aria-label="Brand button radius"
+            :aria-label="messages.brandButtonRadius"
             @input="updateBrandField('buttonBorderRadius', inputNumber($event))"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Button font size</span>
+            <span>{{ messages.buttonFontSize }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonFontSize') }" data-testid="brand-state-buttonFontSize">
-              {{ brandFieldOverridden('buttonFontSize') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('buttonFontSize') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('buttonFontSize')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontSize" @click="resetBrandField('buttonFontSize')">Reset</button>
+            <button v-if="brandFieldOverridden('buttonFontSize')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontSize" @click="resetBrandField('buttonFontSize')">{{ messages.reset }}</button>
           </div>
           <input
             type="number"
             min="8"
             :value="brand.buttonFontSize"
             data-testid="brand-button-font-size"
-            aria-label="Brand button font size"
+            :aria-label="messages.brandButtonFontSize"
             @input="updateBrandField('buttonFontSize', inputNumber($event))"
           />
         </div>
@@ -3274,11 +3288,11 @@ async function onImageFile(event: Event) {
       <div class="omb-field-grid">
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Button font weight</span>
+            <span>{{ messages.buttonFontWeight }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('buttonFontWeight') }" data-testid="brand-state-buttonFontWeight">
-              {{ brandFieldOverridden('buttonFontWeight') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('buttonFontWeight') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('buttonFontWeight')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontWeight" @click="resetBrandField('buttonFontWeight')">Reset</button>
+            <button v-if="brandFieldOverridden('buttonFontWeight')" type="button" class="omb-brand-reset" data-testid="brand-reset-buttonFontWeight" @click="resetBrandField('buttonFontWeight')">{{ messages.reset }}</button>
           </div>
           <input
             type="number"
@@ -3287,17 +3301,17 @@ async function onImageFile(event: Event) {
             step="100"
             :value="brand.buttonFontWeight"
             data-testid="brand-button-font-weight"
-            aria-label="Brand button font weight"
+            :aria-label="messages.brandButtonFontWeight"
             @input="updateBrandField('buttonFontWeight', inputNumber($event))"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Content width: {{ brand.contentWidth }}px</span>
+            <span>{{ formatMessage(messages.contentWidthValue, { value: brand.contentWidth }) }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('contentWidth') }" data-testid="brand-state-contentWidth">
-              {{ brandFieldOverridden('contentWidth') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('contentWidth') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('contentWidth')" type="button" class="omb-brand-reset" data-testid="brand-reset-contentWidth" @click="resetBrandField('contentWidth')">Reset</button>
+            <button v-if="brandFieldOverridden('contentWidth')" type="button" class="omb-brand-reset" data-testid="brand-reset-contentWidth" @click="resetBrandField('contentWidth')">{{ messages.reset }}</button>
           </div>
           <input
             type="range"
@@ -3306,7 +3320,7 @@ async function onImageFile(event: Event) {
             step="10"
             :value="brand.contentWidth"
             data-testid="brand-content-width"
-            aria-label="Brand content width"
+            :aria-label="messages.brandContentWidth"
             @input="updateBrandField('contentWidth', inputNumber($event))"
           />
         </div>
@@ -3314,53 +3328,53 @@ async function onImageFile(event: Event) {
       <div class="omb-field-grid">
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Row spacing</span>
+            <span>{{ messages.rowSpacing }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('rowPadding') }" data-testid="brand-state-rowPadding">
-              {{ brandFieldOverridden('rowPadding') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('rowPadding') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('rowPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-rowPadding" @click="resetBrandField('rowPadding')">Reset</button>
+            <button v-if="brandFieldOverridden('rowPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-rowPadding" @click="resetBrandField('rowPadding')">{{ messages.reset }}</button>
           </div>
           <input
             type="number"
             min="0"
             :value="brand.rowPadding"
             data-testid="brand-row-padding"
-            aria-label="Brand row spacing"
+            :aria-label="messages.rowSpacing"
             @input="updateBrandField('rowPadding', inputNumber($event))"
           />
         </div>
         <div class="omb-field">
           <div class="omb-field-head">
-            <span>Column spacing</span>
+            <span>{{ messages.columnSpacing }}</span>
             <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('columnPadding') }" data-testid="brand-state-columnPadding">
-              {{ brandFieldOverridden('columnPadding') ? 'Customized' : 'Default' }}
+              {{ brandFieldOverridden('columnPadding') ? messages.customized : messages.default }}
             </span>
-            <button v-if="brandFieldOverridden('columnPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-columnPadding" @click="resetBrandField('columnPadding')">Reset</button>
+            <button v-if="brandFieldOverridden('columnPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-columnPadding" @click="resetBrandField('columnPadding')">{{ messages.reset }}</button>
           </div>
           <input
             type="number"
             min="0"
             :value="brand.columnPadding"
             data-testid="brand-column-padding"
-            aria-label="Brand column spacing"
+            :aria-label="messages.columnSpacing"
             @input="updateBrandField('columnPadding', inputNumber($event))"
           />
         </div>
       </div>
       <div class="omb-field">
         <div class="omb-field-head">
-          <span>Block spacing</span>
+          <span>{{ messages.blockSpacing }}</span>
           <span class="omb-brand-flag" :class="{ overridden: brandFieldOverridden('blockPadding') }" data-testid="brand-state-blockPadding">
-            {{ brandFieldOverridden('blockPadding') ? 'Customized' : 'Default' }}
+            {{ brandFieldOverridden('blockPadding') ? messages.customized : messages.default }}
           </span>
-          <button v-if="brandFieldOverridden('blockPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-blockPadding" @click="resetBrandField('blockPadding')">Reset</button>
+          <button v-if="brandFieldOverridden('blockPadding')" type="button" class="omb-brand-reset" data-testid="brand-reset-blockPadding" @click="resetBrandField('blockPadding')">{{ messages.reset }}</button>
         </div>
         <input
           type="number"
           min="0"
           :value="brand.blockPadding"
           data-testid="brand-block-padding"
-          aria-label="Brand block spacing"
+          :aria-label="messages.blockSpacing"
           @input="updateBrandField('blockPadding', inputNumber($event))"
         />
       </div>
@@ -3372,20 +3386,20 @@ async function onImageFile(event: Event) {
           :disabled="!design.brand || Object.keys(design.brand).length === 0"
           @click="resetAllBrand"
         >
-          Reset brand styles
+          {{ messages.resetBrandStyles }}
         </button>
         <span class="omb-panel-hint">
-          Config defaults: {{ defaultBrand.primaryColor }} · {{ defaultBrand.fontFamily }}
+          {{ messages.configDefaults }} {{ defaultBrand.primaryColor }} · {{ defaultBrand.fontFamily }}
         </span>
       </div>
     </InspectorSection>
-    <InspectorSection title="Merge tags" section-id="design-merge-tags">
+    <InspectorSection :title="messages.mergeTags" section-id="design-merge-tags">
       <div class="omb-field">
-        <span>Merge tags</span>
+        <span>{{ messages.mergeTags }}</span>
         <div v-if="design.mergeTags.length" class="omb-tag-list">
           <span v-for="tag in design.mergeTags" :key="tag" class="omb-tag">
             {{ tag }}
-            <button type="button" aria-label="Remove tag" @click="removeMergeTag(tag)">
+            <button type="button" :aria-label="messages.removeTag" @click="removeMergeTag(tag)">
               <AppIcon name="close" :size="11" />
             </button>
           </span>
@@ -3394,22 +3408,22 @@ async function onImageFile(event: Event) {
           <input
             v-model="newTag"
             type="text"
-            aria-label="New merge tag"
-            placeholder="e.g. first_name"
+            :aria-label="messages.newMergeTag"
+            :placeholder="messages.mergeTagPlaceholder"
             data-testid="merge-tag-input"
           />
-          <button type="submit" class="omb-btn omb-btn-small" data-testid="merge-tag-add">Add</button>
+          <button type="submit" class="omb-btn omb-btn-small" data-testid="merge-tag-add">{{ messages.add }}</button>
         </form>
       </div>
     </InspectorSection>
     <div class="omb-stats">
       <div>
         <strong>{{ design.rows.length }}</strong>
-        <span>Rows</span>
+        <span>{{ messages.rows }}</span>
       </div>
       <div>
         <strong>{{ design.rows.reduce((sum, r) => sum + r.columns.reduce((s, c) => s + c.blocks.length, 0), 0) }}</strong>
-        <span>Blocks</span>
+        <span>{{ messages.blocks }}</span>
       </div>
     </div>
   </template>

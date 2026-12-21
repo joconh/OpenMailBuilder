@@ -29,6 +29,62 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.omb-row').first()).toBeVisible();
 });
 
+test('localizes the editor in Spanish, pseudo-locale and RTL', async ({ page }) => {
+  await page.goto('/?locale=es');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  const shell = page.getByTestId('email-editor');
+  await expect(shell).toHaveAttribute('lang', 'es');
+  await expect(shell).toHaveAttribute('dir', 'ltr');
+  await expect(page.getByTestId('export-html-btn')).toContainText('Exportar HTML');
+  await page.getByTestId('export-html-btn').click();
+  await expect(page.locator('#omb-modal-title')).toHaveText('Exportar HTML');
+  await expect(page.getByTestId('export-html-code-search')).toHaveAttribute(
+    'aria-label',
+    /Buscar en la salida/,
+  );
+  await expect(page.getByTestId('modal-close')).toHaveAttribute('aria-label', 'Cerrar');
+  await page.getByTestId('modal-close').click();
+
+  await page.goto('/?locale=en-XA');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  await expect(page.getByTestId('export-html-btn')).toContainText('⟦');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'ltr');
+
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  const rtlShell = page.getByTestId('email-editor');
+  await expect(rtlShell).toHaveAttribute('dir', 'rtl');
+  await expect(rtlShell).toHaveAttribute('lang', 'ar');
+  await expect(rtlShell).toHaveAttribute('data-direction', 'rtl');
+  const leftSidebar = page.locator('.omb-sidebar-left');
+  const rightSidebar = page.locator('.omb-sidebar-right');
+  await expect(leftSidebar).toBeVisible();
+  await expect(rightSidebar).toBeVisible();
+  const boxes = await page.locator('.omb-workspace').evaluate((workspace) => {
+    const left = workspace.querySelector('.omb-sidebar-left')!.getBoundingClientRect();
+    const right = workspace.querySelector('.omb-sidebar-right')!.getBoundingClientRect();
+    return { leftX: left.x, rightX: right.x };
+  });
+  expect(boxes.leftX).toBeGreaterThan(boxes.rightX);
+  await page.getByTestId('export-html-btn').click();
+  await expect(page.getByTestId('export-html-code')).toBeVisible();
+  await expect(page.getByTestId('modal')).toHaveCSS('direction', 'rtl');
+  await page.getByTestId('modal-close').click();
+
+  // On phones the RTL properties panel stays a bottom sheet, not a side drawer.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('toggle-properties-panel').click();
+  await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
+  await page.waitForTimeout(250);
+  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
+  });
+  expect(sheet.bottom).toBe(844);
+  expect(sheet.width).toBe(390);
+  await page.getByTestId('close-right-panel').click();
+});
+
 test('adds, edits and undoes a text block', async ({ page }) => {
   await newDesign(page);
   await expect(page.getByTestId('empty-state')).toBeVisible();

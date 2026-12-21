@@ -34,7 +34,8 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Workflow hooks & version history** — typed editor events (`change`, `selectionChange`, `save`, `load`, `versionCreate`, `versionRename`, `versionRestore`, `versionDelete`, `designCreate`, `designOpen`, `designSave`, `designRename`, `designDuplicate`, `designDelete`) with unsubscribe, plus named design snapshots you can preview, search, rename, restore (with an automatic safety snapshot of the current design) and delete from the History tab.
 - **Custom tools** — register your own blocks with schema-driven property groups/fields (text, textarea, number, boolean, select, color), field defaults and validation, custom audit validators, display-mode support (`email`/`web`), a palette entry, HTML renderer and a scoped `#custom-inspector` slot.
 - **Brand kit** — design-wide color, font, button, spacing and content-width defaults configured through `config.brandKit` / `config.defaults.brandKit` and optionally overridden per design. New rows, columns and blocks inherit brand defaults; changing the brand propagates to inherited values while preserving explicit element overrides. The Design inspector includes a Brand styles panel, inherited/overridden indicators and reset-to-default controls for body, spacing, typography, buttons, dividers, social, menu and table styles, applied consistently in the canvas, preview and inline-style HTML export. Resolved brand styles are read-only via `getDefaultBrandKit()` / `getBrandKit()`.
-- **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, localization (built-in English/Spanish plus message overrides/dictionaries), content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles), brand defaults and default body/row/block settings.
+- **Configuration & branding** — `EditorConfiguration` supports light/dark/auto editor themes, brand name/logo/accent/show-brand controls, custom fonts, grouped color palettes, content restrictions (`allowedBlocks`, `maxRows`, `maxBlocksPerColumn`, custom-tool and image-upload toggles), brand defaults and default body/row/block settings.
+- **Localization & RTL** — typed English and Spanish message catalogs, a generated expanded pseudo-locale (`en-XA`) for layout checks, locale/direction resolution, RTL shell/layout logical CSS plus mirrored mobile drawers, host message overrides and locale dictionaries, and a lint gate verifying catalog completeness, pseudo markers and `messages.*` references.
 - **Media library & upload workflow** — optional `MediaLibraryPort` (`list`/`upload`/`remove` + status) backed by the exported accessible `MediaLibraryDialog` picker: searchable thumbnails, upload/drag-drop with progress, cancel and retry, type/size/dimension validation, delete confirmation, alt-text prompt, replacing the selected image or video thumbnail, and graceful storage-quota errors with near-limit warnings. `LocalStorageMediaLibrary` is the built-in browser adapter; existing `ImageUploadPort` / direct upload stay supported, and upload controls respect `allowImageUpload`.
 - **Responsive editor shell** — sidebars become overlay drawers on tablet widths, the inspector becomes a bottom sheet on phones, and secondary toolbar actions collapse into a More menu.
 - **Accessible, dependency-light UI** — no UI framework, scoped CSS classes, keyboard shortcuts, ARIA labels/tabs, modal focus trap and focus restore, and 44px touch targets on coarse pointers across toolbars, panels, layers, popovers and inline editing. The Rows panel includes a keyboard-operable Layers tree (rows → columns → blocks) with expand/collapse, selection, reordering and deletion.
@@ -67,7 +68,8 @@ pnpm build          # build all packages and the demo
 pnpm test           # unit and component tests (Vitest)
 pnpm test:e2e       # build + Playwright E2E tests
 pnpm typecheck
-pnpm lint
+pnpm lint           # ESLint + localization catalog/reference check
+pnpm i18n:check     # localization catalogs and messages.* references only
 pnpm size           # enforce gzip bundle budgets
 pnpm benchmark      # core render/edit micro-benchmarks
 ```
@@ -329,6 +331,41 @@ await editor.sendTestEmail('qa@example.com', { mergeData: { first_name: 'Ada' } 
 
 The built-in HTML, plain-text and JSON modals use the exported read-only `CodeViewer` component: numbered lines, case-insensitive search with match count and previous/next navigation (Enter / Shift+Enter from the search field), a wrap-lines toggle and UTF-8 byte size. The HTML modal exposes minify, inline-styles and include-plain-text options; toggling them affects subsequent copy/download calls and the previewed output without mutating the design. Plain-text and JSON modals also support minify for JSON. The import modal validates pasted or uploaded JSON live, shows the schema guide, a summary and sandboxed HTML preview for valid designs, and reports syntax or schema errors with line, column, JSON path and the source line.
 
+### Localization and RTL
+
+The editor ships complete, typed `EditorMessages` catalogs for English (`en`) and Spanish (`es`), plus a generated expanded pseudo-locale (`en-XA`) for catching truncation and layout issues. Set `config.localization.locale` to use a built-in catalog; `config.localization.dictionaries` supplies host-authored catalogs for other locales and `config.localization.messages` overrides individual keys for the active locale (English remains the fallback). `<EmailEditor>` mirrors the shell with `dir="rtl"` and `lang` from the locale, or force a direction with `config.localization.direction: 'rtl' | 'ltr'`.
+
+```ts
+import {
+  EDITOR_MESSAGES,
+  EDITOR_MESSAGES_EN,
+  EDITOR_MESSAGES_ES,
+  EDITOR_MESSAGES_PSEUDO,
+  PSEUDO_LOCALE,
+  createPseudoMessages,
+  isRtlLocale,
+  resolveEditorMessages,
+  resolveEditorDirection,
+} from '@openmailbuilder/core';
+
+const editor = new Editor({
+  config: {
+    localization: {
+      locale: 'fr',
+      direction: 'ltr',
+      dictionaries: { fr: { preview: 'Aperçu' } }, // partial: English fills the rest
+      messages: { save: 'Enregistrer' },            // active-locale override
+    },
+  },
+});
+
+isRtlLocale('ar-EG'); // true
+resolveEditorDirection({ locale: 'he' }); // 'rtl'
+resolveEditorMessages({ locale: 'es' }); // { locale: 'es', messages: EDITOR_MESSAGES_ES }
+```
+
+`@openmailbuilder/vue` also exports catalog helpers `EDITOR_MESSAGES_KEY`, `useEditorMessages`, `formatMessage`, `localizedLinkTypeLabel`, `localizedConditionOperatorLabel` and `localizedSocialNetworkLabel` for custom chrome. `pnpm lint` runs `scripts/check-i18n.mjs`, which fails if any built-in catalog is missing/extra/empty on a key, a pseudo-locale entry lacks expansion markers, or a Vue/core source references an unknown `messages.<key>` / `messages.value.<key>`. The demo accepts `?locale=es`, `?locale=en-XA` or `?locale=ar` for manual and Playwright checks. Layout uses CSS logical properties so RTL mirrors spacing, borders, alignment and drawers, while phone inspect remains a bottom sheet.
+
 ### Framework-agnostic core
 
 ```ts
@@ -350,7 +387,7 @@ const compactJson = editor.exportJson({ minify: true });
 
 `exportHtml` accepts `minify`, `inlineStyles` (default `true`) and `includePlainText` (default `false`). `exportJson` accepts `minify` (default `false`). Existing calls without options keep the same HTML, plain-text and pretty JSON output. `validateDesignImport(json)` returns either a parsed design with row/column/block counts and byte size or an error with line, column and JSON path; `parseDesignJson` errors now include those details on `DesignValidationError`.
 
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `resolveExportOptions` / `DEFAULT_EXPORT_OPTIONS` / `minifyHtml` / `stripInlineStyles` / `wrapMultipartAlternative` / `utf8ByteLength` / `validateDesignImport` / `locateJsonPath`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `resolveEditorMessages` / `resolveEditorDirection` / `createPseudoMessages` / `EDITOR_MESSAGES` / `EDITOR_MESSAGES_EN` / `EDITOR_MESSAGES_ES` / `EDITOR_MESSAGES_PSEUDO` / `isRtlLocale`, `resolveExportOptions` / `DEFAULT_EXPORT_OPTIONS` / `minifyHtml` / `stripInlineStyles` / `wrapMultipartAlternative` / `utf8ByteLength` / `validateDesignImport` / `locateJsonPath`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 
@@ -376,13 +413,13 @@ SOLID in practice: each use case module has one reason to change, new block rend
 
 ## Performance
 
-Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
+Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`. The core budget rose from 44 KB to 60 KB when the complete English/Spanish/pseudo-locale catalogs and typed localization helpers shipped.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 44 KB | 43.57 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 72 KB | 70.46 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 10.46 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 60 KB | 56.41 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 72 KB | 70.58 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 10.56 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

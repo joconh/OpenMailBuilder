@@ -13,6 +13,14 @@ export { default as InspectorSection } from './components/InspectorSection.vue';
 export { default as InlineTextToolbar } from './components/InlineTextToolbar.vue';
 export { createBrowserEditor } from './createBrowserEditor.js';
 export { useEditorState } from './useEditorState.js';
+export {
+  EDITOR_MESSAGES_KEY,
+  formatMessage,
+  localizedConditionOperatorLabel,
+  localizedLinkTypeLabel,
+  localizedSocialNetworkLabel,
+  useEditorMessages,
+} from './messages.js';
 export { designHasWork } from './confirm.js';
 export type { ConfirmActionHandler, ConfirmActionRequest } from './confirm.js';
 export type { AutosaveState, AutosaveStatus } from './autosave.js';

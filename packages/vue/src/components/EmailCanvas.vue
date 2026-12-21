@@ -6,6 +6,11 @@ import AppIcon from './AppIcon.vue';
 import { inlineToolbarVisible } from '../textEditing.js';
 import { applyDrop, resolveDropTarget, type DropTarget } from '../dnd.js';
 import {
+  formatMessage,
+  localizedConditionOperatorLabel,
+  useEditorMessages,
+} from '../messages.js';
+import {
   dropHint,
   endDrag,
   pointerDragPayload,
@@ -18,6 +23,7 @@ import {
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 const emit = defineEmits<{ (e: 'open-templates'): void; (e: 'deleted', kind: 'row' | 'block'): void }>();
 
+const messages = useEditorMessages();
 const design = computed(() => props.state.design);
 const rows = computed(() => props.state.design.rows);
 const isMobile = computed(() => props.state.previewMode === 'mobile');
@@ -220,14 +226,14 @@ function removeBlock(blockId: string) {
         <div class="omb-empty-art">
           <AppIcon name="sparkles" :size="28" />
         </div>
-        <h2>Start building your email</h2>
-        <p>Add a row, drop in a block, or pick a template to get going.</p>
+        <h2>{{ messages.emptyTitle }}</h2>
+        <p>{{ messages.emptyHint }}</p>
         <div class="omb-empty-actions">
           <button type="button" class="omb-btn omb-btn-primary" data-testid="empty-add-row" @click.stop="addRow()">
-            <AppIcon name="plus" :size="16" /> Add a row
+            <AppIcon name="plus" :size="16" /> {{ messages.addRow }}
           </button>
           <button type="button" class="omb-btn" data-testid="empty-templates" @click.stop="emit('open-templates')">
-            <AppIcon name="templates" :size="16" /> Browse templates
+            <AppIcon name="templates" :size="16" /> {{ messages.browseTemplates }}
           </button>
         </div>
       </div>
@@ -256,8 +262,8 @@ function removeBlock(blockId: string) {
         <button
           type="button"
           class="omb-row-grip"
-          title="Drag to reorder row"
-          aria-label="Drag row"
+          :title="messages.dragReorderRow"
+          :aria-label="messages.dragRow"
           :data-testid="`row-drag-${rowIndex}`"
           draggable="true"
           @click.stop
@@ -272,8 +278,8 @@ function removeBlock(blockId: string) {
           <button
             type="button"
             class="omb-handle"
-            title="Drag row"
-            aria-label="Drag row"
+            :title="messages.dragRow"
+            :aria-label="messages.dragRow"
             draggable="true"
             @click.stop
             @dragstart.stop="startRowDrag($event, row.id)"
@@ -282,20 +288,25 @@ function removeBlock(blockId: string) {
           >
             <AppIcon name="drag" :size="15" />
           </button>
-          <span class="omb-row-label">Row {{ rowIndex + 1 }}</span>
+          <span class="omb-row-label">{{ formatMessage(messages.rowLabel, { index: rowIndex + 1 }) }}</span>
           <span
             v-if="row.condition"
             class="omb-condition-badge"
             data-testid="row-condition-badge"
-            :title="`Condition: ${row.condition.field} ${row.condition.operator}`"
+            :title="
+              formatMessage(messages.conditionTitle, {
+                field: row.condition.field,
+                operator: localizedConditionOperatorLabel(messages, row.condition.operator),
+              })
+            "
           >
-            Conditional
+            {{ messages.conditional }}
           </span>
           <button
             type="button"
             class="omb-icon-btn"
-            title="Insert row below"
-            aria-label="Insert row below"
+            :title="messages.insertRowBelow"
+            :aria-label="messages.insertRowBelow"
             :data-testid="`insert-row-after-${rowIndex}`"
             @mousedown.prevent
             @click.stop="addRow(rowIndex + 1)"
@@ -305,8 +316,8 @@ function removeBlock(blockId: string) {
           <button
             type="button"
             class="omb-icon-btn omb-danger"
-            title="Delete row"
-            aria-label="Delete row"
+            :title="messages.deleteRow"
+            :aria-label="messages.deleteRow"
             :data-testid="`delete-row-${rowIndex}`"
             @mousedown.prevent
             @click.stop="removeRow(row.id)"
@@ -366,15 +377,20 @@ function removeBlock(blockId: string) {
                   v-if="block.condition"
                   class="omb-condition-badge"
                   data-testid="block-condition-badge"
-                  :title="`Condition: ${block.condition.field} ${block.condition.operator}`"
+                  :title="
+                    formatMessage(messages.conditionTitle, {
+                      field: block.condition.field,
+                      operator: localizedConditionOperatorLabel(messages, block.condition.operator),
+                    })
+                  "
                 >
-                  Conditional
+                  {{ messages.conditional }}
                 </span>
                 <button
                   type="button"
                   class="omb-handle"
-                  title="Drag block"
-                  aria-label="Drag block"
+                  :title="messages.dragBlock"
+                  :aria-label="messages.dragBlock"
                   draggable="true"
                   @click.stop
                   @dragstart.stop="startBlockDrag($event, block.id)"
@@ -386,8 +402,8 @@ function removeBlock(blockId: string) {
                 <button
                   type="button"
                   class="omb-icon-btn"
-                  title="Insert text block below"
-                  aria-label="Insert text block below"
+                  :title="messages.insertTextBlockBelow"
+                  :aria-label="messages.insertTextBlockBelow"
                   :data-testid="`insert-block-after-${block.id}`"
                   @mousedown.prevent
                   @click.stop="addTextTo(row, column, blockIndex + 1)"
@@ -397,8 +413,8 @@ function removeBlock(blockId: string) {
                 <button
                   type="button"
                   class="omb-icon-btn"
-                  title="Duplicate block"
-                  aria-label="Duplicate block"
+                  :title="messages.duplicateBlock"
+                  :aria-label="messages.duplicateBlock"
                   @mousedown.prevent
                   @click.stop="editor.duplicateBlock(block.id)"
                 >
@@ -407,8 +423,8 @@ function removeBlock(blockId: string) {
                 <button
                   type="button"
                   class="omb-icon-btn omb-danger"
-                  title="Delete block"
-                  aria-label="Delete block"
+                  :title="messages.deleteBlock"
+                  :aria-label="messages.deleteBlock"
                   :data-testid="`delete-block-${block.id}`"
                   @mousedown.prevent
                   @click.stop="removeBlock(block.id)"
@@ -422,13 +438,13 @@ function removeBlock(blockId: string) {
             <button
               type="button"
               class="omb-col-add"
-              title="Add text block"
-              aria-label="Add text block"
+              :title="messages.addTextBlock"
+              :aria-label="messages.addTextBlock"
               :data-testid="`col-add-${column.id}`"
               @mousedown.prevent
               @click.stop="addTextTo(row, column)"
             >
-              <AppIcon name="plus" :size="14" /> Text
+              <AppIcon name="plus" :size="14" /> {{ messages.text }}
             </button>
           </div>
         </div>
@@ -438,11 +454,11 @@ function removeBlock(blockId: string) {
         type="button"
         class="omb-canvas-add-row"
         data-testid="canvas-add-row"
-        title="Add row"
+        :title="messages.addRow"
         @mousedown.prevent
         @click.stop="addRow()"
       >
-        <AppIcon name="plus" :size="14" /> Add row
+        <AppIcon name="plus" :size="14" /> {{ messages.addRow }}
       </button>
     </div>
   </div>

@@ -10,6 +10,7 @@ import {
   type LinkType,
   type LinkTarget,
 } from '@openmailbuilder/core';
+import { localizedLinkTypeLabel, useEditorMessages } from '../messages.js';
 
 const props = withDefaults(
   defineProps<{
@@ -54,11 +55,15 @@ const props = withDefaults(
     showUtm: true,
     showAction: false,
     showRemove: false,
-    actionLabel: 'Link',
-    removeLabel: 'Remove link',
+    actionLabel: undefined,
+    removeLabel: undefined,
     compact: false,
   },
 );
+
+const messages = useEditorMessages();
+const resolvedActionLabel = computed(() => props.actionLabel ?? messages.value.link);
+const resolvedRemoveLabel = computed(() => props.removeLabel ?? messages.value.removeLink);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
@@ -115,7 +120,7 @@ const validationError = computed(() => {
   if (!raw) return '';
   const typed = applyLinkType(raw, typeValue.value);
   const result = validateLinkUrl(typed);
-  if (!result.valid) return result.reason || 'Enter a valid URL';
+  if (!result.valid) return result.reason || messages.value.invalidUrl;
   return '';
 });
 
@@ -225,17 +230,19 @@ function remove() {
       <select
         v-if="showType"
         :value="typeValue"
-        aria-label="Link type"
+        :aria-label="messages.linkType"
         :data-testid="typeId"
         @change="onTypeChange"
       >
-        <option v-for="type in LINK_TYPES" :key="type.id" :value="type.id">{{ type.label }}</option>
+        <option v-for="type in LINK_TYPES" :key="type.id" :value="type.id">
+          {{ localizedLinkTypeLabel(messages, type.id) }}
+        </option>
       </select>
       <input
         type="text"
         :value="urlValue"
         :placeholder="placeholder"
-        aria-label="Link URL"
+        :aria-label="messages.linkUrl"
         :aria-invalid="showError"
         :aria-describedby="showError ? errorId : undefined"
         :data-testid="urlId"
@@ -247,17 +254,17 @@ function remove() {
         class="omb-btn omb-btn-small"
         :data-testid="buttonId"
       >
-        {{ actionLabel }}
+        {{ resolvedActionLabel }}
       </button>
       <button
         v-if="showRemove"
         type="button"
         class="omb-btn omb-btn-small omb-btn-ghost"
-        :aria-label="removeLabel"
+        :aria-label="resolvedRemoveLabel"
         :data-testid="removeId"
         @click="remove"
       >
-        {{ removeLabel }}
+        {{ resolvedRemoveLabel }}
       </button>
     </form>
     <p
@@ -272,10 +279,10 @@ function remove() {
     <template v-if="showTarget">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>Target</span>
+          <span>{{ messages.target }}</span>
           <select :value="targetLocal" :data-testid="targetId" @change="onTargetChange">
-            <option value="_blank">New tab</option>
-            <option value="_self">Same tab</option>
+            <option value="_blank">{{ messages.newTab }}</option>
+            <option value="_self">{{ messages.sameTab }}</option>
           </select>
         </label>
         <label class="omb-toggle">
@@ -285,28 +292,28 @@ function remove() {
             :data-testid="noFollowId"
             @change="onNoFollowChange"
           />
-          <span>No-follow</span>
+          <span>{{ messages.noFollow }}</span>
         </label>
       </div>
     </template>
     <template v-if="showUtm">
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>UTM source</span>
+          <span>{{ messages.utmSource }}</span>
           <input
             v-model="utm.source"
             type="text"
-            placeholder="newsletter"
+            :placeholder="messages.utmSourcePlaceholder"
             :data-testid="`${utmBase}-source`"
             @input="onUtmInput"
           />
         </label>
         <label class="omb-field">
-          <span>UTM medium</span>
+          <span>{{ messages.utmMedium }}</span>
           <input
             v-model="utm.medium"
             type="text"
-            placeholder="email"
+            :placeholder="messages.utmMediumPlaceholder"
             :data-testid="`${utmBase}-medium`"
             @input="onUtmInput"
           />
@@ -314,32 +321,32 @@ function remove() {
       </div>
       <div class="omb-field-grid">
         <label class="omb-field">
-          <span>UTM campaign</span>
+          <span>{{ messages.utmCampaign }}</span>
           <input
             v-model="utm.campaign"
             type="text"
-            placeholder="spring-sale"
+            :placeholder="messages.utmCampaignPlaceholder"
             :data-testid="`${utmBase}-campaign`"
             @input="onUtmInput"
           />
         </label>
         <label class="omb-field">
-          <span>UTM term</span>
+          <span>{{ messages.utmTerm }}</span>
           <input
             v-model="utm.term"
             type="text"
-            placeholder="running+shoes"
+            :placeholder="messages.utmTermPlaceholder"
             :data-testid="`${utmBase}-term`"
             @input="onUtmInput"
           />
         </label>
       </div>
       <label class="omb-field">
-        <span>UTM content</span>
+        <span>{{ messages.utmContent }}</span>
         <input
           v-model="utm.content"
           type="text"
-          placeholder="logolink"
+          :placeholder="messages.utmContentPlaceholder"
           :data-testid="`${utmBase}-content`"
           @input="onUtmInput"
         />

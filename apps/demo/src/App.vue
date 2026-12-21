@@ -7,7 +7,13 @@ import {
 } from '@openmailbuilder/vue';
 import '@openmailbuilder/vue/style.css';
 
-const editor = createBrowserEditor();
+const requestedLocale =
+  typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('locale')?.trim()
+    : '';
+const editor = createBrowserEditor(
+  requestedLocale ? { config: { localization: { locale: requestedLocale } } } : {},
+);
 
 const customTools: CustomToolDefinition[] = [
   {
