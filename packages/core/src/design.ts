@@ -1,3 +1,4 @@
+import { validateBackgroundStyle } from './backgrounds.js';
 import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
@@ -507,6 +508,7 @@ function assertBlock(value: unknown, path: string): void {
   assertOptionalCondition(value.condition, `${path}.condition`);
   assertOptionalBoolean(value.hideOnDesktop, `${path}.hideOnDesktop`);
   assertOptionalBoolean(value.hideOnMobile, `${path}.hideOnMobile`);
+  validateBackgroundStyle(value, path);
   switch (value.type) {
     case 'text':
       assertString(value.content, `${path}.content`);
@@ -721,6 +723,7 @@ export function parseDesign(input: unknown): Design {
   assertOptionalString(body.preheader, 'body.preheader');
   assertOptionalString(body.lang, 'body.lang');
   assertOptionalString(body.pageTitle, 'body.pageTitle');
+  validateBackgroundStyle(body, 'body');
   if (!Array.isArray(input.rows)) throw new DesignValidationError('rows must be an array');
   const seenIds = new Set<string>();
   const registerId = (id: string, path: string) => {
@@ -738,6 +741,7 @@ export function parseDesign(input: unknown): Design {
     assertOptionalBoolean(row.hideOnDesktop, `${path}.hideOnDesktop`);
     assertOptionalBoolean(row.hideOnMobile, `${path}.hideOnMobile`);
     assertOptionalBoxStyle(row, path);
+    validateBackgroundStyle(row, path);
     if (
       row.verticalAlign !== undefined &&
       row.verticalAlign !== 'top' &&
@@ -784,6 +788,7 @@ export function parseDesign(input: unknown): Design {
       assertOptionalBoolean(column.hideOnDesktop, `${cpath}.hideOnDesktop`);
       assertOptionalBoolean(column.hideOnMobile, `${cpath}.hideOnMobile`);
       assertOptionalCondition(column.condition, `${cpath}.condition`);
+      validateBackgroundStyle(column, cpath);
       if (
         column.verticalAlign !== undefined &&
         column.verticalAlign !== 'top' &&

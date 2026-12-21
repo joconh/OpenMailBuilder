@@ -1,9 +1,10 @@
-import { safeLinkUrl } from './entities.js';
+import { safeImageUrl, safeLinkUrl } from './entities.js';
+import { isValidBackgroundGradient } from './backgrounds.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import { customBlockAuditIssues } from './custom-tools.js';
 import { resolveVideoThumbnail } from './video.js';
-import type { AuditIssue, AuditOptions, Block, Design } from './types.js';
+import type { AuditIssue, AuditOptions, BackgroundStyle, Block, Design } from './types.js';
 
 const PLACEHOLDER_LINKS = new Set(['https://', 'http://', 'https://example.com', 'http://example.com']);
 
@@ -19,6 +20,45 @@ function isUnsafeUrl(value: string): boolean {
 function isMissingLink(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.length === 0 || PLACEHOLDER_LINKS.has(trimmed.toLowerCase());
+}
+
+
+function backgroundIssues(
+  background: BackgroundStyle,
+  context: Pick<AuditIssue, 'rowId' | 'columnId' | 'blockId'>,
+): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+  const image = background.backgroundImage;
+  if (image) {
+    const url = typeof image.url === 'string' ? image.url.trim() : '';
+    if (!url) {
+      issues.push({
+        code: 'background-image-missing-url',
+        severity: 'warning',
+        message: 'Background image is missing a URL',
+        ...context,
+      });
+    } else if (safeImageUrl(url) === '#') {
+      issues.push({
+        code: 'unsafe-background-image',
+        severity: 'error',
+        message: 'Background image uses an unsafe source URL',
+        ...context,
+      });
+    }
+  }
+  if (
+    background.backgroundGradient !== undefined &&
+    !isValidBackgroundGradient(background.backgroundGradient)
+  ) {
+    issues.push({
+      code: 'invalid-background-gradient',
+      severity: 'error',
+      message: 'Background gradient is invalid',
+      ...context,
+    });
+  }
+  return issues;
 }
 
 function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[] {
@@ -133,9 +173,13 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
       message: 'Email has no rows yet',
     });
   }
+  issues.push(...backgroundIssues(design.body, {}));
   for (const row of design.rows) {
+    issues.push(...backgroundIssues(row, { rowId: row.id }));
     for (const column of row.columns) {
+      issues.push(...backgroundIssues(column, { rowId: row.id, columnId: column.id }));
       for (const block of column.blocks) {
+        issues.push(...backgroundIssues(block, { rowId: row.id, columnId: column.id, blockId: block.id }));
         issues.push(...blockIssues(block, row.id, column.id));
         if (block.type === 'custom') {
           const tool = tools.get(block.name);

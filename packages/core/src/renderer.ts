@@ -1,3 +1,4 @@
+import { backgroundCss, backgroundImageAttr } from './backgrounds.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
@@ -27,9 +28,8 @@ function pad(padding: Padding): string {
   return `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`;
 }
 
-function bg(color?: string): string {
-  if (!color || color === 'transparent') return '';
-  return `background-color:${color};`;
+function bg(color?: string, background?: Parameters<typeof backgroundCss>[1]): string {
+  return backgroundCss(color, background);
 }
 
 function borderCss(block: {
@@ -59,7 +59,7 @@ function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body'
   const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
   return (
     `<div style="font-family:${escapeAttr(font)};font-size:${block.fontSize}px;line-height:${block.lineHeight}px;` +
-    `color:${block.color};text-align:${block.align};${block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : ''}${bg(block.backgroundColor)}${borderCss(block)}padding:${pad(block.padding)};">` +
+    `color:${block.color};text-align:${block.align};${block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : ''}${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};">` +
     `${content}</div>`
   );
 }
@@ -80,7 +80,7 @@ function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['bod
       `color:${escapeAttr(body.textColor)};padding-top:6px;">${escapeHtml(block.caption.trim())}</div>`
     : '';
   return (
-    `<div style="text-align:${block.align};${bg(block.backgroundColor)}${borderCss(block)}padding:${pad(block.padding)};` +
+    `<div style="text-align:${block.align};${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};` +
     `font-size:0;line-height:0;">${content}${caption}</div>`
   );
 }
@@ -103,8 +103,8 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
   return (
     `<div style="text-align:${outerAlign};padding:${pad(block.padding)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${tableStyle}">` +
-    `<tr><td align="center" bgcolor="${escapeAttr(block.backgroundColor)}" ` +
-    `style="border-radius:${block.borderRadius}px;background-color:${block.backgroundColor};${border}">` +
+    `<tr><td align="center" bgcolor="${escapeAttr(block.backgroundColor)}"${backgroundImageAttr(block)} ` +
+    `style="border-radius:${block.borderRadius}px;${bg(block.backgroundColor, block)}${border}">` +
     `<a href="${escapeAttr(href)}" ${linkAttrs(block)} ` +
     `style="${anchorLayout}padding:12px 24px;${height}font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;` +
     `line-height:1;color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:${fontWeight};${letterSpacing}${textTransform}">` +
@@ -116,7 +116,7 @@ function renderDivider(block: Extract<Block, { type: 'divider' }>): string {
   const lineStyle = block.lineStyle ?? 'solid';
   const margin = block.align === 'left' ? '0' : block.align === 'right' ? '0 0 0 auto' : '0 auto';
   return (
-    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}">` +
+    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}">` +
     `<table role="presentation" width="${block.width}%" cellpadding="0" cellspacing="0" border="0" ` +
     `style="width:${block.width}%;margin:${margin};"><tr>` +
     `<td style="border-top:${block.thickness}px ${lineStyle} ${block.color};font-size:0;line-height:0;height:${block.thickness}px;">&nbsp;</td>` +
@@ -150,10 +150,10 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
     .filter(Boolean)
     .join('');
   if (!cells) {
-    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}"></div>`;
+    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
   }
   return (
-    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}text-align:${block.align};">` +
+    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${block.align};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
     `style="display:inline-table;border-collapse:separate;"><tr>${cells}</tr></table></div>`
   );
@@ -166,7 +166,7 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
     const fallback = href
       ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="color:#0f766e;text-decoration:underline;font-size:14px;line-height:20px;">Watch video</a>`
       : '';
-    return `<div style="text-align:${block.align};${bg(block.backgroundColor)}${borderCss(block)}padding:${pad(block.padding)};font-family:Arial, Helvetica, sans-serif;">${fallback}</div>`;
+    return `<div style="text-align:${block.align};${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};font-family:Arial, Helvetica, sans-serif;">${fallback}</div>`;
   }
   const heightStyle = block.height && block.height > 0 ? `height:${block.height}px;object-fit:cover;` : '';
   const ratioStyle = block.aspectRatio && block.aspectRatio !== 'auto' ? `aspect-ratio:${block.aspectRatio};object-fit:cover;` : '';
@@ -192,7 +192,7 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
         `style="position:absolute;left:8px;top:8px;border:0;border-radius:6px;outline:none;text-decoration:none;" />`
       : '';
   return (
-    `<div style="text-align:${block.align};${bg(block.backgroundColor)}${borderCss(block)}padding:${pad(block.padding)};font-size:0;line-height:0;">` +
+    `<div style="text-align:${block.align};${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};font-size:0;line-height:0;">` +
     `<div style="position:relative;display:inline-block;max-width:100%;width:${block.width}%;line-height:0;">` +
     `${image}${play}${badge}</div></div>`
   );
@@ -220,10 +220,10 @@ function renderMenu(block: Extract<Block, { type: 'menu' }>, body: Design['body'
     })
     .join('');
   if (!cells) {
-    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}"></div>`;
+    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
   }
   return (
-    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}text-align:${block.align};">` +
+    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${block.align};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
     `style="display:inline-table;border-collapse:collapse;font-family:${escapeAttr(block.fontFamily || body.fontFamily)};` +
     `font-size:${block.fontSize}px;line-height:1.4;font-weight:${fontWeight};` +
@@ -267,23 +267,23 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
         `style="width:100%;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
         `font-size:${block.fontSize}px;">${header}${rows}</table>`
       : '';
-  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}">${content}</div>`;
+  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}">${content}</div>`;
 }
 
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
   const width = block.width && block.width > 0 ? `width:${block.width}%;margin:0 auto;` : '';
-  return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;${width}${bg(block.backgroundColor)}">&nbsp;</div>`;
+  return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;${width}${bg(block.backgroundColor, block)}">&nbsp;</div>`;
 }
 
 function renderHtml(block: Extract<Block, { type: 'html' }>, body: Design['body']): string {
   const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
-  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor)}${borderCss(block)}">${content}</div>`;
+  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}">${content}</div>`;
 }
 
 function renderCustom(block: CustomBlock, options: RenderEmailOptions): string {
   const renderer = options.customRenderers?.[block.name];
   const inner = renderer ? sanitizeRichHtml(renderer(block)) : sanitizeRichHtml(block.html);
-  return `<div style="padding:${pad(block.padding ?? ZERO_PADDING)};${bg(block.backgroundColor)}">${inner}</div>`;
+  return `<div style="padding:${pad(block.padding ?? ZERO_PADDING)};${bg(block.backgroundColor, block)}">${inner}</div>`;
 }
 
 export function renderBlockHtml(block: Block, design: Design, options: RenderEmailOptions = {}): string {
@@ -348,8 +348,8 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
       const radius = column.borderRadius ? `border-radius:${column.borderRadius}px;` : '';
       const valign = column.verticalAlign === 'middle' ? 'middle' : column.verticalAlign === 'bottom' ? 'bottom' : 'top';
       return (
-        `<td class="${classes}" width="${column.width}%" valign="${valign}" ` +
-        `style="width:${column.width}%;padding:${pad(column.padding)};${bg(column.backgroundColor)}${border}${radius}">` +
+        `<td class="${classes}" width="${column.width}%" valign="${valign}"${backgroundImageAttr(column)} ` +
+        `style="width:${column.width}%;padding:${pad(column.padding)};${bg(column.backgroundColor, column)}${border}${radius}">` +
         `${blocks}</td>`
       );
     })
@@ -357,8 +357,8 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
   const rowVertical = row.verticalAlign === 'middle' ? 'middle' : row.verticalAlign === 'bottom' ? 'bottom' : undefined;
   const rowValign = rowVertical ? ` valign="${rowVertical}"` : '';
   return (
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ` +
-    `style="width:100%;${bg(row.backgroundColor)}${borderCss(row)}">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${backgroundImageAttr(row)} ` +
+    `style="width:100%;${bg(row.backgroundColor, row)}${borderCss(row)}">` +
     `<tr${rowValign}>${columns}</tr></table>`
   );
 }
@@ -471,19 +471,35 @@ function darkColor(token: string, kind: DarkColorKind): string {
 }
 
 function transformStyleForDark(style: string): string {
-  return style.replace(
+  const urls: string[] = [];
+  const protectedStyle = style.replace(/url\([^)]*\)/gi, (match) => {
+    const token = `__OMB_URL_${urls.length}__`;
+    urls.push(match);
+    return token;
+  });
+  const transformedStyle = protectedStyle.replace(
     /(^|;)(\s*)([a-zA-Z-]+)\s*:\s*([^;]*)/g,
     (match, lead: string, space: string, rawProp: string, value: string) => {
       const prop = rawProp.toLowerCase();
       let kind: DarkColorKind | null = null;
       if (prop === 'color') kind = 'text';
-      else if (prop === 'background-color' || prop === 'background') kind = 'bg';
-      else if (prop === 'border' || prop === 'outline' || prop.startsWith('border-')) kind = 'border';
+      else if (
+        prop === 'background-color' ||
+        prop === 'background' ||
+        prop === 'background-image'
+      ) {
+        kind = 'bg';
+      } else if (prop === 'border' || prop === 'outline' || prop.startsWith('border-')) {
+        kind = 'border';
+      }
       if (!kind) return match;
-      const transformed = value.replace(CSS_COLOR_TOKEN, (token) => darkColor(token, kind as DarkColorKind));
+      const transformed = value.replace(CSS_COLOR_TOKEN, (token) =>
+        darkColor(token, kind as DarkColorKind),
+      );
       return `${lead}${space}${rawProp}:${transformed}`;
     },
   );
+  return transformedStyle.replace(/__OMB_URL_(\d+)__/g, (_match, index: string) => urls[Number(index)] ?? '');
 }
 
 function applyDarkColorScheme(html: string): string {
@@ -508,6 +524,10 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
   const preheader = preheaderText
     ? `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(preheaderText)}</div>\n`
     : '';
+  const bodyBackground = bg(body.backgroundColor, body);
+  const bodyBackgroundAttr = backgroundImageAttr(body);
+  const bodyHasLayers = bg(undefined, body).length > 0;
+  const contentBackground = bodyHasLayers ? 'background-color:transparent;' : bodyBackground;
   const html = `<!DOCTYPE html>
 <html lang="${lang}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -527,11 +547,11 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:${body.backgroundColor};word-break:break-word;">
-${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${body.backgroundColor};">
+<body style="margin:0;padding:0;${bodyBackground}word-break:break-word;"${bodyBackgroundAttr}>
+${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">
 <tr>
 <td align="center" style="padding:24px 12px;">
-<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;background-color:${body.backgroundColor};">
+<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;${contentBackground}">
 ${rows}
 </table>
 </td>

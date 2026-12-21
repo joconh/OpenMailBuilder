@@ -10,6 +10,7 @@ import {
   findBlock,
   linkTextHtml,
   resolveVideoThumbnailForHref,
+  type BackgroundImage,
   type BrandKit,
   type ConditionOperator,
   type DisplayCondition,
@@ -23,6 +24,7 @@ import {
   type SocialNetwork,
 } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
+import BackgroundEditor from './BackgroundEditor.vue';
 import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
 import InspectorSection from './InspectorSection.vue';
@@ -244,7 +246,11 @@ const blockPaddingOverridden = computed(() => {
 const newTag = ref('');
 const uploadError = ref('');
 const panelRoot = ref<HTMLElement | null>(null);
-const mediaDialog = ref<null | { context: 'image' | 'video'; title: string; alt: string }>(null);
+const mediaDialog = ref<null | {
+  context: 'image' | 'video' | 'background-image';
+  title: string;
+  alt: string;
+}>(null);
 const mediaOverlayTarget = computed<string | HTMLElement>(
   () => panelRoot.value?.closest('.omb-shell') ?? 'body',
 );
@@ -480,6 +486,34 @@ function updateBlockField(field: string, value: unknown) {
     { [field]: value },
     { coalesceKey: `${current.id}:${field}` },
   );
+}
+
+function activeBackgroundImage(): BackgroundImage | undefined {
+  if (row.value) return row.value.backgroundImage;
+  if (selectedColumn.value) return selectedColumn.value.column.backgroundImage;
+  if (block.value) return block.value.backgroundImage;
+  return design.value.body.backgroundImage;
+}
+
+function setActiveBackgroundImage(value: BackgroundImage | undefined) {
+  if (row.value) {
+    updateRowField('backgroundImage', value);
+    return;
+  }
+  if (selectedColumn.value) {
+    updateColumnField('backgroundImage', value);
+    return;
+  }
+  if (block.value) {
+    updateBlockField('backgroundImage', value);
+    return;
+  }
+  updateBodyField('backgroundImage', value);
+}
+
+function chooseBackgroundImage() {
+  if (!hasMediaLibrary.value) return;
+  mediaDialog.value = { context: 'background-image', title: messages.value.chooseImage, alt: '' };
 }
 
 function updateCondition(next: DisplayCondition | undefined) {
@@ -789,7 +823,10 @@ function openMediaDialog(context: 'image' | 'video') {
 function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
   const dialog = mediaDialog.value;
   if (!dialog) return;
-  if (dialog.context === 'image') {
+  if (dialog.context === 'background-image') {
+    const existing = activeBackgroundImage();
+    setActiveBackgroundImage({ ...(existing ?? {}), url: payload.asset.url });
+  } else if (dialog.context === 'image') {
     const current = imageBlock.value;
     if (current) {
       props.editor.updateBlock(current.id, { src: payload.asset.url, alt: payload.alt });
@@ -859,6 +896,16 @@ async function onImageFile(event: Event) {
           @update:model-value="updateRowField('backgroundColor', $event)"
         />
       </label>
+      <BackgroundEditor
+        :background-image="row.backgroundImage"
+        :background-gradient="row.backgroundGradient"
+        :color="row.backgroundColor"
+        test-id-prefix="row"
+        :can-choose-image="hasMediaLibrary"
+        @update:background-image="updateRowField('backgroundImage', $event)"
+        @update:background-gradient="updateRowField('backgroundGradient', $event)"
+        @choose-image="chooseBackgroundImage"
+      />
 
       <div class="omb-field">
         <div class="omb-field-head">
@@ -1074,6 +1121,16 @@ async function onImageFile(event: Event) {
           @update:model-value="updateColumnField('backgroundColor', $event)"
         />
       </label>
+      <BackgroundEditor
+        :background-image="selectedColumn.column.backgroundImage"
+        :background-gradient="selectedColumn.column.backgroundGradient"
+        :color="selectedColumn.column.backgroundColor"
+        test-id-prefix="column"
+        :can-choose-image="hasMediaLibrary"
+        @update:background-image="updateColumnField('backgroundImage', $event)"
+        @update:background-gradient="updateColumnField('backgroundGradient', $event)"
+        @choose-image="chooseBackgroundImage"
+      />
 
       <div class="omb-field">
         <div class="omb-field-head">
@@ -2734,7 +2791,7 @@ async function onImageFile(event: Event) {
 
   <!-- Shared block appearance -->
   <InspectorSection
-    v-if="block && (blockBackground || blockBoxStyle)"
+    v-if="block"
     :title="messages.appearance"
     section-id="block-appearance"
     :hint="block.type"
@@ -2749,6 +2806,16 @@ async function onImageFile(event: Event) {
         @update:model-value="updateBlockField('backgroundColor', $event)"
       />
     </label>
+    <BackgroundEditor
+      :background-image="block.backgroundImage"
+      :background-gradient="block.backgroundGradient"
+      :color="block.backgroundColor"
+      :test-id-prefix="`prop-${block.type}`"
+      :can-choose-image="hasMediaLibrary"
+      @update:background-image="updateBlockField('backgroundImage', $event)"
+      @update:background-gradient="updateBlockField('backgroundGradient', $event)"
+      @choose-image="chooseBackgroundImage"
+    />
 
     <template v-if="blockBoxStyle">
       <div class="omb-field-grid">
@@ -2999,6 +3066,16 @@ async function onImageFile(event: Event) {
           @update:model-value="updateBodyField('backgroundColor', $event)"
         />
       </div>
+      <BackgroundEditor
+        :background-image="design.body.backgroundImage"
+        :background-gradient="design.body.backgroundGradient"
+        :color="design.body.backgroundColor"
+        test-id-prefix="body"
+        :can-choose-image="hasMediaLibrary"
+        @update:background-image="updateBodyField('backgroundImage', $event)"
+        @update:background-gradient="updateBodyField('backgroundGradient', $event)"
+        @choose-image="chooseBackgroundImage"
+      />
       <div class="omb-field">
         <div class="omb-field-head">
           <span>{{ formatMessage(messages.contentWidthValue, { value: design.body.contentWidth }) }}</span>

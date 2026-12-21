@@ -3367,6 +3367,85 @@
   margin-top: 8px;
 }
 
+/* Background image and gradient editor */
+.omb-bg-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: 13px;
+}
+
+.omb-bg-url-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.omb-bg-url-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.omb-bg-library-btn,
+.omb-bg-add-gradient,
+.omb-bg-add-stop,
+.omb-bg-remove-gradient {
+  align-self: flex-start;
+}
+
+.omb-bg-remove-gradient {
+  margin-top: 2px;
+}
+
+.omb-gradient-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.omb-gradient-stop-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px auto;
+  align-items: end;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--omb-border);
+  border-radius: 8px;
+  background: var(--omb-surface-subtle);
+}
+
+.omb-gradient-stop-row .omb-field {
+  margin-bottom: 0;
+}
+
+.omb-gradient-stop-row > input[type='number'] {
+  width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--omb-border-strong);
+  background: var(--omb-surface);
+  padding: 6px 9px;
+  color: var(--omb-ink);
+  font: inherit;
+  outline: none;
+}
+
+.omb-gradient-stop-row > input[type='number']:focus {
+  border-color: var(--omb-accent);
+  box-shadow: 0 0 0 3px var(--omb-focus-ring);
+}
+
+.omb-bg-preview {
+  height: 56px;
+  margin-top: 10px;
+  border: 1px solid var(--omb-border-strong);
+  border-radius: 9px;
+  background-position: center;
+  background-size: cover;
+}
+
 @media (pointer: coarse) {
   .omb-shell .omb-btn,
   .omb-shell .omb-segmented button,
@@ -3594,6 +3673,12 @@
   .omb-shell .omb-inline-form select {
     font-size: 16px;
     min-height: 44px;
+  }
+
+  .omb-shell .omb-bg-url-row input[type='text'],
+  .omb-shell .omb-gradient-stop-row > input[type='number'] {
+    min-height: 44px;
+    font-size: 16px;
   }
 }
 
