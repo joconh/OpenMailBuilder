@@ -74,6 +74,9 @@ describe('editor configuration and branding', () => {
     expect(config.messages.blocks).toBe('Bloques');
     expect(config.messages.preview).toBe('Vista personalizada');
     expect(config.messages.undo).toBe('Deshacer');
+    expect(config.messages.exportOptions).toBe('Opciones de exportación');
+    expect(config.messages.importSchemaGuide).toBe('Guía del esquema');
+    expect(config.messages.noMatches).toBe('0 coincidencias');
 
     const french = makeEditor({
       config: {

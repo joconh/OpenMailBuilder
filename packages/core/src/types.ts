@@ -542,7 +542,16 @@ export interface SendTestPort {
   send(message: TestEmailMessage): Promise<void>;
 }
 
-export interface RenderEmailOptions {
+export interface ExportOptions {
+  /** Collapse inter-tag HTML whitespace and omit JSON pretty-printing. Defaults to `false`. */
+  minify?: boolean;
+  /** Keep inline `style` attributes on rendered HTML. Defaults to `true`. */
+  inlineStyles?: boolean;
+  /** Wrap HTML output with a plain-text alternative in a multipart/alternative MIME message. Defaults to `false`. */
+  includePlainText?: boolean;
+}
+
+export interface RenderEmailOptions extends ExportOptions {
   title?: string;
   lang?: string;
   preheader?: string;
@@ -552,6 +561,25 @@ export interface RenderEmailOptions {
   mergeData?: Record<string, unknown>;
   /** Preview-only color translation. Exported emails default to `light`. */
   colorScheme?: 'light' | 'dark';
+}
+
+export interface JsonExportOptions {
+  /** Omit indentation to emit compact JSON. Defaults to `false`. */
+  minify?: boolean;
+}
+
+export interface ImportValidationResult {
+  valid: boolean;
+  design?: Design;
+  error?: string;
+  line?: number;
+  column?: number;
+  path?: string;
+  bytes: number;
+  rows?: number;
+  columns?: number;
+  blocks?: number;
+  name?: string;
 }
 
 export type AuditSeverity = 'error' | 'warning' | 'info';
@@ -650,6 +678,52 @@ export interface EditorMessages {
   templatesTitle: string;
   auditTitle: string;
   historyTitle: string;
+  exportOptions: string;
+  minifyOption: string;
+  inlineStylesOption: string;
+  includePlainTextOption: string;
+  searchOutput: string;
+  wrapLines: string;
+  searchMatches: string;
+  previousMatch: string;
+  nextMatch: string;
+  noMatches: string;
+  matchOf: string;
+  copyHtml: string;
+  copyText: string;
+  copyJson: string;
+  downloadHtml: string;
+  downloadEml: string;
+  downloadText: string;
+  downloadJson: string;
+  close: string;
+  exportedHtml: string;
+  plainTextVersion: string;
+  designJson: string;
+  exportHtmlHint: string;
+  exportTextHint: string;
+  includePlainTextHint: string;
+  importTitle: string;
+  importHint: string;
+  importFileLabel: string;
+  importInputLabel: string;
+  importSchemaGuide: string;
+  importSchemaHint: string;
+  importPreviewTitle: string;
+  importPreviewFrameTitle: string;
+  importValid: string;
+  importInvalid: string;
+  importApply: string;
+  cancel: string;
+  lineLabel: string;
+  columnLabel: string;
+  schemaVersionLabel: string;
+  rowsSummary: string;
+  columnsSummary: string;
+  blocksSummary: string;
+  bytesSummary: string;
+  unreadableFile: string;
+  invalidDesignJson: string;
 }
 
 export interface EditorLocalization {

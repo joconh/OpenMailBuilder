@@ -64,6 +64,7 @@ import {
   type DesignLibraryPort,
   type DesignLibraryQuery,
   type DesignVersion,
+  type JsonExportOptions,
   type EditorEventHandler,
   type EditorEventMap,
   type EditorEventName,
@@ -698,8 +699,8 @@ export class Editor {
 
   // --- Serialization -------------------------------------------------------
 
-  exportJson(): string {
-    return JSON.stringify(this.state.design, null, 2);
+  exportJson(options: JsonExportOptions = {}): string {
+    return JSON.stringify(this.state.design, null, options.minify ? undefined : 2);
   }
 
   importJson(json: string): void {

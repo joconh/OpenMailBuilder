@@ -33,6 +33,14 @@ function setup(customTools?: CustomToolDefinition[]) {
   return { editor, wrapper };
 }
 
+function viewerText(wrapper: ReturnType<typeof mount>, testid: string): string {
+  return wrapper
+    .find(`[data-testid="${testid}"]`)
+    .findAll('.omb-code-line-text')
+    .map((line) => line.element.textContent ?? '')
+    .join('\n');
+}
+
 describe('EmailEditor component', () => {
   it('renders the shell, toolbar and empty state', () => {
     const { wrapper } = setup();
@@ -167,11 +175,11 @@ describe('EmailEditor component', () => {
     await nextTick();
 
     await wrapper.find('[data-testid="export-html-btn"]').trigger('click');
-    const code = wrapper.find('[data-testid="export-html-code"]').element as HTMLTextAreaElement;
-    expect(code.value).toContain('<!DOCTYPE html>');
-    expect(code.value).toContain('role="presentation"');
-    expect(code.value).toContain('Reserve my seat');
-    expect(code.value).toContain('https://example.com/rsvp');
+    const code = viewerText(wrapper, 'export-html-code');
+    expect(code).toContain('<!DOCTYPE html>');
+    expect(code).toContain('role="presentation"');
+    expect(code).toContain('Reserve my seat');
+    expect(code).toContain('https://example.com/rsvp');
     await wrapper.find('[data-testid="modal-close"]').trigger('click');
     expect(wrapper.find('[data-testid="modal"]').exists()).toBe(false);
   });
@@ -270,10 +278,10 @@ describe('EmailEditor component', () => {
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
     await wrapper.find('[data-testid="prop-content"]').setValue('<p>Hello &amp; welcome</p><p>Second line</p>');
     await wrapper.find('[data-testid="export-text-btn"]').trigger('click');
-    const code = wrapper.find('[data-testid="export-text-code"]').element as HTMLTextAreaElement;
-    expect(code.value).toContain('Hello & welcome');
-    expect(code.value).toContain('Second line');
-    expect(code.value).not.toContain('<p>');
+    const code = viewerText(wrapper, 'export-text-code');
+    expect(code).toContain('Hello & welcome');
+    expect(code).toContain('Second line');
+    expect(code).not.toContain('<p>');
     expect(wrapper.find('[data-testid="download-text"]').exists()).toBe(true);
   });
 
@@ -281,7 +289,7 @@ describe('EmailEditor component', () => {
     const { wrapper, editor } = setup();
     await wrapper.find('[data-testid="palette-divider"]').trigger('click');
     await wrapper.find('[data-testid="export-json-btn"]').trigger('click');
-    const exported = (wrapper.find('[data-testid="export-json-code"]').element as HTMLTextAreaElement).value;
+    const exported = viewerText(wrapper, 'export-json-code');
     const parsed = JSON.parse(exported) as { schemaVersion: number; rows: unknown[] };
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.rows).toHaveLength(1);
