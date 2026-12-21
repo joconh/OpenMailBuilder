@@ -15,6 +15,7 @@ import {
   type LinkBehavior,
 } from '@openmailbuilder/core';
 import { computeResizedWidth } from '../resize.js';
+import { withBackground } from '../background.js';
 import { formatMessage, localizedSocialNetworkLabel, useEditorMessages } from '../messages.js';
 import InlineTextToolbar from './InlineTextToolbar.vue';
 import {
@@ -86,7 +87,7 @@ const textStyle = computed(() => {
     color: block.color,
     textAlign: block.align,
     letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
-    backgroundColor: blockBg(block.backgroundColor),
+    ...withBackground(blockBg(block.backgroundColor), block),
     ...blockBorder(block),
     padding: paddingCss(block.padding),
   };
@@ -106,7 +107,7 @@ const imageWrapStyle = computed(() => {
   return block
     ? {
         textAlign: block.align,
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
@@ -235,7 +236,7 @@ const buttonStyle = computed(() => {
     textAlign: block.fullWidth ? ('center' as const) : undefined,
     padding: '12px 24px',
     height: block.height && block.height > 0 ? `${block.height}px` : undefined,
-    backgroundColor: block.backgroundColor,
+    ...withBackground(block.backgroundColor, block),
     color: block.color,
     fontSize: `${block.fontSize}px`,
     letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
@@ -252,7 +253,7 @@ const buttonStyle = computed(() => {
 const dividerWrapStyle = computed(() => {
   const block = dividerBlock.value;
   return block
-    ? { backgroundColor: blockBg(block.backgroundColor), padding: paddingCss(block.padding) }
+    ? { ...withBackground(blockBg(block.backgroundColor), block), padding: paddingCss(block.padding) }
     : {};
 });
 
@@ -273,7 +274,7 @@ const spacerStyle = computed(() => {
         height: `${block.height}px`,
         width: block.width && block.width > 0 ? `${block.width}%` : undefined,
         margin: block.width && block.width > 0 ? '0 auto' : undefined,
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
       }
     : {};
 });
@@ -282,7 +283,7 @@ const htmlStyle = computed(() => {
   const block = htmlBlock.value;
   return block
     ? {
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
@@ -299,7 +300,7 @@ const socialWrapStyle = computed(() => {
   return block
     ? {
         textAlign: block.align,
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
@@ -348,7 +349,7 @@ const videoWrapStyle = computed(() => {
   return block
     ? {
         textAlign: block.align,
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
@@ -419,7 +420,7 @@ const menuWrapStyle = computed<CSSProperties>(() => {
   return block
     ? {
         textAlign: block.align,
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         padding: paddingCss(block.padding),
       }
     : {};
@@ -464,7 +465,7 @@ const tableWrapStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   return block
     ? {
-        backgroundColor: blockBg(block.backgroundColor),
+        ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
       }
@@ -519,7 +520,7 @@ const customStyle = computed<CSSProperties>(() => {
   const block = customBlock.value;
   if (!block) return {};
   return {
-    backgroundColor: blockBg(block.backgroundColor),
+    ...withBackground(blockBg(block.backgroundColor), block),
     padding: paddingCss(block.padding ?? ZERO_PADDING),
   };
 });

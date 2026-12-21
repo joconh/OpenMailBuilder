@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { Column, Editor, EditorState, Row } from '@openmailbuilder/core';
 import BlockView from './BlockView.vue';
+import { withBackground } from '../background.js';
 import AppIcon from './AppIcon.vue';
 import { inlineToolbarVisible } from '../textEditing.js';
 import { applyDrop, resolveDropTarget, type DropTarget } from '../dnd.js';
@@ -38,9 +39,12 @@ const selectedColumnId = computed(() =>
   props.state.selected?.kind === 'column' ? props.state.selected.id : null,
 );
 
+const bodyBackgroundStyle = computed(() =>
+  withBackground(design.value.body.backgroundColor, design.value.body),
+);
 const emailStyle = computed(() => ({
   width: isMobile.value ? '375px' : `${design.value.body.contentWidth}px`,
-  backgroundColor: design.value.body.backgroundColor,
+  ...bodyBackgroundStyle.value,
 }));
 const isEditingText = computed(() => inlineToolbarVisible.value);
 
@@ -51,7 +55,7 @@ function paddingCss(padding: Row['padding'] | Column['padding'] | undefined): st
 
 function rowStyle(row: Row) {
   return {
-    backgroundColor: row.backgroundColor === 'transparent' ? 'transparent' : row.backgroundColor,
+    ...withBackground(row.backgroundColor, row),
     ...(row.borderWidth && row.borderWidth > 0
       ? {
           borderWidth: `${row.borderWidth}px`,
@@ -73,7 +77,7 @@ function columnStyle(column: Column) {
   return {
     width: `${column.width}%`,
     padding: paddingCss(column.padding),
-    backgroundColor: column.backgroundColor === 'transparent' ? 'transparent' : column.backgroundColor,
+    ...withBackground(column.backgroundColor, column),
     ...(border ? { border } : {}),
     ...(column.borderRadius ? { borderRadius: `${column.borderRadius}px` } : {}),
   };
@@ -217,7 +221,7 @@ function removeBlock(blockId: string) {
     class="omb-canvas"
     :class="{ 'is-mobile': isMobile, 'is-editing-text': isEditingText }"
     data-testid="canvas"
-    :style="{ backgroundColor: design.body.backgroundColor }"
+    :style="bodyBackgroundStyle"
     @click="selectDesign"
     @dragleave="onCanvasDragLeave"
   >

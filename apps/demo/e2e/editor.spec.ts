@@ -656,6 +656,76 @@ test('applies component backgrounds and shows the email background through trans
   await page.getByTestId('modal-close').click();
 });
 
+test('edits background images and gradients on the body, rows, columns and blocks', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('body-image-url').fill('https://example.com/body bg.png');
+  await expect(page.getByTestId('email-canvas')).toHaveAttribute('style', /body%20bg\.png/);
+  await page.getByTestId('body-image-size').selectOption('contain');
+  await page.getByTestId('body-image-repeat').selectOption('repeat-x');
+  await page.getByTestId('body-image-position').selectOption('bottom right');
+  await expect(page.getByTestId('email-canvas')).toHaveAttribute('style', /background-position: right bottom/);
+
+  await page.getByTestId('body-gradient-add').click();
+  await page.getByTestId('body-gradient-type').selectOption('radial');
+  await expect(page.getByTestId('body-gradient-angle')).toHaveCount(0);
+  await page.getByTestId('body-gradient-type').selectOption('linear');
+  await page.getByTestId('body-gradient-angle').fill('45');
+  await page.getByTestId('body-gradient-stop-0-color').fill('#ffffff');
+  await page.getByTestId('body-gradient-stop-0-position').fill('10');
+  await expect(page.getByTestId('body-preview')).toHaveAttribute('style', /linear-gradient\(45deg/);
+  await expect(page.getByTestId('body-preview')).toHaveAttribute('style', /10%/);
+  await expect(page.getByTestId('email-canvas')).toHaveAttribute('style', /linear-gradient\(45deg/);
+  await page.getByTestId('body-gradient-stop-add').click();
+  await expect(page.getByTestId('body-gradient-stop-2')).toBeVisible();
+  await page.getByTestId('body-gradient-stop-remove-2').click();
+  await expect(page.getByTestId('body-gradient-stop-remove-0')).toHaveCount(0);
+
+  await page.getByTestId('add-row-2').click();
+  await page.getByTestId('rows-tab').click();
+  await page.locator('[role="treeitem"][aria-level="1"]').first().click();
+  await expect(page.getByTestId('properties-panel')).toContainText('Row settings');
+  await page.getByTestId('row-image-url').fill('https://example.com/row.png');
+  await expect(page.locator('.omb-row').first()).toHaveAttribute('style', /row\.png/);
+  await page.getByTestId('row-gradient-add').click();
+  await expect(page.locator('.omb-row').first()).toHaveAttribute('style', /linear-gradient/);
+
+  const secondColumn = page.locator('.omb-col').nth(1);
+  await secondColumn.click({ position: { x: 6, y: 6 } });
+  await expect(page.getByTestId('column-image-url')).toBeVisible();
+  await page.getByTestId('column-image-url').fill('https://example.com/col.png');
+  await page.getByTestId('column-image-size').selectOption('contain');
+  await page.getByTestId('column-image-position').selectOption('top left');
+  await expect(secondColumn).toHaveAttribute('style', /col\.png/);
+  await expect(secondColumn).toHaveAttribute('style', /background-position: left top/);
+
+  await page.getByTestId('blocks-tab').click();
+  await page.getByTestId('palette-text').click();
+  await expect(page.getByTestId('prop-text-bg-editor')).toBeVisible();
+  await page.getByTestId('prop-text-image-url').fill('https://example.com/text.png');
+  await page.getByTestId('prop-text-gradient-add').click();
+  await expect(page.locator('[data-block-type="text"] .omb-text-content')).toHaveAttribute(
+    'style',
+    /linear-gradient/,
+  );
+  await expect(page.locator('[data-block-type="text"] .omb-text-content')).toHaveAttribute(
+    'style',
+    /text\.png/,
+  );
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).toContain('background-image:linear-gradient(45deg, #ffffff 10%, #1e293b), url(https://example.com/body%20bg.png);');
+  expect(html).toContain('background="https://example.com/body%20bg.png"');
+  expect(html).toContain('background-size:100% 100%, contain;');
+  expect(html).toContain('background-repeat:no-repeat, repeat-x;');
+  expect(html).toContain('background-position:center, bottom right;');
+  expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;"');
+  expect(html).toContain('url(https://example.com/row.png)');
+  expect(html).toContain('url(https://example.com/col.png)');
+  expect(html).toContain('url(https://example.com/text.png)');
+  await page.getByTestId('modal-close').click();
+});
+
 test('focuses new and clicked text blocks and shows the Unlayer-style inline toolbar', async ({ page }) => {
   await newDesign(page);
   await page.getByTestId('palette-text').click();

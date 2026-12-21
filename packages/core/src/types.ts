@@ -1,6 +1,44 @@
 export type Align = 'left' | 'center' | 'right';
 export type LinkTarget = '_blank' | '_self';
 export type BorderStyle = 'solid' | 'dashed' | 'dotted';
+export type BackgroundImageSize = 'cover' | 'contain' | 'auto';
+export type BackgroundImageRepeat = 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y';
+export type BackgroundImagePosition =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top left'
+  | 'top right'
+  | 'bottom left'
+  | 'bottom right';
+export type BackgroundGradientType = 'linear' | 'radial';
+
+export interface BackgroundImage {
+  url: string;
+  size?: BackgroundImageSize;
+  repeat?: BackgroundImageRepeat;
+  position?: BackgroundImagePosition;
+}
+
+export interface BackgroundGradientStop {
+  color: string;
+  /** Stop position as a percentage from 0 to 100. */
+  position?: number;
+}
+
+export interface BackgroundGradient {
+  type: BackgroundGradientType;
+  /** Angle in degrees for linear gradients. Defaults to 180 (top to bottom). */
+  angle?: number;
+  stops: BackgroundGradientStop[];
+}
+
+export interface BackgroundStyle {
+  backgroundImage?: BackgroundImage;
+  backgroundGradient?: BackgroundGradient;
+}
 
 export interface Padding {
   top: number;
@@ -47,7 +85,7 @@ export interface LinkBehavior {
   noFollow?: boolean;
 }
 
-export interface TextBlock extends ConditionalElement, BoxStyle {
+export interface TextBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   type: 'text';
   content: string;
@@ -61,7 +99,7 @@ export interface TextBlock extends ConditionalElement, BoxStyle {
   padding: Padding;
 }
 
-export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior {
+export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior, BackgroundStyle {
   id: string;
   type: 'image';
   src: string;
@@ -76,7 +114,7 @@ export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior {
   caption?: string;
 }
 
-export interface ButtonBlock extends ConditionalElement, LinkBehavior {
+export interface ButtonBlock extends ConditionalElement, LinkBehavior, BackgroundStyle {
   id: string;
   type: 'button';
   text: string;
@@ -97,7 +135,7 @@ export interface ButtonBlock extends ConditionalElement, LinkBehavior {
   fontWeight?: number;
 }
 
-export interface DividerBlock extends ConditionalElement {
+export interface DividerBlock extends ConditionalElement, BackgroundStyle {
   id: string;
   type: 'divider';
   color: string;
@@ -130,7 +168,7 @@ export interface SocialLink extends LinkBehavior {
   iconSrc?: string;
 }
 
-export interface SocialBlock extends ConditionalElement, BoxStyle {
+export interface SocialBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   type: 'social';
   links: SocialLink[];
@@ -147,7 +185,7 @@ export interface SocialBlock extends ConditionalElement, BoxStyle {
 
 export type VideoBlockProvider = 'auto' | 'youtube' | 'vimeo' | 'custom';
 
-export interface VideoBlock extends ConditionalElement, BoxStyle, LinkBehavior {
+export interface VideoBlock extends ConditionalElement, BoxStyle, LinkBehavior, BackgroundStyle {
   id: string;
   type: 'video';
   thumbnailSrc: string;
@@ -172,7 +210,7 @@ export interface MenuItem extends LinkBehavior {
   href: string;
 }
 
-export interface MenuBlock extends ConditionalElement, BoxStyle {
+export interface MenuBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   type: 'menu';
   items: MenuItem[];
@@ -187,7 +225,7 @@ export interface MenuBlock extends ConditionalElement, BoxStyle {
   padding: Padding;
 }
 
-export interface TableBlock extends ConditionalElement, BoxStyle {
+export interface TableBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   type: 'table';
   headers: string[];
@@ -206,7 +244,7 @@ export interface TableBlock extends ConditionalElement, BoxStyle {
   padding: Padding;
 }
 
-export interface SpacerBlock extends ConditionalElement {
+export interface SpacerBlock extends ConditionalElement, BackgroundStyle {
   id: string;
   type: 'spacer';
   height: number;
@@ -214,7 +252,7 @@ export interface SpacerBlock extends ConditionalElement {
   backgroundColor?: string;
 }
 
-export interface HtmlBlock extends ConditionalElement, BoxStyle {
+export interface HtmlBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   type: 'html';
   content: string;
@@ -222,7 +260,7 @@ export interface HtmlBlock extends ConditionalElement, BoxStyle {
   padding: Padding;
 }
 
-export interface CustomBlock extends ConditionalElement {
+export interface CustomBlock extends ConditionalElement, BackgroundStyle {
   id: string;
   type: 'custom';
   name: string;
@@ -248,7 +286,7 @@ export type Block =
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
 
-export interface Column extends ConditionalElement {
+export interface Column extends ConditionalElement, BackgroundStyle {
   id: string;
   width: number;
   backgroundColor: string;
@@ -261,7 +299,7 @@ export interface Column extends ConditionalElement {
   blocks: Block[];
 }
 
-export interface Row extends ConditionalElement, BoxStyle {
+export interface Row extends ConditionalElement, BoxStyle, BackgroundStyle {
   id: string;
   backgroundColor: string;
   padding: Padding;
@@ -269,7 +307,7 @@ export interface Row extends ConditionalElement, BoxStyle {
   columns: Column[];
 }
 
-export interface BodySettings {
+export interface BodySettings extends BackgroundStyle {
   backgroundColor: string;
   contentWidth: number;
   fontFamily: string;
@@ -1288,6 +1326,35 @@ export interface EditorMessages {
   operatorNotExists: string;
   socialWebsite: string;
   socialEmail: string;
+  backgroundImage: string;
+  backgroundImageUrl: string;
+  backgroundImageUrlPlaceholder: string;
+  removeBackgroundImage: string;
+  backgroundImageSize: string;
+  sizeCover: string;
+  sizeContain: string;
+  backgroundImageRepeat: string;
+  repeatNoRepeat: string;
+  repeatRepeat: string;
+  repeatRepeatX: string;
+  repeatRepeatY: string;
+  backgroundImagePosition: string;
+  positionTopLeft: string;
+  positionTopRight: string;
+  positionBottomLeft: string;
+  positionBottomRight: string;
+  backgroundGradient: string;
+  addBackgroundGradient: string;
+  gradientType: string;
+  gradientLinear: string;
+  gradientRadial: string;
+  gradientAngle: string;
+  gradientStop: string;
+  gradientStopColor: string;
+  gradientStopPosition: string;
+  removeGradientStop: string;
+  addGradientStop: string;
+  removeBackgroundGradient: string;
 
 }
 

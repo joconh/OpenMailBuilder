@@ -118,6 +118,7 @@ describe('inspector sections', () => {
       'Content',
       'Link & tracking',
       'Style',
+      'Appearance',
       'Spacing',
       'Visibility',
       'Display condition',
