@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EDITOR_MESSAGES,
+  EDITOR_MESSAGES_EN,
+  EDITOR_MESSAGES_ES,
+  EDITOR_MESSAGES_PSEUDO,
   Editor,
+  PSEUDO_LOCALE,
   createBlock,
+  createPseudoMessages,
+  isRtlLocale,
+  resolveEditorConfiguration,
+  resolveEditorDirection,
   createEmptyDesign,
   createRow,
   validateDesignRestrictions,
@@ -34,6 +43,51 @@ function makeEditor(extra: Record<string, unknown> = {}) {
     ...extra,
   });
 }
+
+describe('localization catalogs', () => {
+  it('ships complete English, Spanish and pseudo-locale catalogs', () => {
+    const englishKeys = Object.keys(EDITOR_MESSAGES_EN).sort();
+    expect(Object.keys(EDITOR_MESSAGES_ES).sort()).toEqual(englishKeys);
+    expect(Object.keys(EDITOR_MESSAGES_PSEUDO).sort()).toEqual(englishKeys);
+    expect(Object.keys(EDITOR_MESSAGES).sort()).toEqual(['en', PSEUDO_LOCALE, 'es'].sort());
+    for (const key of englishKeys) {
+      expect(EDITOR_MESSAGES_EN[key as keyof typeof EDITOR_MESSAGES_EN].trim()).not.toBe('');
+      expect(EDITOR_MESSAGES_ES[key as keyof typeof EDITOR_MESSAGES_ES].trim()).not.toBe('');
+      expect(EDITOR_MESSAGES_PSEUDO[key as keyof typeof EDITOR_MESSAGES_PSEUDO]).toMatch(/^⟦.+⟧$/);
+    }
+    expect(EDITOR_MESSAGES_ES.exportHtml).toBe('Exportar HTML');
+    expect(EDITOR_MESSAGES_ES.importSchemaGuide).toBe('Guía del esquema');
+    expect(EDITOR_MESSAGES_PSEUDO.blocks).not.toBe(EDITOR_MESSAGES_EN.blocks);
+    expect(createPseudoMessages({ ...EDITOR_MESSAGES_EN, save: 'Save' } as typeof EDITOR_MESSAGES_EN).save).toBe(
+      '⟦Sávé⟧',
+    );
+  });
+
+  it('resolves locale direction and pseudo-locale messages', () => {
+    expect(isRtlLocale('ar')).toBe(true);
+    expect(isRtlLocale('ar-EG')).toBe(true);
+    expect(isRtlLocale('he')).toBe(true);
+    expect(isRtlLocale('fa-IR')).toBe(true);
+    expect(isRtlLocale('es')).toBe(false);
+    expect(resolveEditorDirection({ locale: 'ar' })).toBe('rtl');
+    expect(resolveEditorDirection({ locale: 'en' })).toBe('ltr');
+    expect(resolveEditorDirection({ locale: 'ar', direction: 'ltr' })).toBe('ltr');
+    expect(resolveEditorDirection({ locale: 'es', direction: 'rtl' })).toBe('rtl');
+
+    const rtl = makeEditor({ config: { localization: { locale: 'ar' } } }).getConfig();
+    expect(rtl.locale).toBe('ar');
+    expect(rtl.direction).toBe('rtl');
+    expect(rtl.messages.preview).toBe('Preview');
+
+    const pseudo = resolveEditorConfiguration({ localization: { locale: PSEUDO_LOCALE } });
+    expect(pseudo.messages.exportHtml).toBe(EDITOR_MESSAGES_PSEUDO.exportHtml);
+    expect(pseudo.direction).toBe('ltr');
+
+    const spanish = makeEditor({ config: { localization: { locale: 'es' } } }).getConfig();
+    expect(spanish.direction).toBe('ltr');
+    expect(spanish.messages.exportHtml).toBe('Exportar HTML');
+  });
+});
 
 describe('editor configuration and branding', () => {
   it('resolves theme, branding, fonts, colors and localization with overrides', () => {

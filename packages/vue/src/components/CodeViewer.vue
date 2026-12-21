@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { utf8ByteLength } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
+import { useEditorMessages } from '../messages.js';
 
 const props = withDefaults(
   defineProps<{
@@ -18,16 +19,27 @@ const props = withDefaults(
     matchOfLabel?: string;
   }>(),
   {
-    searchLabel: 'Search output',
-    wrapLabel: 'Wrap lines',
-    emptyLabel: 'Nothing to preview yet.',
-    matchesLabel: 'Search matches',
-    previousLabel: 'Previous match',
-    nextLabel: 'Next match',
-    noMatchesLabel: '0 matches',
-    matchOfLabel: 'of',
+    searchLabel: undefined,
+    wrapLabel: undefined,
+    emptyLabel: undefined,
+    matchesLabel: undefined,
+    previousLabel: undefined,
+    nextLabel: undefined,
+    noMatchesLabel: undefined,
+    matchOfLabel: undefined,
   },
 );
+const messages = useEditorMessages();
+const resolved = computed(() => ({
+  searchLabel: props.searchLabel ?? messages.value.searchOutput,
+  wrapLabel: props.wrapLabel ?? messages.value.wrapLines,
+  emptyLabel: props.emptyLabel ?? messages.value.nothingToPreview,
+  matchesLabel: props.matchesLabel ?? messages.value.searchMatches,
+  previousLabel: props.previousLabel ?? messages.value.previousMatch,
+  nextLabel: props.nextLabel ?? messages.value.nextMatch,
+  noMatchesLabel: props.noMatchesLabel ?? messages.value.noMatches,
+  matchOfLabel: props.matchOfLabel ?? messages.value.matchOf,
+}));
 
 const viewerEl = ref<HTMLElement | null>(null);
 const search = ref('');
@@ -140,8 +152,8 @@ const renderedLines = computed<ViewerLine[]>(() => {
 
 const matchLabel = computed(() => {
   if (!query.value) return '';
-  if (!matches.value.length) return props.noMatchesLabel;
-  return `${activeMatch.value + 1} ${props.matchOfLabel} ${matches.value.length}`;
+  if (!matches.value.length) return resolved.value.noMatchesLabel;
+  return `${activeMatch.value + 1} ${resolved.value.matchOfLabel} ${matches.value.length}`;
 });
 
 const humanSize = computed(() => {
@@ -216,22 +228,22 @@ watch(
     <div class="omb-code-viewer-bar">
       <label class="omb-code-search">
         <AppIcon name="search" :size="14" />
-        <span class="omb-sr-only">{{ searchLabel }}</span>
+        <span class="omb-sr-only">{{ resolved.searchLabel }}</span>
         <input
           type="search"
           :value="search"
-          :aria-label="searchLabel"
-          :placeholder="searchLabel"
+          :aria-label="resolved.searchLabel"
+          :placeholder="resolved.searchLabel"
           :data-testid="`${testid}-search`"
           @input="onSearchInput"
           @keydown="onSearchKeydown"
         />
       </label>
-      <div class="omb-code-search-nav" role="group" :aria-label="matchesLabel">
+      <div class="omb-code-search-nav" role="group" :aria-label="resolved.matchesLabel">
         <button
           type="button"
           class="omb-icon-btn omb-code-nav-btn"
-          :aria-label="previousLabel"
+          :aria-label="resolved.previousLabel"
           :disabled="!matches.length"
           :data-testid="`${testid}-search-prev`"
           @click="stepMatch(-1)"
@@ -241,7 +253,7 @@ watch(
         <button
           type="button"
           class="omb-icon-btn omb-code-nav-btn"
-          :aria-label="nextLabel"
+          :aria-label="resolved.nextLabel"
           :disabled="!matches.length"
           :data-testid="`${testid}-search-next`"
           @click="stepMatch(1)"
@@ -265,13 +277,13 @@ watch(
         :data-testid="`${testid}-wrap-toggle`"
         @click="toggleWrap"
       >
-        <AppIcon name="wrap" :size="14" /> {{ wrapLabel }}
+        <AppIcon name="wrap" :size="14" /> {{ resolved.wrapLabel }}
       </button>
       <span class="omb-code-size" :data-testid="`${testid}-bytes`">{{ sizeLabel }}</span>
     </div>
 
     <div class="omb-code-viewer-scroll" :class="{ 'is-wrap': wrap }">
-      <p v-if="!normalizedContent" class="omb-code-empty">{{ emptyLabel }}</p>
+      <p v-if="!normalizedContent" class="omb-code-empty">{{ resolved.emptyLabel }}</p>
       <ol v-else class="omb-code-lines">
         <li
           v-for="line in renderedLines"

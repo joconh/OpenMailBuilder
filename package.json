@@ -14,7 +14,8 @@
     "coverage": "pnpm --filter @openmailbuilder/core coverage",
     "pack:check": "node scripts/check-pack.mjs",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-i18n.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs",
     "size": "node scripts/check-size.mjs",
     "benchmark": "pnpm --filter @openmailbuilder/core build && node scripts/benchmark.mjs"
   },

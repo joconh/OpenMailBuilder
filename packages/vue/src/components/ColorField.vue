@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { colorToHex, formatCssColor, parseCssColor } from '../color.js';
+import { formatMessage, useEditorMessages } from '../messages.js';
 
 const props = withDefaults(
   defineProps<{
@@ -10,9 +11,11 @@ const props = withDefaults(
     testId?: string;
     compact?: boolean;
   }>(),
-  { modelValue: '', label: 'Color', placeholder: undefined, testId: undefined, compact: false },
+  { modelValue: '', label: undefined, placeholder: undefined, testId: undefined, compact: false },
 );
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>();
+const messages = useEditorMessages();
+const resolvedLabel = computed(() => props.label ?? messages.value.color);
 
 const rootEl = ref<HTMLElement | null>(null);
 const open = ref(false);
@@ -88,7 +91,7 @@ onBeforeUnmount(() => {
         type="button"
         class="omb-color-preview"
         :class="{ 'is-open': open }"
-        :aria-label="`${label} picker`"
+        :aria-label="formatMessage(messages.colorPicker, { label: resolvedLabel })"
         :aria-expanded="open"
         aria-haspopup="dialog"
         :data-testid="testId ? `${testId}-swatch` : undefined"
@@ -100,7 +103,7 @@ onBeforeUnmount(() => {
         type="text"
         :value="modelValue"
         :placeholder="placeholder"
-        :aria-label="label"
+        :aria-label="resolvedLabel"
         :data-testid="testId"
         @input="onTextInput"
       />
@@ -109,17 +112,17 @@ onBeforeUnmount(() => {
       v-if="open"
       class="omb-color-popover"
       role="dialog"
-      :aria-label="`${label} picker`"
+      :aria-label="formatMessage(messages.colorPicker, { label: resolvedLabel })"
       :data-testid="testId ? `${testId}-popover` : undefined"
     >
       <div class="omb-color-popover-head">
-        <span>Color</span>
+        <span>{{ messages.color }}</span>
         <span class="omb-color-code">{{ hexValue }}</span>
       </div>
       <input
         type="color"
         :value="hexValue"
-        :aria-label="label"
+        :aria-label="resolvedLabel"
         :data-testid="testId ? `${testId}-picker` : undefined"
         @input="onPickerInput"
       />
@@ -130,7 +133,7 @@ onBeforeUnmount(() => {
           max="100"
           step="1"
           :value="alphaPercent"
-          :aria-label="`${label} opacity`"
+          :aria-label="formatMessage(messages.colorOpacity, { label: resolvedLabel })"
           :data-testid="testId ? `${testId}-alpha` : undefined"
           @input="onAlphaInput"
         />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import ColorField from './ColorField.vue';
 import LinkEditor from './LinkEditor.vue';
@@ -19,8 +19,10 @@ import {
   type TextBlockFormat,
 } from '../textEditing.js';
 import type { LinkTarget, TextFormat } from '@openmailbuilder/core';
+import { useEditorMessages } from '../messages.js';
 
 const props = defineProps<{ blockId: string }>();
+const messages = useEditorMessages();
 
 const linkOpen = ref(false);
 const toolbarEl = ref<HTMLElement | null>(null);
@@ -66,15 +68,18 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKeydown, true);
 });
 
-const blockTypeOptions: Array<{ value: TextBlockFormat; label: string }> = [
-  { value: 'p', label: 'Paragraph' },
-  { value: 'h1', label: 'Heading 1' },
-  { value: 'h2', label: 'Heading 2' },
-  { value: 'h3', label: 'Heading 3' },
-  { value: 'h4', label: 'Heading 4' },
-  { value: 'h5', label: 'Heading 5' },
-  { value: 'h6', label: 'Heading 6' },
-];
+const blockTypeOptions = computed<Array<{ value: TextBlockFormat; label: string }>>(() => {
+  const copy = messages.value;
+  return [
+    { value: 'p', label: copy.paragraph },
+    { value: 'h1', label: copy.heading1 },
+    { value: 'h2', label: copy.heading2 },
+    { value: 'h3', label: copy.heading3 },
+    { value: 'h4', label: copy.heading4 },
+    { value: 'h5', label: copy.heading5 },
+    { value: 'h6', label: copy.heading6 },
+  ];
+});
 
 function guard(): boolean {
   return activeTextBlockId.value === props.blockId;
@@ -153,13 +158,13 @@ function clearFormatting() {
     ref="toolbarEl"
     class="omb-inline-toolbar"
     role="toolbar"
-    aria-label="Inline text formatting"
+    :aria-label="messages.inlineTextFormatting"
     data-testid="inline-text-toolbar"
   >
     <select
       class="omb-inline-select"
       :value="textFormatState.blockType"
-      aria-label="Text style"
+      :aria-label="messages.textStyle"
       data-testid="inline-block-type"
       @change="onBlockTypeChange"
     >
@@ -174,7 +179,7 @@ function clearFormatting() {
       max="96"
       step="1"
       :value="textFormatState.fontSize"
-      aria-label="Font size"
+      :aria-label="messages.fontSize"
       data-testid="inline-font-size"
       @input="onFontSizeInput"
     />
@@ -184,8 +189,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.bold }"
       :aria-pressed="textFormatState.bold"
-      title="Bold"
-      aria-label="Bold"
+      :title="messages.bold"
+      :aria-label="messages.bold"
       data-testid="inline-format-bold"
       @mousedown.prevent
       @click="runFormat('bold')"
@@ -197,8 +202,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.italic }"
       :aria-pressed="textFormatState.italic"
-      title="Italic"
-      aria-label="Italic"
+      :title="messages.italic"
+      :aria-label="messages.italic"
       data-testid="inline-format-italic"
       @mousedown.prevent
       @click="runFormat('italic')"
@@ -210,8 +215,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.underline }"
       :aria-pressed="textFormatState.underline"
-      title="Underline"
-      aria-label="Underline"
+      :title="messages.underline"
+      :aria-label="messages.underline"
       data-testid="inline-format-underline"
       @mousedown.prevent
       @click="runFormat('underline')"
@@ -223,8 +228,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.strikethrough }"
       :aria-pressed="textFormatState.strikethrough"
-      title="Strikethrough"
-      aria-label="Strikethrough"
+      :title="messages.strikethrough"
+      :aria-label="messages.strikethrough"
       data-testid="inline-format-strikethrough"
       @mousedown.prevent
       @click="runFormat('strikethrough')"
@@ -236,8 +241,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.superscript }"
       :aria-pressed="textFormatState.superscript"
-      title="Superscript"
-      aria-label="Superscript"
+      :title="messages.superscript"
+      :aria-label="messages.superscript"
       data-testid="inline-format-superscript"
       @mousedown.prevent
       @click="runFormat('superscript')"
@@ -249,8 +254,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.subscript }"
       :aria-pressed="textFormatState.subscript"
-      title="Subscript"
-      aria-label="Subscript"
+      :title="messages.subscript"
+      :aria-label="messages.subscript"
       data-testid="inline-format-subscript"
       @mousedown.prevent
       @click="runFormat('subscript')"
@@ -263,8 +268,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.align === 'left' }"
       :aria-pressed="textFormatState.align === 'left'"
-      title="Align left"
-      aria-label="Align left"
+      :title="messages.alignLeft"
+      :aria-label="messages.alignLeft"
       data-testid="inline-align-left"
       @mousedown.prevent
       @click="onAlign('left')"
@@ -276,8 +281,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.align === 'center' }"
       :aria-pressed="textFormatState.align === 'center'"
-      title="Align center"
-      aria-label="Align center"
+      :title="messages.alignCenter"
+      :aria-label="messages.alignCenter"
       data-testid="inline-align-center"
       @mousedown.prevent
       @click="onAlign('center')"
@@ -289,8 +294,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.align === 'right' }"
       :aria-pressed="textFormatState.align === 'right'"
-      title="Align right"
-      aria-label="Align right"
+      :title="messages.alignRight"
+      :aria-label="messages.alignRight"
       data-testid="inline-align-right"
       @mousedown.prevent
       @click="onAlign('right')"
@@ -302,8 +307,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.list === 'ul' }"
       :aria-pressed="textFormatState.list === 'ul'"
-      title="Bulleted list"
-      aria-label="Bulleted list"
+      :title="messages.bulletedList"
+      :aria-label="messages.bulletedList"
       data-testid="inline-list-ul"
       @mousedown.prevent
       @click="onList('ul')"
@@ -315,8 +320,8 @@ function clearFormatting() {
       class="omb-inline-btn"
       :class="{ active: textFormatState.list === 'ol' }"
       :aria-pressed="textFormatState.list === 'ol'"
-      title="Numbered list"
-      aria-label="Numbered list"
+      :title="messages.numberedList"
+      :aria-label="messages.numberedList"
       data-testid="inline-list-ol"
       @mousedown.prevent
       @click="onList('ol')"
@@ -327,15 +332,15 @@ function clearFormatting() {
     <ColorField
       compact
       :model-value="textFormatState.color"
-      label="Text color"
+      :label="messages.textColor"
       test-id="inline-color"
       @update:model-value="onTextColor"
     />
-    <div class="omb-inline-color-mark" title="Text background color">
+    <div class="omb-inline-color-mark" :title="messages.textBackgroundColor">
       <ColorField
         compact
         :model-value="textFormatState.backgroundColor"
-        label="Text background color"
+        :label="messages.textBackgroundColor"
         test-id="inline-highlight"
         @update:model-value="onBackgroundColor"
       />
@@ -348,8 +353,8 @@ function clearFormatting() {
         :class="{ active: linkOpen }"
         :aria-expanded="linkOpen"
         aria-haspopup="dialog"
-        title="Link"
-        aria-label="Link"
+        :title="messages.link"
+        :aria-label="messages.link"
         data-testid="inline-format-link"
         @mousedown.prevent
         @click="toggleLink"
@@ -360,7 +365,7 @@ function clearFormatting() {
         <LinkEditor
           compact
           show-action
-          action-label="Apply"
+          :action-label="messages.apply"
           test-id-prefix="inline-link"
           url-test-id="inline-link-input"
           button-test-id="inline-link-apply"
@@ -377,8 +382,8 @@ function clearFormatting() {
     <button
       type="button"
       class="omb-inline-btn"
-      title="Clear formatting"
-      aria-label="Clear formatting"
+      :title="messages.clearFormatting"
+      :aria-label="messages.clearFormatting"
       data-testid="inline-clear-format"
       @mousedown.prevent
       @click="clearFormatting"

@@ -73,6 +73,85 @@ describe('editor configuration UI', () => {
     wrapper.unmount();
   });
 
+  it('applies text direction and language for RTL and pseudo-locales', async () => {
+    let n = 0;
+    const rtlEditor = createBrowserEditor({
+      idGenerator: (prefix) => `${prefix}-${++n}`,
+      config: { localization: { locale: 'ar' } },
+    });
+    const rtl = mount(EmailEditor, {
+      props: { editor: rtlEditor, autosave: false },
+      attachTo: document.body,
+    });
+    const rtlShell = rtl.find('[data-testid="email-editor"]');
+    expect(rtlShell.attributes('dir')).toBe('rtl');
+    expect(rtlShell.attributes('lang')).toBe('ar');
+    expect(rtlShell.attributes('data-direction')).toBe('rtl');
+    expect(rtl.find('[data-testid="export-html-btn"]').text()).toContain('Export HTML');
+    rtl.unmount();
+
+    const pseudoEditor = createBrowserEditor({
+      idGenerator: (prefix) => `${prefix}-${++n}`,
+      config: { localization: { locale: 'en-XA' } },
+    });
+    const pseudo = mount(EmailEditor, {
+      props: { editor: pseudoEditor, autosave: false },
+      attachTo: document.body,
+    });
+    expect(pseudo.find('[data-testid="email-editor"]').attributes('dir')).toBe('ltr');
+    expect(pseudo.find('[data-testid="export-html-btn"]').text()).toContain('⟦Éxpórt');
+    pseudo.unmount();
+
+    const spanishEditor = createBrowserEditor({
+      idGenerator: (prefix) => `${prefix}-${++n}`,
+      config: { localization: { locale: 'es', direction: 'rtl' } },
+    });
+    const spanish = mount(EmailEditor, {
+      props: { editor: spanishEditor, autosave: false },
+      attachTo: document.body,
+    });
+    expect(spanish.find('[data-testid="email-editor"]').attributes('dir')).toBe('rtl');
+    expect(spanish.find('[data-testid="email-editor"]').attributes('lang')).toBe('es');
+    spanish.unmount();
+  });
+
+  it('localizes link types, condition operators and social networks', async () => {
+    let n = 0;
+    const editor = createBrowserEditor({
+      idGenerator: (prefix) => `${prefix}-${++n}`,
+      config: { localization: { locale: 'es' } },
+    });
+    const wrapper = mount(EmailEditor, {
+      props: { editor, autosave: false },
+      attachTo: document.body,
+    });
+    await wrapper.find('[data-testid="palette-button"]').trigger('click');
+    const linkTypes = wrapper
+      .findAll('[data-testid="button-link-type"] option')
+      .map((option) => option.text());
+    expect(linkTypes).toContain('Correo');
+    expect(linkTypes).toContain('Teléfono');
+
+    await wrapper.find('[data-testid="condition-add"]').trigger('click');
+    const operators = wrapper
+      .findAll('[data-testid="prop-condition-operator"] option')
+      .map((option) => option.text());
+    expect(operators).toContain('Igual a');
+    expect(operators).toContain('Existe');
+    expect(wrapper.find('[data-testid="block-condition-badge"]').attributes('title')).toBe(
+      'Condición: first_name Existe',
+    );
+
+    await wrapper.find('[data-testid="palette-social"]').trigger('click');
+    expect(wrapper.find('[data-block-type="social"]').text()).toContain('Sitio web');
+    const networks = wrapper
+      .findAll('[data-testid="prop-social-link-network-0"] option')
+      .map((option) => option.text());
+    expect(networks[0]).toBe('Sitio web');
+    expect(networks).toContain('LinkedIn');
+    wrapper.unmount();
+  });
+
   it('applies configured defaults and enforces block, row and tool restrictions', async () => {
     let n = 0;
     const editor = createBrowserEditor({

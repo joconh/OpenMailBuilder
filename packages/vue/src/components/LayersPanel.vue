@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import type { Block, Editor, EditorState } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
+import { formatMessage, useEditorMessages } from '../messages.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 const emit = defineEmits<{ (e: 'delete-row', id: string): void }>();
@@ -21,6 +22,7 @@ interface LayerItem {
   ariaLabel: string;
 }
 
+const messages = useEditorMessages();
 const collapsed = ref<Record<string, boolean>>({});
 const activeKey = ref<string | null>(null);
 const treeEl = ref<HTMLElement | null>(null);
@@ -42,27 +44,31 @@ function stripTags(html: string): string {
 }
 
 function blockLabel(block: Block): string {
+  const copy = messages.value;
   switch (block.type) {
     case 'text':
-      return stripTags(block.content).slice(0, 36) || 'Empty text';
+      return stripTags(block.content).slice(0, 36) || copy.emptyText;
     case 'image':
-      return block.alt || 'Image';
+      return block.alt || copy.blockImage;
     case 'button':
-      return block.text || 'Button';
+      return block.text || copy.blockButton;
     case 'divider':
-      return 'Divider';
+      return copy.blockDivider;
     case 'spacer':
-      return `Spacer ${block.height}px`;
+      return formatMessage(copy.spacerLabel, { height: block.height });
     case 'html':
-      return 'HTML';
+      return copy.blockHtml;
     case 'menu':
-      return `Menu (${block.items.length})`;
+      return formatMessage(copy.menuLabel, { count: block.items.length });
     case 'table':
-      return `Table ${block.headers.length}×${block.rows.length}`;
+      return formatMessage(copy.tableLabel, {
+        columns: block.headers.length,
+        rows: block.rows.length,
+      });
     case 'social':
-      return `Social (${block.links.length})`;
+      return formatMessage(copy.socialLabel, { count: block.links.length });
     case 'video':
-      return block.thumbnailAlt || 'Video';
+      return block.thumbnailAlt || copy.blockVideo;
     case 'custom':
       return block.label || block.name;
   }
@@ -75,8 +81,12 @@ const items = computed(() => {
     const rowIndex = out.filter((item) => item.type === 'row').length;
     const rowKey = `row:${row.id}`;
     const rowBlocks = row.columns.reduce((sum, column) => sum + column.blocks.length, 0);
-    const rowLabel = `Row ${rowIndex + 1}`;
-    const rowMeta = `${row.columns.length} col · ${rowBlocks} blocks`;
+    const copy = messages.value;
+    const rowLabel = formatMessage(copy.rowLabel, { index: rowIndex + 1 });
+    const rowMeta = formatMessage(copy.rowMeta, {
+      columns: row.columns.length,
+      blocks: rowBlocks,
+    });
     out.push({
       key: rowKey,
       type: 'row',
@@ -88,14 +98,21 @@ const items = computed(() => {
       icon: 'rows',
       hasChildren: row.columns.length > 0,
       selected: selected?.kind === 'row' && selected.id === row.id,
-      ariaLabel: `${rowLabel}, ${row.columns.length} columns, ${rowBlocks} blocks`,
+      ariaLabel: formatMessage(copy.rowAria, {
+        label: rowLabel,
+        columns: row.columns.length,
+        blocks: rowBlocks,
+      }),
     });
     if (!isExpanded(rowKey)) continue;
 
     row.columns.forEach((column, columnIndex) => {
       const columnKey = `col:${column.id}`;
-      const columnLabel = `Column ${columnIndex + 1}`;
-      const columnMeta = `${column.width}% · ${column.blocks.length} blocks`;
+      const columnLabel = formatMessage(copy.columnLabel, { index: columnIndex + 1 });
+      const columnMeta = formatMessage(copy.columnMeta, {
+        width: column.width,
+        blocks: column.blocks.length,
+      });
       out.push({
         key: columnKey,
         type: 'column',
@@ -108,7 +125,11 @@ const items = computed(() => {
         parentKey: rowKey,
         hasChildren: column.blocks.length > 0,
         selected: selected?.kind === 'column' && selected.id === column.id,
-        ariaLabel: `${columnLabel}, ${column.width}% width, ${column.blocks.length} blocks`,
+        ariaLabel: formatMessage(copy.columnAria, {
+          label: columnLabel,
+          width: column.width,
+          blocks: column.blocks.length,
+        }),
       });
       if (!isExpanded(columnKey)) return;
 
@@ -126,7 +147,11 @@ const items = computed(() => {
           parentKey: columnKey,
           hasChildren: false,
           selected: selected?.kind === 'block' && selected.id === block.id,
-          ariaLabel: `${block.type} block ${blockIndex + 1}: ${label}`,
+          ariaLabel: formatMessage(messages.value.blockAria, {
+            type: block.type,
+            index: blockIndex + 1,
+            label,
+          }),
         });
       });
     });
@@ -210,16 +235,16 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
 <template>
   <div class="omb-layers" data-testid="layers-panel">
     <div class="omb-panel-header-row">
-      <h3 class="omb-panel-title">Layers</h3>
-      <span class="omb-panel-hint">{{ items.length }} items</span>
+      <h3 class="omb-panel-title">{{ messages.layers }}</h3>
+      <span class="omb-panel-hint">{{ formatMessage(messages.layersItems, { count: items.length }) }}</span>
     </div>
-    <p v-if="items.length === 0" class="omb-panel-hint">No rows yet.</p>
+    <p v-if="items.length === 0" class="omb-panel-hint">{{ messages.noRowsYet }}</p>
     <div
       v-else
       ref="treeEl"
       class="omb-tree"
       role="tree"
-      aria-label="Email layers"
+      :aria-label="messages.emailLayers"
       data-testid="layers-tree"
     >
       <div
@@ -245,7 +270,7 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
           type="button"
           class="omb-tree-toggle"
           tabindex="-1"
-          :aria-label="`${isExpanded(item.key) ? 'Collapse' : 'Expand'} ${item.label}`"
+          :aria-label="`${isExpanded(item.key) ? messages.collapse : messages.expand} ${item.label}`"
           :data-testid="`layer-toggle-${item.id}`"
           @click.stop="toggle(item.key)"
         >
@@ -260,8 +285,8 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
             v-if="item.index > 0"
             type="button"
             class="omb-tree-action"
-            title="Move row up"
-            aria-label="Move row up"
+            :title="messages.moveRowUp"
+            :aria-label="messages.moveRowUp"
             :data-testid="`layer-row-up-${item.id}`"
             @click.stop="editor.moveRow(item.id, item.index - 1)"
           >
@@ -271,8 +296,8 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
             v-if="item.index < state.design.rows.length - 1"
             type="button"
             class="omb-tree-action"
-            title="Move row down"
-            aria-label="Move row down"
+            :title="messages.moveRowDown"
+            :aria-label="messages.moveRowDown"
             :data-testid="`layer-row-down-${item.id}`"
             @click.stop="editor.moveRow(item.id, item.index + 1)"
           >
@@ -281,8 +306,8 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
           <button
             type="button"
             class="omb-tree-action omb-danger"
-            title="Delete row"
-            aria-label="Delete row"
+            :title="messages.deleteRow"
+            :aria-label="messages.deleteRow"
             :data-testid="`layer-row-delete-${item.id}`"
             @click.stop="emit('delete-row', item.id)"
           >

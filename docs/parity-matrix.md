@@ -2,7 +2,8 @@
 
 This document compares OpenMailBuilder with Unlayer- and Stripo-class hosted
 email builders, records what is intentionally different for a local-first
-component library, and locks the scope of parity work items PAR-2 through PAR-7.
+component library, and locks the scope of parity work items PAR-2 through PAR-7
+and I18N-1.
 
 ## Scope principles
 
@@ -49,7 +50,7 @@ planned for the library.
 | Preview & testing | Preview and test sending | Sandboxed preview with desktop/mobile, dark preview translation, sample merge data, JSON/HTML/plain-text export; send-test action only with `sendTestPort` | Hosted preview links, test sends, share preview, notes | **Partial** → UX-7 delivered port/preview; share/notes remain **Host/Out of scope** unless requested |
 | Export | Email HTML + plain text + JSON | Formatted read-only viewer with line numbers/search/wrap/byte size, export options (minify, inline styles, include plain text, JSON minify), sanitized table-based HTML with inline styles and mobile media query, plain text and multipart MIME output, JSON import preview/validation with schema guidance and line/path errors, versioned JSON import/export | HTML/AMP/PDF/plain text, integrations | **Shipped** via PAR-7 (viewer/options/import preview); HTML/AMP/PDF and service integrations **Host** |
 | Accessibility | Keyboard, ARIA, touch, contrast | Keyboard layers tree, inline editing shortcuts, focus-visible, labels, live regions, contrast tokens, 44px coarse targets | Varies by product | **Shipped** for editor shell; CI automation in QLT-1 |
-| Localization | UI strings and RTL | English/Spanish dictionary foundation, localizable toolbar messages | Multiple locales | **Partial** → I18N-1 completes typed catalogs, full Spanish, pseudo-locale, RTL and lint gate |
+| Localization | UI strings and RTL | Typed complete English/Spanish `EditorMessages` catalogs (639 keys), generated expanded `en-XA` pseudo-locale, locale/direction resolution with RTL shell and mirrored drawers while phone inspect remains a bottom sheet, host dictionaries/per-key overrides, all editor copy localized, and `pnpm lint` catalog/reference gate | Multiple locales | **Shipped** via I18N-1 (hosts add more locales through dictionaries) |
 | Extensibility | Host-owned chrome/actions, ports | Exported canvas/panels/chrome primitives, topbar/sidebar scoped slots, `confirmAction`, stores, uploader, send-test port, custom tools | Integrations/SDK | **Shipped** foundation; docs in DOC-1 |
 | Collaboration | Comments/review/approval, realtime co-editing | None | Team workflows | **Out of scope** for v1 (explicit in README) |
 
@@ -63,6 +64,7 @@ planned for the library.
 | **PAR-5** | Design-level brand kit: global color, font, button, and spacing defaults inherited by new blocks, with override/reset indicators in inspectors. | Extend `EditorDefaults`/configuration with read-only resolved brand styles; new blocks receive defaults; export stays inline-style based. | Brand styles panel, inherited vs overridden indicators, reset-to-default, applied consistently in canvas/preview/export with tests. | P1 |
 | **PAR-6** | Block/control parity delivered as independent vertical slices, in this order: (1) background images and gradients; (2) button icons; (3) mobile column stacking/order; (4) advanced typography and RTL text direction; (5) image crop/focal point; (6) countdown block; (7) product/content card block. Each slice must cover schema, sanitizer, canvas, HTML + plain text, audit validator, inspector, exports, and docs. | Core types/blocks and export payloads; custom-tool conventions preserved. | Each slice is independently shippable with unit/component/E2E tests and no regression to existing blocks. | P2 |
 | **PAR-7** | Export/import UX: formatted read-only viewer with line numbers/search/wrap/byte-size, export options (minify, inline styles, include plain text), import preview/validation with schema guidance and line-level errors. | Extend pure export options in core with defaults preserving existing output; UI options only affect new export calls. | Read-only viewer, options reflected in output, import validation preview, accessible search/wrap controls, copy/download preserved. | P2 |
+| **I18N-1** | Complete typed localization catalogs and RTL: all user-facing editor copy in catalogs, full Spanish, expanded pseudo-locale, locale/direction resolution, logical-property RTL styling and a catalog/reference lint gate. | Core exports typed `EditorMessages`, `EDITOR_MESSAGES(_EN/_ES/_PSEUDO)`, `PSEUDO_LOCALE`, `createPseudoMessages`, `isRtlLocale`, `resolveEditorMessages` and `resolveEditorDirection`; `localization` config keeps dictionaries/per-key overrides. | Complete en/es/pseudo catalogs, RTL shell/drawers/phone bottom sheet, localization component and E2E coverage, size-budget review. | P1 |
 
 ## Explicit non-goals and host-owned capabilities
 
@@ -80,7 +82,7 @@ planned for the library.
 
 1. **PAR-1** (this document) — signed scope.
 2. **PAR-2**, **PAR-3**, **PAR-4**, **PAR-5**, **PAR-7**, **I18N-1** — library
-   features and release usability.
+   features and release usability (all shipped).
 3. **PAR-6 slices** — block/control parity in the order above.
 4. **QLT-1 / QLT-2 / DOC-1** — quality gates, explicit budget review, and public
    documentation/playground before the versioned release.

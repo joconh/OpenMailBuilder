@@ -7,7 +7,6 @@ import {
   safeLinkUrl,
   sanitizeRichHtml,
   socialIconDataUrl,
-  socialNetworkLabel,
   type Block,
   type CustomBlock,
   type Design,
@@ -16,6 +15,7 @@ import {
   type LinkBehavior,
 } from '@openmailbuilder/core';
 import { computeResizedWidth } from '../resize.js';
+import { formatMessage, localizedSocialNetworkLabel, useEditorMessages } from '../messages.js';
 import InlineTextToolbar from './InlineTextToolbar.vue';
 import {
   activeTextBlockId,
@@ -27,6 +27,7 @@ import {
 } from '../textEditing.js';
 
 const props = defineProps<{ block: Block; design: Design; editor: Editor; state: EditorState }>();
+const messages = useEditorMessages();
 
 const textBlock = computed(() => (props.block.type === 'text' ? props.block : null));
 const imageBlock = computed(() => (props.block.type === 'image' ? props.block : null));
@@ -315,7 +316,7 @@ const socialLinks = computed(() => {
       return {
         key: `${link.network}-${index}`,
         href: safeLinkUrl(link.url),
-        label: socialNetworkLabel(link.network),
+        label: localizedSocialNetworkLabel(messages.value, link.network),
         iconSrc,
         attrs: linkBehaviorAttrs(link),
       };
@@ -850,7 +851,7 @@ watch(
 
 onMounted(() => {
   if (textBlock.value && isSelected.value) {
-    const isPlaceholder = textBlock.value.content === 'Write something…';
+    const isPlaceholder = textBlock.value.content === messages.value.writeSomething;
     void startEditing({ selectAll: isPlaceholder });
   }
 });
@@ -871,7 +872,7 @@ onBeforeUnmount(() => {
       :style="textStyle"
       role="textbox"
       aria-multiline="true"
-      :aria-label="'Text block content'"
+      :aria-label="messages.textBlockContent"
       :aria-readonly="!editing"
       tabindex="0"
       :contenteditable="editing ? 'true' : 'false'"
@@ -904,8 +905,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="omb-image-resize-handle is-left"
-          title="Drag to resize image"
-          aria-label="Resize image from left"
+          :title="messages.dragToResize"
+          :aria-label="messages.resizeImageFromLeft"
           data-testid="image-resize-handle-left"
           @click.stop
           @pointerdown.stop.prevent="startImageResize($event, -1)"
@@ -913,8 +914,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="omb-image-resize-handle is-right"
-          title="Drag to resize image"
-          aria-label="Resize image from right"
+          :title="messages.dragToResize"
+          :aria-label="messages.resizeImageFromRight"
           data-testid="image-resize-handle"
           @click.stop
           @pointerdown.stop.prevent="startImageResize($event, 1)"
@@ -931,7 +932,7 @@ onBeforeUnmount(() => {
         :class="{ 'is-editing': isEditingLabel({ kind: 'image-caption' }) }"
         role="textbox"
         aria-multiline="false"
-        aria-label="Image caption"
+        :aria-label="messages.imageCaption"
         :aria-readonly="!isEditingLabel({ kind: 'image-caption' })"
         :contenteditable="isEditingLabel({ kind: 'image-caption' }) ? 'true' : 'false'"
         tabindex="0"
@@ -950,7 +951,7 @@ onBeforeUnmount(() => {
         :class="{ 'is-editing': isEditingLabel({ kind: 'button-text' }) }"
         role="textbox"
         aria-multiline="false"
-        aria-label="Button label"
+        :aria-label="messages.buttonLabel"
         :aria-readonly="!isEditingLabel({ kind: 'button-text' })"
         :contenteditable="isEditingLabel({ kind: 'button-text' }) ? 'true' : 'false'"
         tabindex="0"
@@ -1018,7 +1019,7 @@ onBeforeUnmount(() => {
   </div>
 
   <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle">
-    <nav :style="menuListStyle" aria-label="Email menu" @click.prevent>
+    <nav :style="menuListStyle" :aria-label="messages.emailMenu" @click.prevent>
       <template v-for="(item, index) in menuItems" :key="item.key">
         <a v-if="item.href" :href="item.href" :style="menuLinkStyle" v-bind="item.attrs" draggable="false">
           <span
@@ -1026,7 +1027,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-editing': isEditingLabel({ kind: 'menu-label', index }) }"
             role="textbox"
             aria-multiline="false"
-            :aria-label="`Menu item ${index + 1} label`"
+            :aria-label="formatMessage(messages.menuItemLabel, { index: index + 1 })"
             :aria-readonly="!isEditingLabel({ kind: 'menu-label', index })"
             :contenteditable="
               isEditingLabel({ kind: 'menu-label', index }) ? 'true' : 'false'
@@ -1044,7 +1045,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-editing': isEditingLabel({ kind: 'menu-label', index }) }"
             role="textbox"
             aria-multiline="false"
-            :aria-label="`Menu item ${index + 1} label`"
+            :aria-label="formatMessage(messages.menuItemLabel, { index: index + 1 })"
             :aria-readonly="!isEditingLabel({ kind: 'menu-label', index })"
             :contenteditable="
               isEditingLabel({ kind: 'menu-label', index }) ? 'true' : 'false'
@@ -1070,7 +1071,7 @@ onBeforeUnmount(() => {
               :class="{ 'is-editing': isEditingLabel({ kind: 'table-header', column: i }) }"
               role="textbox"
               aria-multiline="false"
-              :aria-label="`Table column ${i + 1} header`"
+              :aria-label="formatMessage(messages.tableColumnHeader, { index: i + 1 })"
               :aria-readonly="!isEditingLabel({ kind: 'table-header', column: i })"
               :contenteditable="
                 isEditingLabel({ kind: 'table-header', column: i }) ? 'true' : 'false'
@@ -1094,7 +1095,7 @@ onBeforeUnmount(() => {
               }"
               role="textbox"
               aria-multiline="false"
-              :aria-label="`Table cell row ${r + 1}, column ${c + 1}`"
+              :aria-label="formatMessage(messages.tableCell, { row: r + 1, column: c + 1 })"
               :aria-readonly="
                 !isEditingLabel({ kind: 'table-cell', row: r, column: c })
               "

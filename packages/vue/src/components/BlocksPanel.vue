@@ -10,37 +10,48 @@ import {
 import AppIcon from './AppIcon.vue';
 import { applyDrop, resolveDropTarget } from '../dnd.js';
 import { dropHint, endDrag, startDrag, startPointerDrag } from '../drag.js';
+import { formatMessage, useEditorMessages } from '../messages.js';
 
 const props = defineProps<{ editor: Editor; state: EditorState }>();
 
-const builtInBlocks: { type: BuiltInBlockType; label: string; icon: string }[] = [
-  { type: 'text', label: 'Text', icon: 'text' },
-  { type: 'image', label: 'Image', icon: 'image' },
-  { type: 'button', label: 'Button', icon: 'button' },
-  { type: 'divider', label: 'Divider', icon: 'divider' },
-  { type: 'spacer', label: 'Spacer', icon: 'spacer' },
-  { type: 'html', label: 'HTML', icon: 'html' },
-  { type: 'menu', label: 'Menu', icon: 'menu' },
-  { type: 'table', label: 'Table', icon: 'table' },
-  { type: 'social', label: 'Social', icon: 'social' },
-  { type: 'video', label: 'Video', icon: 'video' },
+const builtInBlocks: { type: BuiltInBlockType; labelKey: keyof ReturnType<typeof useEditorMessages>['value']; icon: string }[] = [
+  { type: 'text', labelKey: 'blockText', icon: 'text' },
+  { type: 'image', labelKey: 'blockImage', icon: 'image' },
+  { type: 'button', labelKey: 'blockButton', icon: 'button' },
+  { type: 'divider', labelKey: 'blockDivider', icon: 'divider' },
+  { type: 'spacer', labelKey: 'blockSpacer', icon: 'spacer' },
+  { type: 'html', labelKey: 'blockHtml', icon: 'html' },
+  { type: 'menu', labelKey: 'blockMenu', icon: 'menu' },
+  { type: 'table', labelKey: 'blockTable', icon: 'table' },
+  { type: 'social', labelKey: 'blockSocial', icon: 'social' },
+  { type: 'video', labelKey: 'blockVideo', icon: 'video' },
 ];
 
-const layouts = [
-  { columns: 1, label: '1 column' },
-  { columns: 2, label: '2 columns' },
-  { columns: 3, label: '3 columns' },
-  { columns: 4, label: '4 columns' },
-];
+const layoutCounts = [1, 2, 3, 4] as const;
+const layoutLabelKeys = {
+  1: 'oneColumn',
+  2: 'twoColumns',
+  3: 'threeColumns',
+  4: 'fourColumns',
+} as const;
 
 const config = props.editor.getConfig();
-const messages = config.messages;
+const messages = useEditorMessages();
+const layouts = computed(() =>
+  layoutCounts.map((columns) => ({
+    columns,
+    label: messages.value[layoutLabelKeys[columns]],
+  })),
+);
 const availableBuiltInBlocks = computed(() => {
   void props.state;
-  return builtInBlocks.filter((item) =>
-    isBlockTypeAllowed(config.restrictions, item.type),
-  );
+  return builtInBlocks
+    .filter((item) => isBlockTypeAllowed(config.restrictions, item.type))
+    .map((item) => ({ ...item, label: messages.value[item.labelKey] }));
 });
+function addRowAria(label: string): string {
+  return formatMessage(messages.value.addRowAria, { label });
+}
 const tools = computed(() => {
   void props.state;
   const mode = props.editor.getDisplayMode();
@@ -124,7 +135,7 @@ function pointerDragBlock(event: PointerEvent, blockType: string) {
         type="button"
         class="omb-layout-btn"
         :data-testid="`add-row-${layout.columns}`"
-        :aria-label="`Add ${layout.label} row`"
+        :aria-label="addRowAria(layout.label)"
         :disabled="!canAddRow"
         @click="editor.addRow(layout.columns)"
       >

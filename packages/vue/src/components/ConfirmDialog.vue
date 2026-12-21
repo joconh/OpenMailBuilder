@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { ConfirmActionRequest } from '../confirm.js';
+import { useEditorMessages } from '../messages.js';
 
 const props = defineProps<{ request: ConfirmActionRequest }>();
 const emit = defineEmits<{ (e: 'confirm'): void; (e: 'cancel'): void }>();
+const messages = useEditorMessages();
 
 const dialogEl = ref<HTMLElement | null>(null);
 let previouslyFocused: HTMLElement | null = null;
@@ -84,7 +86,7 @@ void props;
           data-testid="confirm-cancel"
           @click="emit('cancel')"
         >
-          {{ request.cancelLabel ?? 'Cancel' }}
+          {{ request.cancelLabel ?? messages.cancel }}
         </button>
         <button
           type="button"
@@ -93,7 +95,7 @@ void props;
           data-testid="confirm-accept"
           @click="emit('confirm')"
         >
-          {{ request.confirmLabel ?? 'Confirm' }}
+          {{ request.confirmLabel ?? messages.confirm }}
         </button>
       </div>
     </div>
