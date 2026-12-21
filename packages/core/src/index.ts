@@ -8,6 +8,8 @@ export * from './custom-tools.js';
 export * from './config.js';
 export * from './brand.js';
 export * from './design.js';
+export * from './export.js';
+export { locateJsonPath, positionToLineColumn } from './json-location.js';
 export * from './sanitize.js';
 export * from './audit.js';
 export * from './links.js';

@@ -5,6 +5,7 @@ export { default as EmailCanvas } from './components/EmailCanvas.vue';
 export { default as BlocksPanel } from './components/BlocksPanel.vue';
 export { default as PropertiesPanel } from './components/PropertiesPanel.vue';
 export { default as ConfirmDialog } from './components/ConfirmDialog.vue';
+export { default as CodeViewer } from './components/CodeViewer.vue';
 export { default as MediaLibraryDialog } from './components/MediaLibraryDialog.vue';
 export { default as ColorField } from './components/ColorField.vue';
 export { default as LinkEditor } from './components/LinkEditor.vue';

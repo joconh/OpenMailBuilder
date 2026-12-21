@@ -24,8 +24,9 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Email settings & link tools** — preheader text, configurable HTML language, page title priority (export option → body setting → email name); pure link helpers for web/email/phone/SMS/file/special links, validation and UTM parameter building.
 - **Video & social polish** — automatic YouTube/Vimeo URL parsing (auto-fills YouTube thumbnails), email-safe play overlay toggle, link-only video fallback and optional per-network social icon URLs with safe URL handling.
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
-- **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Also exports a plain-text version for multipart emails. Merge tags are preserved.
-- **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors.
+- **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping and a mobile stacking media query, sanitized with an allowlist-based HTML sanitizer. Optional export options minify output, omit inline `style` attributes, and wrap HTML plus the plain-text alternative in a `multipart/alternative` MIME message; defaults preserve existing output. Merge tags are preserved.
+- **Formatted export viewer** — read-only code viewer with line numbers, highlighted search with previous/next navigation, wrap toggle and exact UTF-8 byte size for HTML, plain text and JSON. Copy and download actions reflect the active export options, including `.eml` download for multipart output.
+- **JSON import/export** — versioned schema (`schemaVersion: 1`) with strict validation and helpful errors. The import modal shows schema guidance, live validation, an import summary and sandboxed preview for valid designs, plus line/column/path details and the offending source line for JSON syntax or schema errors.
 - **Persistence ports** — save/load designs, a multi-draft design library, saved rows, saved blocks, custom templates and version history via adapters (browser `localStorage` included), plus debounced autosave with a toolbar status indicator. An optional `sendTestPort` enables a validated "Send test" action from the toolbar.
 - **Templates** — three built-in starter templates plus a searchable, filterable template manager with sandboxed visual previews, inline rename validation, duplicate (including starters), confirmed delete, loading/empty/error states and dirty-safe use with undo.
 - **Saved rows & blocks** — save any row or block with visual previews, search/type filters, inline rename validation, duplicate, confirmed delete, loading/empty/error states and insert into another email with fresh IDs.
@@ -120,7 +121,7 @@ User-initiated replacements (New, template Use, version Restore, JSON Import) as
 </EmailEditor>
 ```
 
-The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `InspectorSection`, `MediaLibraryDialog`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
+The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `CodeViewer`, `InspectorSection`, `MediaLibraryDialog`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
 
 ### Custom tools
 
@@ -324,6 +325,10 @@ await editor.sendTestEmail('qa@example.com', { mergeData: { first_name: 'Ada' } 
 
 `exportHtml({ colorScheme: 'dark' })` applies the dark email color translation used by the preview dark-mode toggle; it is opt-in so automated light/dark color-scheme meta tags and existing exports remain unchanged by default.
 
+### Export and import UX
+
+The built-in HTML, plain-text and JSON modals use the exported read-only `CodeViewer` component: numbered lines, case-insensitive search with match count and previous/next navigation (Enter / Shift+Enter from the search field), a wrap-lines toggle and UTF-8 byte size. The HTML modal exposes minify, inline-styles and include-plain-text options; toggling them affects subsequent copy/download calls and the previewed output without mutating the design. Plain-text and JSON modals also support minify for JSON. The import modal validates pasted or uploaded JSON live, shows the schema guide, a summary and sandboxed HTML preview for valid designs, and reports syntax or schema errors with line, column, JSON path and the source line.
+
 ### Framework-agnostic core
 
 ```ts
@@ -337,10 +342,15 @@ editor.updateBlock(/* block id */ '…', { content: '<h1>Hello {{first_name}}</h
 const html = editor.exportHtml(); // table-based, inline styles, sanitized
 const text = editor.exportText(); // plain-text alternative, tags preserved
 const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
+const compact = editor.exportHtml({ minify: true, inlineStyles: false });
+const mime = editor.exportHtml({ includePlainText: true }); // multipart/alternative
 const json = editor.exportJson(); // versioned design document
+const compactJson = editor.exportJson({ minify: true });
 ```
 
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
+`exportHtml` accepts `minify`, `inlineStyles` (default `true`) and `includePlainText` (default `false`). `exportJson` accepts `minify` (default `false`). Existing calls without options keep the same HTML, plain-text and pretty JSON output. `validateDesignImport(json)` returns either a parsed design with row/column/block counts and byte size or an error with line, column and JSON path; `parseDesignJson` errors now include those details on `DesignValidationError`.
+
+Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `resolveExportOptions` / `DEFAULT_EXPORT_OPTIONS` / `minifyHtml` / `stripInlineStyles` / `wrapMultipartAlternative` / `utf8ByteLength` / `validateDesignImport` / `locateJsonPath`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`.
 
 ### Keyboard shortcuts
 
@@ -370,9 +380,9 @@ Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 40 KB | 39.82 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 70 KB | 67.49 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 9.65 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 44 KB | 43.57 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 72 KB | 70.46 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 10.46 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

@@ -2,6 +2,8 @@ import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
+import { minifyHtml, stripInlineStyles, wrapMultipartAlternative } from './export.js';
+import { renderEmailText } from './plain-text.js';
 import { applyDisplayConditions } from './personalization.js';
 import { parseVideoUrl, resolveVideoThumbnail } from './video.js';
 import { sanitizeRichHtml } from './sanitize.js';
@@ -539,5 +541,11 @@ ${rows}
 </html>
 `;
   const rendered = applyMergeTags(html, options.mergeData);
-  return options.colorScheme === 'dark' ? applyDarkColorScheme(rendered) : rendered;
+  let output = options.colorScheme === 'dark' ? applyDarkColorScheme(rendered) : rendered;
+  if (options.inlineStyles === false) output = stripInlineStyles(output);
+  if (options.minify) output = minifyHtml(output);
+  if (options.includePlainText) {
+    output = wrapMultipartAlternative(output, renderEmailText(design, options));
+  }
+  return output;
 }

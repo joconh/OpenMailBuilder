@@ -7,6 +7,7 @@ import {
   createRow,
   findBlock,
   parseDesignJson,
+  validateDesignImport,
   renderEmailHtml,
   type AuditIssue,
   type CustomBlock,
@@ -24,6 +25,7 @@ import AppIcon from './AppIcon.vue';
 import BlocksPanel from './BlocksPanel.vue';
 import LayersPanel from './LayersPanel.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
+import CodeViewer from './CodeViewer.vue';
 import EmailCanvas from './EmailCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
 import { createBrowserEditor } from '../createBrowserEditor.js';
@@ -232,9 +234,37 @@ function syncPreviewModeToViewport() {
   if (editor.getState().previewMode !== target) editor.setPreviewMode(target);
 }
 
-const exportHtml = computed(() => editor.exportHtml());
+const exportHtmlOptions = reactive({
+  minify: false,
+  inlineStyles: true,
+  includePlainText: false,
+});
+const exportJsonOptions = reactive({ minify: false });
+const exportHtml = computed(() => editor.exportHtml(exportHtmlOptions));
 const exportText = computed(() => editor.exportText());
-const exportJson = computed(() => editor.exportJson());
+const exportJson = computed(() => editor.exportJson(exportJsonOptions));
+const importPreview = computed(() => {
+  if (!importText.value.trim()) return null;
+  return validateDesignImport(importText.value);
+});
+const displayImportError = computed(() => {
+  if (importError.value) return importError.value;
+  if (importPreview.value && !importPreview.value.valid) {
+    return importPreview.value.error ?? messages.invalidDesignJson;
+  }
+  return '';
+});
+const importPreviewHtml = computed(() => {
+  const design = importPreview.value?.valid ? importPreview.value.design : undefined;
+  if (!design) return '';
+  return renderPreviewHtml(design, importPreview.value?.name ?? messages.importPreviewTitle);
+});
+const importErrorLineText = computed(() => {
+  const preview = importPreview.value;
+  if (!preview || preview.valid || preview.line === undefined) return '';
+  const lines = importText.value.replace(/\r\n/g, '\n').split('\n');
+  return lines[preview.line - 1] ?? '';
+});
 const previewTags = computed(() => {
   void state.value;
   const fields = [...collectMergeTags(design.value), ...collectConditionFields(design.value)];
@@ -950,6 +980,10 @@ const topbarActions = {
 };
 
 
+watch(importText, () => {
+  if (importError.value) importError.value = '';
+});
+
 async function applyImport() {
   try {
     const parsed = parseDesignJson(importText.value);
@@ -968,7 +1002,7 @@ async function applyImport() {
     modal.value = null;
     setStatus('Design imported');
   } catch (error) {
-    importError.value = error instanceof Error ? error.message : 'Invalid design JSON';
+    importError.value = error instanceof Error ? error.message : messages.invalidDesignJson;
   }
 }
 
@@ -980,7 +1014,7 @@ async function onImportFile(event: Event) {
     importText.value = await file.text();
     importError.value = '';
   } catch {
-    importError.value = 'Could not read file';
+    importError.value = messages.unreadableFile;
   } finally {
     input.value = '';
   }
@@ -992,7 +1026,11 @@ async function copyCode(content: string) {
 }
 
 function downloadHtml() {
-  downloadTextFile(`${safeFilename.value}.html`, exportHtml.value, 'text/html');
+  if (exportHtmlOptions.includePlainText) {
+    downloadTextFile(`${safeFilename.value}.eml`, exportHtml.value, 'message/rfc822');
+  } else {
+    downloadTextFile(`${safeFilename.value}.html`, exportHtml.value, 'text/html');
+  }
 }
 
 function downloadJson() {
@@ -3001,7 +3039,7 @@ onBeforeUnmount(() => {
       <div
         ref="modalEl"
         class="omb-modal"
-        :class="{ 'omb-modal-wide': modal.type === 'preview' || modal.type === 'version-preview' }"
+        :class="{ 'omb-modal-wide': modal.type === 'preview' || modal.type === 'version-preview' || modal.type === 'export-html' || modal.type === 'export-text' || modal.type === 'export-json' || modal.type === 'import-json' }"
         role="dialog"
         aria-modal="true"
         aria-labelledby="omb-modal-title"
@@ -3013,10 +3051,10 @@ onBeforeUnmount(() => {
           <h2 id="omb-modal-title" v-else-if="modal.type === 'version-preview'">Version preview</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'send-test'">Send test email</h2>
           <h2 id="omb-modal-title" v-else-if="modal.type === 'export-html'">Export HTML</h2>
-          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">Plain-text version</h2>
-          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-json'">Design JSON</h2>
-          <h2 id="omb-modal-title" v-else>Import design JSON</h2>
-          <button type="button" class="omb-icon-btn" aria-label="Close" data-testid="modal-close" @click="closeModal">
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-text'">{{ messages.plainTextVersion }}</h2>
+          <h2 id="omb-modal-title" v-else-if="modal.type === 'export-json'">{{ messages.designJson }}</h2>
+          <h2 id="omb-modal-title" v-else>{{ messages.importTitle }}</h2>
+          <button type="button" class="omb-icon-btn" :aria-label="messages.close" data-testid="modal-close" @click="closeModal">
             <AppIcon name="close" />
           </button>
         </header>
@@ -3112,38 +3150,88 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else-if="modal.type === 'export-html'" class="omb-modal-body">
-          <p class="omb-panel-hint">
-            Table-based, inline-styled HTML ready for your email provider. Merge tags are preserved.
+          <p class="omb-panel-hint">{{ messages.exportHtmlHint }}</p>
+          <div class="omb-export-options" role="group" :aria-label="messages.exportOptions">
+            <label class="omb-toggle">
+              <input
+                v-model="exportHtmlOptions.minify"
+                type="checkbox"
+                data-testid="export-option-minify"
+              />
+              <span>{{ messages.minifyOption }}</span>
+            </label>
+            <label class="omb-toggle">
+              <input
+                v-model="exportHtmlOptions.inlineStyles"
+                type="checkbox"
+                data-testid="export-option-inline-styles"
+              />
+              <span>{{ messages.inlineStylesOption }}</span>
+            </label>
+            <label class="omb-toggle">
+              <input
+                v-model="exportHtmlOptions.includePlainText"
+                type="checkbox"
+                data-testid="export-option-plain-text"
+              />
+              <span>{{ messages.includePlainTextOption }}</span>
+            </label>
+          </div>
+          <p v-if="exportHtmlOptions.includePlainText" class="omb-panel-hint" data-testid="export-plain-text-hint">
+            {{ messages.includePlainTextHint }}
           </p>
-          <textarea
-            class="omb-code-box"
-            readonly
-            aria-label="Exported HTML"
-            data-testid="export-html-code"
-            :value="exportHtml"
+          <CodeViewer
+            :content="exportHtml"
+            :label="messages.exportedHtml"
+            testid="export-html-code"
+            :search-label="`${messages.searchOutput}: ${messages.exportedHtml}`"
+            :wrap-label="messages.wrapLines"
+            :matches-label="messages.searchMatches"
+            :previous-label="messages.previousMatch"
+            :next-label="messages.nextMatch"
+            :no-matches-label="messages.noMatches"
+            :match-of-label="messages.matchOf"
           />
         </div>
 
         <div v-else-if="modal.type === 'export-text'" class="omb-modal-body">
-          <p class="omb-panel-hint">
-            Plain-text alternative for multipart emails. Merge tags are preserved.
-          </p>
-          <textarea
-            class="omb-code-box"
-            readonly
-            aria-label="Plain-text version"
-            data-testid="export-text-code"
-            :value="exportText"
+          <p class="omb-panel-hint">{{ messages.exportTextHint }}</p>
+          <CodeViewer
+            :content="exportText"
+            :label="messages.plainTextVersion"
+            testid="export-text-code"
+            :search-label="`${messages.searchOutput}: ${messages.plainTextVersion}`"
+            :wrap-label="messages.wrapLines"
+            :matches-label="messages.searchMatches"
+            :previous-label="messages.previousMatch"
+            :next-label="messages.nextMatch"
+            :no-matches-label="messages.noMatches"
+            :match-of-label="messages.matchOf"
           />
         </div>
 
         <div v-else-if="modal.type === 'export-json'" class="omb-modal-body">
-          <textarea
-            class="omb-code-box"
-            readonly
-            aria-label="Design JSON"
-            data-testid="export-json-code"
-            :value="exportJson"
+          <div class="omb-export-options" role="group" :aria-label="messages.exportOptions">
+            <label class="omb-toggle">
+              <input
+                v-model="exportJsonOptions.minify"
+                type="checkbox"
+                data-testid="export-json-minify"
+              />
+              <span>{{ messages.minifyOption }}</span>
+            </label>
+          </div>
+          <CodeViewer
+            :content="exportJson"
+            :label="messages.designJson"
+            testid="export-json-code"
+            :search-label="`${messages.searchOutput}: ${messages.designJson}`"
+            :wrap-label="messages.wrapLines"
+            :matches-label="messages.searchMatches"
+            :previous-label="messages.previousMatch"
+            :next-label="messages.nextMatch"
+            :no-matches-label="messages.noMatches"
+            :match-of-label="messages.matchOf"
           />
         </div>
 
@@ -3165,37 +3253,114 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else class="omb-modal-body">
-          <p class="omb-panel-hint">Paste a design JSON document or choose a file.</p>
-          <input
-            type="file"
-            accept="application/json,.json"
-            aria-label="Choose design JSON file"
-            data-testid="import-file"
-            @change="onImportFile"
-          />
-          <textarea
-            v-model="importText"
-            class="omb-code-box"
-            aria-label="Design JSON to import"
-            placeholder="{ &quot;schemaVersion&quot;: 1, ... }"
-            data-testid="import-json-input"
-          />
-          <p v-if="importError" class="omb-error" role="alert" data-testid="import-error">{{ importError }}</p>
+          <div class="omb-import-layout">
+            <div class="omb-import-input-col">
+              <p class="omb-panel-hint">{{ messages.importHint }}</p>
+              <input
+                type="file"
+                accept="application/json,.json"
+                :aria-label="messages.importFileLabel"
+                data-testid="import-file"
+                @change="onImportFile"
+              />
+              <textarea
+                v-model="importText"
+                class="omb-code-box omb-code-input"
+                :aria-label="messages.importInputLabel"
+                placeholder="{ &quot;schemaVersion&quot;: 1, ... }"
+                data-testid="import-json-input"
+              />
+              <p
+                v-if="displayImportError"
+                class="omb-error"
+                role="alert"
+                data-testid="import-error"
+              >
+                {{ displayImportError }}
+              </p>
+              <div
+                v-if="importPreview && !importPreview.valid && importPreview.line !== undefined"
+                class="omb-import-error-location"
+                data-testid="import-error-location"
+              >
+                <span>{{ messages.lineLabel }} {{ importPreview.line }}</span>
+                <span v-if="importPreview.column !== undefined">
+                  · {{ messages.columnLabel }} {{ importPreview.column }}
+                </span>
+                <code v-if="importErrorLineText" data-testid="import-error-line">{{ importPreview.line }} | {{ importErrorLineText }}</code>
+              </div>
+            </div>
+            <aside class="omb-import-side">
+              <section class="omb-import-guide" data-testid="import-schema-guide">
+                <h3>{{ messages.importSchemaGuide }}</h3>
+                <p>{{ messages.importSchemaHint }}</p>
+                <pre aria-hidden="true">{
+  "schemaVersion": 1,
+  "body": { ... },
+  "rows": [ ... ],
+  "mergeTags": []
+}</pre>
+              </section>
+              <section v-if="importPreview" class="omb-import-preview" data-testid="import-preview">
+                <h3>{{ messages.importPreviewTitle }}</h3>
+                <template v-if="importPreview.valid">
+                  <p class="omb-import-valid" data-testid="import-preview-status">
+                    <AppIcon name="check" :size="15" /> {{ messages.importValid }}
+                  </p>
+                  <dl v-if="importPreview.design" class="omb-import-summary">
+                    <div>
+                      <dt>{{ messages.schemaVersionLabel }}</dt>
+                      <dd>{{ importPreview.design.schemaVersion }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ messages.rowsSummary }}</dt>
+                      <dd data-testid="import-preview-rows">{{ importPreview.rows ?? 0 }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ messages.columnsSummary }}</dt>
+                      <dd>{{ importPreview.columns ?? 0 }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ messages.blocksSummary }}</dt>
+                      <dd data-testid="import-preview-blocks">{{ importPreview.blocks ?? 0 }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ messages.bytesSummary }}</dt>
+                      <dd>{{ importPreview.bytes }}</dd>
+                    </div>
+                  </dl>
+                  <iframe
+                    class="omb-import-preview-frame"
+                    :title="messages.importPreviewFrameTitle"
+                    sandbox=""
+                    data-testid="import-preview-frame"
+                    :srcdoc="importPreviewHtml"
+                  />
+                </template>
+                <template v-else>
+                  <p class="omb-import-invalid" data-testid="import-preview-invalid">
+                    <AppIcon name="close" :size="15" /> {{ messages.importInvalid }}
+                  </p>
+                </template>
+              </section>
+            </aside>
+          </div>
         </div>
 
         <footer class="omb-modal-foot">
           <template v-if="modal.type === 'export-html'">
             <button type="button" class="omb-btn" @click="copyCode(exportHtml)">
-              <AppIcon name="copy" :size="16" /> Copy HTML
+              <AppIcon name="copy" :size="16" /> {{ messages.copyHtml }}
             </button>
             <button type="button" class="omb-btn omb-btn-primary" data-testid="download-html" @click="downloadHtml">
-              <AppIcon name="download" :size="16" /> Download .html
+              <AppIcon name="download" :size="16" />
+              {{ exportHtmlOptions.includePlainText ? messages.downloadEml : messages.downloadHtml }}
             </button>
-            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+            <button type="button" class="omb-btn" @click="closeModal">{{ messages.close }}</button>
           </template>
           <template v-else-if="modal.type === 'export-text'">
             <button type="button" class="omb-btn" @click="copyCode(exportText)">
-              <AppIcon name="copy" :size="16" /> Copy text
+              <AppIcon name="copy" :size="16" /> {{ messages.copyText }}
             </button>
             <button
               type="button"
@@ -3203,27 +3368,27 @@ onBeforeUnmount(() => {
               data-testid="download-text"
               @click="downloadText"
             >
-              <AppIcon name="download" :size="16" /> Download .txt
+              <AppIcon name="download" :size="16" /> {{ messages.downloadText }}
             </button>
-            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+            <button type="button" class="omb-btn" @click="closeModal">{{ messages.close }}</button>
           </template>
           <template v-else-if="modal.type === 'export-json'">
             <button type="button" class="omb-btn" @click="copyCode(exportJson)">
-              <AppIcon name="copy" :size="16" /> Copy JSON
+              <AppIcon name="copy" :size="16" /> {{ messages.copyJson }}
             </button>
             <button type="button" class="omb-btn omb-btn-primary" @click="downloadJson">
-              <AppIcon name="download" :size="16" /> Download .json
+              <AppIcon name="download" :size="16" /> {{ messages.downloadJson }}
             </button>
-            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+            <button type="button" class="omb-btn" @click="closeModal">{{ messages.close }}</button>
           </template>
           <template v-else-if="modal.type === 'import-json'">
             <button type="button" class="omb-btn omb-btn-primary" data-testid="import-apply" @click="applyImport">
-              Import design
+              {{ messages.importApply }}
             </button>
-            <button type="button" class="omb-btn" @click="closeModal">Cancel</button>
+            <button type="button" class="omb-btn" @click="closeModal">{{ messages.cancel }}</button>
           </template>
           <template v-else>
-            <button type="button" class="omb-btn" @click="closeModal">Close</button>
+            <button type="button" class="omb-btn" @click="closeModal">{{ messages.close }}</button>
           </template>
         </footer>
       </div>

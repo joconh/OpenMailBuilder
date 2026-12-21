@@ -1,6 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 
+async function viewerText(page: Page, testid: string): Promise<string> {
+  return page
+    .getByTestId(testid)
+    .locator('.omb-code-line-text')
+    .evaluateAll((lines) => lines.map((line) => line.textContent ?? '').join('\n'));
+}
+
 async function newDesign(page: Page) {
   await page.getByTestId('new-btn').click();
   const accept = page.getByTestId('confirm-accept');
@@ -45,7 +52,7 @@ test('builds a two-column layout and exports HTML', async ({ page }) => {
   await page.getByTestId('prop-button-href').fill('https://example.com/demo');
 
   await page.getByTestId('export-html-btn').click();
-  const html = await page.getByTestId('export-html-code').inputValue();
+  const html = await viewerText(page, 'export-html-code');
   expect(html).toContain('<!DOCTYPE html>');
   expect(html).toContain('role="presentation"');
   expect(html).toContain('Book a demo');
@@ -194,6 +201,80 @@ test('export and import modals keep code readable with contrast', async ({ page 
   await expect(page.getByTestId('prop-email-name')).toHaveCSS('color', 'rgb(241, 245, 249)');
 });
 
+test('supports formatted export viewer options and import validation preview', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-text').click();
+  await page.getByTestId('prop-content').fill('<p>PAR-7 viewer content</p>');
+
+  await page.getByTestId('export-html-btn').click();
+  const viewer = page.getByTestId('export-html-code');
+  await expect(viewer.locator('.omb-code-line-number').first()).toHaveText('1');
+  expect(await viewer.locator('.omb-code-line').count()).toBeGreaterThan(5);
+  await expect(page.getByTestId('export-html-code-bytes')).toContainText(/\d+ bytes/);
+
+  await page.getByTestId('export-html-code-search').fill('PAR-7 viewer content');
+  await expect(page.getByTestId('export-html-code-search-count')).toContainText('of');
+  await expect(viewer.locator('.omb-code-match.is-active')).toHaveCount(1);
+  await page.getByTestId('export-html-code-search').press('Enter');
+  await expect(viewer.locator('.omb-code-match.is-active')).toHaveCount(1);
+  await page.getByTestId('export-html-code-search').fill('not-present-anywhere');
+  await expect(page.getByTestId('export-html-code-search-count')).toHaveText('0 matches');
+
+  const wrap = page.getByTestId('export-html-code-wrap-toggle');
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewer.locator('.omb-code-viewer-scroll')).toHaveClass(/is-wrap/);
+
+  await page.getByTestId('export-option-minify').check();
+  await expect(viewer.locator('.omb-code-line')).toHaveCount(1);
+  expect(await viewerText(page, 'export-html-code')).not.toContain('\n');
+  await page.getByTestId('export-option-inline-styles').uncheck();
+  const noInline = await viewerText(page, 'export-html-code');
+  expect(noInline).not.toContain(' style="');
+  await expect(page.getByTestId('export-option-plain-text')).toBeVisible();
+  await page.getByTestId('export-option-plain-text').check();
+  const mime = await viewerText(page, 'export-html-code');
+  expect(mime).toContain('MIME-Version: 1.0');
+  expect(mime).toContain('Content-Type: text/plain; charset=utf-8');
+  expect(mime).toContain('<p>PAR-7 viewer content</p>');
+  await expect(page.getByTestId('download-html')).toContainText('.eml');
+  await expect(page.getByTestId('export-plain-text-hint')).toBeVisible();
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-json-btn').click();
+  await expect(page.getByTestId('export-json-code-bytes')).toContainText(/\d+ bytes/);
+  await page.getByTestId('export-json-minify').check();
+  await expect(page.getByTestId('export-json-code').locator('.omb-code-line')).toHaveCount(1);
+  await page.getByTestId('export-json-minify').uncheck();
+  const designJson = await viewerText(page, 'export-json-code');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('import-json-btn').click();
+  await expect(page.getByTestId('import-schema-guide')).toContainText('schemaVersion 1');
+  const importInput = page.getByTestId('import-json-input');
+  await importInput.fill('{\n  "schemaVersion": 1,\n  "body": {,}\n}');
+  await expect(page.getByTestId('import-error')).toContainText('Invalid JSON');
+  await expect(page.getByTestId('import-error-location')).toContainText('Line 3');
+  await expect(page.getByTestId('import-error-line')).toContainText('"body"');
+  await expect(page.getByTestId('import-preview-invalid')).toBeVisible();
+
+  await importInput.fill(designJson);
+  await expect(page.getByTestId('import-preview-status')).toContainText('Valid design');
+  await expect(page.getByTestId('import-preview-rows')).toHaveText('1');
+  await expect(page.getByTestId('import-preview-blocks')).toHaveText('1');
+  await expect(page.getByTestId('import-preview-frame')).toHaveAttribute('sandbox', '');
+  await expect(page.getByTestId('import-preview-frame')).toHaveAttribute(
+    'srcdoc',
+    /PAR-7 viewer content/,
+  );
+  await page.getByTestId('import-apply').click();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.locator('.omb-row').first()).toBeVisible();
+  await expect(page.locator('.omb-row').first()).toContainText('PAR-7 viewer content');
+  await expect(page.getByTestId('modal')).toHaveCount(0);
+});
+
 test('previews and toggles mobile width', async ({ page }) => {
   await newDesign(page);
   await page.getByTestId('palette-text').click();
@@ -264,7 +345,7 @@ test('formats text, previews merge data in dark mobile mode and exports plain te
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('export-text-btn').click();
-  const text = await page.getByTestId('export-text-code').inputValue();
+  const text = await viewerText(page, 'export-text-code');
   expect(text).toContain('Hello {{first_name}}');
   expect(text).not.toContain('<strong>');
   await page.getByTestId('download-text').waitFor();
@@ -473,7 +554,7 @@ test('edits column styling, transparency and responsive visibility and exports H
   await expect(second).not.toBeVisible();
 
   await page.getByTestId('export-html-btn').click();
-  const html = await page.getByTestId('export-html-code').inputValue();
+  const html = await viewerText(page, 'export-html-code');
   expect(html).toContain('class="omb-col omb-col-hide-desktop omb-col-hide-mobile"');
   expect(html).toContain('background-color:rgba(15, 118, 110, 0.5);');
   expect(html).toContain('border:2px dashed #0f172a;');
@@ -512,7 +593,7 @@ test('applies component backgrounds and shows the email background through trans
   }
 
   await page.getByTestId('export-html-btn').click();
-  const html = await page.getByTestId('export-html-code').inputValue();
+  const html = await viewerText(page, 'export-html-code');
   expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
   expect(html).toContain('background-color:#fef3c7');
   expect(html).not.toContain('background-color:#ffffff;');
@@ -752,7 +833,7 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await page.getByTestId('prop-button-height').fill('48');
   await page.getByTestId('prop-button-full-width').check();
   await page.getByTestId('export-html-btn').click();
-  const html = await page.getByTestId('export-html-code').inputValue();
+  const html = await viewerText(page, 'export-html-code');
   expect(html).toContain('href="https://example.com/demo?utm_source=email"');
   expect(html).toContain('target="_self" rel="nofollow"');
   expect(html).toContain('height:48px');
@@ -1471,7 +1552,7 @@ test('edits brand styles, propagates defaults, preserves overrides and resets th
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('export-html-btn').click();
-  const html = await page.getByTestId('export-html-code').inputValue();
+  const html = await viewerText(page, 'export-html-code');
   expect(html).toContain('background-color:#ef4444');
   expect(html).toContain('border-radius:12px');
   expect(html).toContain('max-width:680px');

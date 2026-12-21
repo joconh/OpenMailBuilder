@@ -1,4 +1,5 @@
 import { validateBrandKitInput } from './brand.js';
+import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
 import {
   createMenuBlock,
@@ -816,7 +817,29 @@ export function parseDesignJson(json: string): Design {
   try {
     data = JSON.parse(json);
   } catch (error) {
-    throw new DesignValidationError(`Invalid JSON: ${(error as Error).message}`);
+    const raw = (error as Error).message;
+    const location = jsonErrorLocation(json, raw);
+    throw new DesignValidationError(`Invalid JSON: ${raw}`, {
+      ...location,
+      path: '$',
+      code: 'invalid-json',
+    });
   }
-  return parseDesign(data);
+  try {
+    return parseDesign(data);
+  } catch (error) {
+    if (!(error instanceof DesignValidationError)) throw error;
+    const path = schemaErrorPath(error.message);
+    const location =
+      path && path !== '$'
+        ? locateJsonPath(json, path)
+        : { line: 1, column: 1 };
+    const line = location?.line;
+    const column = location?.column;
+    const suffix = line !== undefined ? ` (line ${line}, column ${column ?? 1})` : '';
+    throw new DesignValidationError(
+      error.message.includes('(line ') ? error.message : `${error.message}${suffix}`,
+      { line, column, path: path ?? undefined, code: 'schema' },
+    );
+  }
 }
