@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Column, Editor, EditorState, Row } from '@openmailbuilder/core';
+import { sortColumnsForMobile, type Column, type Editor, type EditorState, type Row } from '@openmailbuilder/core';
 import BlockView from './BlockView.vue';
 import { withBackground } from '../background.js';
 import AppIcon from './AppIcon.vue';
@@ -69,13 +69,22 @@ function rowStyle(row: Row) {
   };
 }
 
-function columnStyle(column: Column) {
+function displayedColumns(row: Row): Column[] {
+  if (isMobile.value && row.mobileStack !== false) {
+    return sortColumnsForMobile(row.columns);
+  }
+  return row.columns;
+}
+
+function columnStyle(column: Column, row: Row) {
   const border =
     column.borderWidth && column.borderWidth > 0
       ? `${column.borderWidth}px ${column.borderStyle ?? 'solid'} ${column.borderColor || '#cbd5e1'}`
       : undefined;
+  const keepSideBySide = isMobile.value && row.mobileStack === false && row.columns.length > 1;
   return {
     width: `${column.width}%`,
+    ...(keepSideBySide ? { flex: `0 0 ${column.width}%` } : {}),
     padding: paddingCss(column.padding),
     ...withBackground(column.backgroundColor, column),
     ...(border ? { border } : {}),
@@ -250,6 +259,7 @@ function removeBlock(blockId: string) {
           'is-selected': selectedRowId === row.id,
           'is-hide-desktop': row.hideOnDesktop,
           'is-hide-mobile': row.hideOnMobile,
+          'is-mobile-no-stack': isMobile && row.mobileStack === false,
           'is-conditional': !!row.condition,
           'is-drop-row': dropHint?.kind === 'row' && dropHint.rowId === row.id,
           'is-drop-in': !!dropHint && dropHint.kind !== 'row' && dropHint.rowId === row.id,
@@ -332,7 +342,7 @@ function removeBlock(blockId: string) {
 
         <div class="omb-row-columns">
           <div
-            v-for="column in row.columns"
+            v-for="column in displayedColumns(row)"
             :key="column.id"
             class="omb-col"
             :class="{
@@ -342,7 +352,7 @@ function removeBlock(blockId: string) {
               'is-drop-column': dropHint?.kind === 'column' && dropHint.columnId === column.id,
               'is-drop-blocks': dropHint?.kind === 'block' && dropHint.columnId === column.id,
             }"
-            :style="columnStyle(column)"
+            :style="columnStyle(column, row)"
             :data-column-id="column.id"
             :data-drop-row-id="row.id"
             :data-drop-row-index="rowIndex"

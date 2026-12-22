@@ -1,5 +1,6 @@
 import { validateBackgroundStyle } from './backgrounds.js';
 import { validateButtonIcon } from './button-icons.js';
+import { isValidMobileOrder } from './mobile-layout.js';
 import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
@@ -249,6 +250,36 @@ export function updateColumn(
   const next = deepClone(design);
   const column = next.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
   if (column) Object.assign(column, deepClone(patch));
+  return next;
+}
+
+export function setMobileColumnOrder(
+  design: Design,
+  rowId: string,
+  orderedColumnIds: string[],
+): Design {
+  const next = deepClone(design);
+  const row = next.rows.find((r) => r.id === rowId);
+  if (!row) throw new Error(`Row not found: ${rowId}`);
+  if (orderedColumnIds.length !== row.columns.length) {
+    throw new Error(
+      `Expected ${row.columns.length} ordered columns, got ${orderedColumnIds.length}`,
+    );
+  }
+  const naturalOrder = row.columns.map((column) => column.id);
+  const known = new Set(naturalOrder);
+  const unique = new Set(orderedColumnIds);
+  if (
+    unique.size !== orderedColumnIds.length ||
+    orderedColumnIds.some((columnId) => !known.has(columnId))
+  ) {
+    throw new Error('Mobile column order must reference each column in the row exactly once');
+  }
+  const isNatural = orderedColumnIds.every((columnId, index) => columnId === naturalOrder[index]);
+  for (const column of row.columns) {
+    if (isNatural) delete column.mobileOrder;
+    else column.mobileOrder = orderedColumnIds.indexOf(column.id);
+  }
   return next;
 }
 
@@ -742,6 +773,7 @@ export function parseDesign(input: unknown): Design {
     assertOptionalCondition(row.condition, `${path}.condition`);
     assertOptionalBoolean(row.hideOnDesktop, `${path}.hideOnDesktop`);
     assertOptionalBoolean(row.hideOnMobile, `${path}.hideOnMobile`);
+    assertOptionalBoolean(row.mobileStack, `${path}.mobileStack`);
     assertOptionalBoxStyle(row, path);
     validateBackgroundStyle(row, path);
     if (
@@ -789,6 +821,11 @@ export function parseDesign(input: unknown): Design {
       }
       assertOptionalBoolean(column.hideOnDesktop, `${cpath}.hideOnDesktop`);
       assertOptionalBoolean(column.hideOnMobile, `${cpath}.hideOnMobile`);
+      if (column.mobileOrder !== undefined && !isValidMobileOrder(column.mobileOrder)) {
+        throw new DesignValidationError(
+          `${cpath}.mobileOrder must be an integer between 0 and 99`,
+        );
+      }
       assertOptionalCondition(column.condition, `${cpath}.condition`);
       validateBackgroundStyle(column, cpath);
       if (

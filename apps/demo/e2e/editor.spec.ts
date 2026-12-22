@@ -626,6 +626,84 @@ test('edits column styling, transparency and responsive visibility and exports H
   await page.getByTestId('modal-close').click();
 });
 
+test('stacks and reorders columns on mobile and can keep columns side by side', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('add-row-2').click();
+  const columns = page.locator('.omb-col');
+  await expect(columns).toHaveCount(2);
+  const desktopIds = await columns.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-column-id') ?? ''),
+  );
+  expect(desktopIds[0]).toBeTruthy();
+  expect(desktopIds[1]).toBeTruthy();
+
+  const layout = page.getByTestId('row-mobile-layout');
+  await expect(layout).toBeVisible();
+  await expect(page.getByTestId('row-mobile-stack')).toBeChecked();
+  const items = page.locator('[data-testid^="mobile-order-item-"]');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText('Column 1');
+  await expect(items.nth(1)).toContainText('Column 2');
+  await expect(page.getByTestId('mobile-order-up-0')).toBeDisabled();
+
+  await page.getByTestId('mobile-order-down-0').focus();
+  await expect(page.getByTestId('mobile-order-down-0')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(items.nth(0)).toHaveAttribute('data-column-id', desktopIds[1]!);
+  await expect(items.nth(1)).toHaveAttribute('data-column-id', desktopIds[0]!);
+  // Focus follows the moved column so repeated keyboard moves stay in place.
+  await expect(page.getByTestId('mobile-order-up-1')).toBeFocused();
+  await expect(page.getByTestId('mobile-order-reset')).toBeVisible();
+
+  await page.getByTestId('mobile-btn').click();
+  await expect(page.getByTestId('canvas')).toHaveClass(/is-mobile/);
+  const mobileIds = await columns.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-column-id') ?? ''),
+  );
+  expect(mobileIds).toEqual([desktopIds[1], desktopIds[0]]);
+  const stacked = await columns.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width };
+    }),
+  );
+  expect(stacked[0]!.y).toBeLessThan(stacked[1]!.y);
+  expect(Math.abs(stacked[0]!.x - stacked[1]!.x)).toBeLessThan(5);
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).toContain('<tr class="omb-row-mobile-order omb-row-mobile-order-0">');
+  expect(html).toContain('.omb-row-mobile-order-0 .omb-col:nth-child(1){order:1;}');
+  expect(html).toContain('.omb-row-mobile-order-0 .omb-col:nth-child(2){order:0;}');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('row-mobile-stack').uncheck();
+  await expect(page.getByTestId('row-mobile-order')).toHaveCount(0);
+  await expect(page.getByTestId('row-mobile-no-stack-hint')).toBeVisible();
+  await expect(page.locator('.omb-row').first()).toHaveClass(/is-mobile-no-stack/);
+  const sideIds = await columns.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-column-id') ?? ''),
+  );
+  expect(sideIds).toEqual(desktopIds);
+  const sideBySide = await columns.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width };
+    }),
+  );
+  expect(Math.abs(sideBySide[0]!.y - sideBySide[1]!.y)).toBeLessThan(5);
+  expect(sideBySide[1]!.x).toBeGreaterThan(sideBySide[0]!.x);
+  expect(Math.abs(sideBySide[0]!.width - sideBySide[1]!.width)).toBeLessThan(5);
+  expect(sideBySide[0]!.width).toBeGreaterThan(60);
+
+  await page.getByTestId('row-mobile-stack').check();
+  await expect(items.nth(0)).toHaveAttribute('data-column-id', desktopIds[1]!);
+  await page.getByTestId('mobile-order-reset').click();
+  await expect(items.nth(0)).toHaveAttribute('data-column-id', desktopIds[0]!);
+  await expect(page.getByTestId('mobile-order-reset')).toHaveCount(0);
+  await expect(columns.nth(0)).toHaveAttribute('data-column-id', desktopIds[0]!);
+});
+
 test('applies component backgrounds and shows the email background through transparent rows', async ({ page }) => {
   await newDesign(page);
   await page.getByTestId('prop-body-bg').fill('#dbeafe');
