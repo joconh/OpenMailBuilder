@@ -256,9 +256,18 @@ const exportHtmlOptions = reactive({
   includePlainText: false,
 });
 const exportJsonOptions = reactive({ minify: false });
-const exportHtml = computed(() => editor.exportHtml(exportHtmlOptions));
-const exportText = computed(() => editor.exportText());
-const exportJson = computed(() => editor.exportJson(exportJsonOptions));
+const exportHtml = computed(() => {
+  void state.value;
+  return editor.exportHtml(exportHtmlOptions);
+});
+const exportText = computed(() => {
+  void state.value;
+  return editor.exportText();
+});
+const exportJson = computed(() => {
+  void state.value;
+  return editor.exportJson(exportJsonOptions);
+});
 const importPreview = computed(() => {
   if (!importText.value.trim()) return null;
   return validateDesignImport(importText.value);
@@ -357,12 +366,13 @@ const previewMergeData = computed(() => {
   }
   return mergeData;
 });
-const previewHtml = computed(() =>
-  editor.exportHtml({
+const previewHtml = computed(() => {
+  void state.value;
+  return editor.exportHtml({
     mergeData: previewMergeData.value,
     colorScheme: previewDark.value ? 'dark' : 'light',
-  }),
-);
+  });
+});
 const versionPreviewHtml = computed(() => {
   if (modal.value?.type !== 'version-preview') return '';
   return renderEmailHtml(modal.value.version.design, {

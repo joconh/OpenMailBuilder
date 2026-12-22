@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import {
   ZERO_PADDING,
   parseVideoUrl,
+  resolveButtonIcon,
   safeImageUrl,
   safeLinkUrl,
   sanitizeRichHtml,
@@ -220,6 +221,24 @@ const buttonLinkAttrs = computed(() => {
 const buttonHref = computed(() => {
   const block = buttonBlock.value;
   return block ? safeLinkUrl(block.href) : '';
+});
+
+const buttonIcon = computed(() => {
+  const block = buttonBlock.value;
+  return block ? resolveButtonIcon(block.icon, block.color) : undefined;
+});
+
+const buttonIconStyle = computed(() => {
+  const icon = buttonIcon.value;
+  if (!icon) return {};
+  return {
+    width: `${icon.size}px`,
+    height: `${icon.size}px`,
+    verticalAlign: 'middle',
+    ...(icon.position === 'left'
+      ? { marginRight: `${icon.gap}px` }
+      : { marginLeft: `${icon.gap}px` }),
+  };
 });
 
 const buttonStyle = computed(() => {
@@ -947,6 +966,15 @@ onBeforeUnmount(() => {
 
   <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">
     <a :href="buttonHref" :style="buttonStyle" v-bind="buttonLinkAttrs" draggable="false" @click.prevent>
+      <img
+        v-if="buttonIcon && buttonIcon.position === 'left'"
+        class="omb-button-icon"
+        :src="buttonIcon.url"
+        :style="buttonIconStyle"
+        alt=""
+        draggable="false"
+        data-testid="button-icon"
+      />
       <span
         class="omb-inline-edit"
         :class="{ 'is-editing': isEditingLabel({ kind: 'button-text' }) }"
@@ -961,6 +989,15 @@ onBeforeUnmount(() => {
         @keydown="onLabelKeydown($event, { kind: 'button-text' })"
         @blur="onLabelBlur({ kind: 'button-text' })"
       >{{ buttonBlock.text }}</span>
+      <img
+        v-if="buttonIcon && buttonIcon.position === 'right'"
+        class="omb-button-icon"
+        :src="buttonIcon.url"
+        :style="buttonIconStyle"
+        alt=""
+        draggable="false"
+        data-testid="button-icon"
+      />
     </a>
   </div>
 

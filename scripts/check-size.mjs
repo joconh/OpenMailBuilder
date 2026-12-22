@@ -13,9 +13,9 @@ function collectFiles(dir, extension) {
 }
 
 const budgets = [
-  // Core grew when the complete English/Spanish/pseudo-locale catalogs and
-  // typed localization helpers shipped; keep headroom for small copy fixes.
-  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 60 },
+  // Core grew when the complete localized catalogs, background layers and
+  // button icon presets/renderers shipped; keep headroom for small copy fixes.
+  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 64 },
   // Vue grew with the reusable background image/gradient editor and shared
   // inspector wiring across body, rows, columns and all blocks (PAR-6 slice 1).
   { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 78 },
