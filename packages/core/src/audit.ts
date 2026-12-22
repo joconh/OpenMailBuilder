@@ -1,5 +1,6 @@
 import { safeImageUrl, safeLinkUrl } from './entities.js';
 import { isValidBackgroundGradient } from './backgrounds.js';
+import { isValidButtonIcon } from './button-icons.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import { customBlockAuditIssues } from './custom-tools.js';
@@ -94,6 +95,32 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
       }
       if (!block.text.trim()) {
         add({ code: 'empty-button', severity: 'warning', message: 'Button label is empty' });
+      }
+      if (block.icon !== undefined) {
+        const iconName = typeof block.icon.name === 'string' ? block.icon.name.trim() : '';
+        const iconSrc = typeof block.icon.src === 'string' ? block.icon.src.trim() : '';
+        if (!iconName && !iconSrc) {
+          add({
+            code: 'button-icon-missing-source',
+            severity: 'warning',
+            message: 'Button icon is missing a source',
+          });
+        } else {
+          if (iconSrc && safeImageUrl(iconSrc) === '#') {
+            add({
+              code: 'unsafe-button-icon',
+              severity: 'error',
+              message: 'Button icon uses an unsafe source URL',
+            });
+          }
+          if (!isValidButtonIcon(block.icon)) {
+            add({
+              code: 'invalid-button-icon',
+              severity: 'error',
+              message: 'Button icon settings are invalid',
+            });
+          }
+        }
       }
       break;
     case 'video': {

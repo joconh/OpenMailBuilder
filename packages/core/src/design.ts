@@ -1,4 +1,5 @@
 import { validateBackgroundStyle } from './backgrounds.js';
+import { validateButtonIcon } from './button-icons.js';
 import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
@@ -551,6 +552,7 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
       assertOptionalNumber(value.height, `${path}.height`);
       assertOptionalBoolean(value.fullWidth, `${path}.fullWidth`);
+      if (value.icon !== undefined) validateButtonIcon(value.icon, `${path}.icon`);
       if (
         value.textTransform !== undefined &&
         !['none', 'uppercase', 'lowercase', 'capitalize'].includes(String(value.textTransform))

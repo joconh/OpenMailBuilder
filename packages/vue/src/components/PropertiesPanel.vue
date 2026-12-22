@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, provide, reactive, ref } from 'vue';
 import {
+  BUTTON_ICON_NAMES,
   CONDITION_OPERATORS,
   SOCIAL_NETWORKS,
   collectConditionFields,
@@ -32,6 +33,7 @@ import MediaLibraryDialog from './MediaLibraryDialog.vue';
 import { COLUMN_COUNTS, COLUMN_PRESETS, activeColumnPreset } from '../columnPresets.js';
 import {
   formatMessage,
+  localizedButtonIconLabel,
   localizedConditionOperatorLabel,
   localizedSocialNetworkLabel,
 } from '../messages.js';
@@ -485,6 +487,53 @@ function updateBlockField(field: string, value: unknown) {
     current.id,
     { [field]: value },
     { coalesceKey: `${current.id}:${field}` },
+  );
+}
+
+const buttonIconMode = computed<string>(() => {
+  const icon = buttonBlock.value?.icon;
+  if (!icon) return 'none';
+  if (icon.src && icon.src.trim()) return 'custom';
+  if (icon.name) return icon.name;
+  return 'custom';
+});
+
+function setButtonIconMode(mode: string) {
+  const current = buttonBlock.value;
+  if (!current) return;
+  if (mode === 'none') {
+    updateBlockField('icon', undefined);
+    return;
+  }
+  const existing = current.icon ?? {};
+  if (mode === 'custom') {
+    const next = { ...existing, src: existing.src ?? '' };
+    delete next.name;
+    props.editor.updateBlock(
+      current.id,
+      { icon: next },
+      { coalesceKey: `${current.id}:icon.mode` },
+    );
+    return;
+  }
+  const next = { ...existing, name: mode };
+  delete next.src;
+  props.editor.updateBlock(
+    current.id,
+    { icon: next },
+    { coalesceKey: `${current.id}:icon.mode` },
+  );
+}
+
+function updateButtonIconField(field: string, value: unknown) {
+  const current = buttonBlock.value;
+  if (!current?.icon) return;
+  const next: Record<string, unknown> = { ...current.icon, [field]: value };
+  if (value === undefined) delete next[field];
+  props.editor.updateBlock(
+    current.id,
+    { icon: next },
+    { coalesceKey: `${current.id}:icon.${field}` },
   );
 }
 
@@ -1526,6 +1575,79 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('text', inputValue($event))"
         />
       </label>
+      <label class="omb-field">
+        <span>{{ messages.buttonIcon }}</span>
+        <select
+          :value="buttonIconMode"
+          data-testid="prop-button-icon"
+          @change="setButtonIconMode(inputValue($event))"
+        >
+          <option value="none">{{ messages.buttonIconNone }}</option>
+          <option v-for="name in BUTTON_ICON_NAMES" :key="name" :value="name">
+            {{ localizedButtonIconLabel(messages, name) }}
+          </option>
+          <option value="custom">{{ messages.buttonIconCustom }}</option>
+        </select>
+      </label>
+      <template v-if="buttonBlock.icon">
+        <label v-if="buttonIconMode === 'custom'" class="omb-field">
+          <span>{{ messages.buttonIconUrl }}</span>
+          <input
+            type="text"
+            :value="buttonBlock.icon.src ?? ''"
+            placeholder="https://example.com/icon.png"
+            data-testid="prop-button-icon-src"
+            @input="updateButtonIconField('src', inputValue($event))"
+          />
+        </label>
+        <div class="omb-field-grid">
+          <label class="omb-field">
+            <span>{{ messages.buttonIconPosition }}</span>
+            <select
+              :value="buttonBlock.icon.position ?? 'left'"
+              data-testid="prop-button-icon-position"
+              @change="updateButtonIconField('position', inputValue($event))"
+            >
+              <option value="left">{{ messages.buttonIconBefore }}</option>
+              <option value="right">{{ messages.buttonIconAfter }}</option>
+            </select>
+          </label>
+          <label class="omb-field">
+            <span>{{ messages.buttonIconSize }}</span>
+            <input
+              type="number"
+              min="8"
+              max="64"
+              :value="buttonBlock.icon.size ?? 16"
+              data-testid="prop-button-icon-size"
+              @input="updateButtonIconField('size', inputNumber($event))"
+            />
+          </label>
+        </div>
+        <div class="omb-field-grid">
+          <label class="omb-field">
+            <span>{{ messages.buttonIconGap }}</span>
+            <input
+              type="number"
+              min="0"
+              max="32"
+              :value="buttonBlock.icon.gap ?? 8"
+              data-testid="prop-button-icon-gap"
+              @input="updateButtonIconField('gap', inputNumber($event))"
+            />
+          </label>
+          <div class="omb-field">
+            <span>{{ messages.buttonIconColor }}</span>
+            <ColorField
+              :model-value="buttonBlock.icon.color ?? ''"
+              :label="messages.buttonIconColor"
+              :placeholder="messages.buttonTextColor"
+              test-id="prop-button-icon-color"
+              @update:model-value="updateButtonIconField('color', $event || undefined)"
+            />
+          </div>
+        </div>
+      </template>
     </InspectorSection>
     <InspectorSection :title="messages.linkTracking" section-id="link">
       <div class="omb-field">

@@ -1,4 +1,5 @@
 import { backgroundCss, backgroundImageAttr } from './backgrounds.js';
+import { resolveButtonIcon } from './button-icons.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
@@ -100,6 +101,19 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
     ? 'display:table;width:100%;border-collapse:separate;'
     : 'display:inline-table;border-collapse:separate;';
   const outerAlign = block.fullWidth ? 'left' : block.align;
+  const icon = resolveButtonIcon(block.icon, block.color);
+  const iconMarkup = icon
+    ? `<img src="${escapeAttr(icon.url)}" alt="" width="${icon.size}" height="${icon.size}" ` +
+      `style="display:inline-block;vertical-align:middle;width:${icon.size}px;height:${icon.size}px;` +
+      `border:0;outline:none;text-decoration:none;` +
+      `${icon.position === 'left' ? `margin-right:${icon.gap}px;` : `margin-left:${icon.gap}px;`}" />`
+    : '';
+  const label = escapeHtml(block.text);
+  const content = icon
+    ? icon.position === 'left'
+      ? `${iconMarkup}${label}`
+      : `${label}${iconMarkup}`
+    : label;
   return (
     `<div style="text-align:${outerAlign};padding:${pad(block.padding)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${tableStyle}">` +
@@ -108,7 +122,7 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
     `<a href="${escapeAttr(href)}" ${linkAttrs(block)} ` +
     `style="${anchorLayout}padding:12px 24px;${height}font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;` +
     `line-height:1;color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:${fontWeight};${letterSpacing}${textTransform}">` +
-    `${escapeHtml(block.text)}</a></td></tr></table></div>`
+    `${content}</a></td></tr></table></div>`
   );
 }
 

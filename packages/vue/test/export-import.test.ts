@@ -165,6 +165,24 @@ describe('export options UI', () => {
   });
 });
 
+describe('export options UI', () => {
+  it('refreshes the export viewer when reopening after design edits', async () => {
+    const { wrapper } = setup();
+    await wrapper.find('[data-testid="palette-text"]').trigger('click');
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>First export version</p>');
+    await wrapper.find('[data-testid="export-html-btn"]').trigger('click');
+    expect(viewerText(wrapper, 'export-html-code')).toContain('First export version');
+    await wrapper.find('[data-testid="modal-close"]').trigger('click');
+
+    await wrapper.find('[data-testid="prop-content"]').setValue('<p>Second export version</p>');
+    await wrapper.find('[data-testid="export-html-btn"]').trigger('click');
+    const refreshed = viewerText(wrapper, 'export-html-code');
+    expect(refreshed).toContain('Second export version');
+    expect(refreshed).not.toContain('First export version');
+    wrapper.unmount();
+  });
+});
+
 describe('import validation preview', () => {
   it('shows schema guidance, live preview metadata and a sandboxed render for valid designs', async () => {
     const { editor, wrapper } = setup();

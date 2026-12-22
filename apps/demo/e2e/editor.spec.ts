@@ -726,6 +726,79 @@ test('edits background images and gradients on the body, rows, columns and block
   await page.getByTestId('modal-close').click();
 });
 
+test('adds button icons and exports email-safe icon markup', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-button').click();
+  const picker = page.getByTestId('prop-button-icon');
+  await expect(picker).toBeVisible();
+  await picker.focus();
+  await expect(picker).toBeFocused();
+  const options = await picker
+    .locator('option')
+    .evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value));
+  expect(options).toEqual(expect.arrayContaining(['none', 'arrow-right', 'custom', 'user']));
+
+  const block = page.locator('[data-block-type="button"]');
+  const icon = block.getByTestId('button-icon');
+  await expect(icon).toHaveCount(0);
+  await picker.selectOption('arrow-right');
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute('src', /^data:image\/svg\+xml;charset=utf-8,/);
+  await expect(icon).toHaveAttribute('alt', '');
+
+  const iconBeforeLabel = await block.locator('a').evaluate((anchor) => {
+    const image = anchor.querySelector('[data-testid="button-icon"]');
+    const label = anchor.querySelector('[data-testid="inline-button-label"]');
+    return (
+      !!image &&
+      !!label &&
+      (image.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    );
+  });
+  expect(iconBeforeLabel).toBe(true);
+
+  await page.getByTestId('prop-button-icon-position').selectOption('right');
+  await page.getByTestId('prop-button-icon-size').fill('20');
+  await page.getByTestId('prop-button-icon-gap').fill('6');
+  await page.getByTestId('prop-button-icon-color').fill('#fde047');
+  await expect(icon).toHaveAttribute('style', /width: 20px/);
+  await expect(icon).toHaveAttribute('style', /height: 20px/);
+  await expect(icon).toHaveAttribute('style', /margin-left: 6px/);
+  await expect(icon).toHaveAttribute('src', /%23fde047/);
+  const iconAfterLabel = await block.locator('a').evaluate((anchor) => {
+    const image = anchor.querySelector('[data-testid="button-icon"]');
+    const label = anchor.querySelector('[data-testid="inline-button-label"]');
+    return (
+      !!image &&
+      !!label &&
+      (label.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    );
+  });
+  expect(iconAfterLabel).toBe(true);
+
+  await page.getByTestId('export-html-btn').click();
+  const presetHtml = await viewerText(page, 'export-html-code');
+  expect(presetHtml).toContain('Click me<img src="data:image/svg+xml;charset=utf-8,');
+  expect(presetHtml).toContain('%23fde047');
+  expect(presetHtml).toContain('margin-left:6px;');
+  await page.getByTestId('modal-close').click();
+
+  await picker.selectOption('custom');
+  await expect(page.getByTestId('prop-button-icon-src')).toBeVisible();
+  await page.getByTestId('prop-button-icon-src').fill('https://example.com/icon.png');
+  await expect(icon).toHaveAttribute('src', 'https://example.com/icon.png');
+  await page.getByTestId('export-html-btn').click();
+  const customHtml = await viewerText(page, 'export-html-code');
+  expect(customHtml).toContain(
+    'Click me<img src="https://example.com/icon.png" alt="" width="20" height="20" style="display:inline-block;vertical-align:middle;width:20px;height:20px;border:0;outline:none;text-decoration:none;margin-left:6px;" />',
+  );
+  await page.getByTestId('modal-close').click();
+
+  await picker.selectOption('none');
+  await expect(icon).toHaveCount(0);
+  await expect(page.getByTestId('prop-button-icon-position')).toHaveCount(0);
+});
+
 test('focuses new and clicked text blocks and shows the Unlayer-style inline toolbar', async ({ page }) => {
   await newDesign(page);
   await page.getByTestId('palette-text').click();

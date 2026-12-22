@@ -114,6 +114,41 @@ export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior, 
   caption?: string;
 }
 
+export type ButtonIconName =
+  | 'arrow-right'
+  | 'arrow-left'
+  | 'calendar'
+  | 'cart'
+  | 'check'
+  | 'chevron-right'
+  | 'download'
+  | 'email'
+  | 'external'
+  | 'heart'
+  | 'link'
+  | 'lock'
+  | 'phone'
+  | 'play'
+  | 'search'
+  | 'send'
+  | 'star'
+  | 'user';
+
+export interface ButtonIcon {
+  /** Built-in icon preset. */
+  name?: ButtonIconName;
+  /** Custom icon image URL. When safe, it takes precedence over the preset name. */
+  src?: string;
+  /** Where the icon appears relative to the label. Defaults to left. */
+  position?: 'left' | 'right';
+  /** Rendered square size in pixels. Defaults to 16. */
+  size?: number;
+  /** Space between icon and label in pixels. Defaults to 8. */
+  gap?: number;
+  /** Icon color for built-in presets. Defaults to the button text color. */
+  color?: string;
+}
+
 export interface ButtonBlock extends ConditionalElement, LinkBehavior, BackgroundStyle {
   id: string;
   type: 'button';
@@ -133,6 +168,7 @@ export interface ButtonBlock extends ConditionalElement, LinkBehavior, Backgroun
   borderWidth?: number;
   borderStyle?: BorderStyle;
   fontWeight?: number;
+  icon?: ButtonIcon;
 }
 
 export interface DividerBlock extends ConditionalElement, BackgroundStyle {
@@ -853,6 +889,34 @@ export interface EditorMessages {
   resizeImageFromRight: string;
   imageCaption: string;
   buttonLabel: string;
+  buttonIcon: string;
+  buttonIconNone: string;
+  buttonIconCustom: string;
+  buttonIconUrl: string;
+  buttonIconPosition: string;
+  buttonIconBefore: string;
+  buttonIconAfter: string;
+  buttonIconSize: string;
+  buttonIconGap: string;
+  buttonIconColor: string;
+  buttonIconArrowRight: string;
+  buttonIconArrowLeft: string;
+  buttonIconCalendar: string;
+  buttonIconCart: string;
+  buttonIconCheck: string;
+  buttonIconChevronRight: string;
+  buttonIconDownload: string;
+  buttonIconEmail: string;
+  buttonIconExternal: string;
+  buttonIconHeart: string;
+  buttonIconLink: string;
+  buttonIconLock: string;
+  buttonIconPhone: string;
+  buttonIconPlay: string;
+  buttonIconSearch: string;
+  buttonIconSend: string;
+  buttonIconStar: string;
+  buttonIconUser: string;
   emailMenu: string;
   menuItemLabel: string;
   tableColumnHeader: string;

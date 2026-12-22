@@ -33,7 +33,8 @@ planned for the library.
 | Blocks | Rich text and headings | Text block with H1–H6, inline rich-text toolbar, safe links, lists, colors, fonts, line height, merge-tag insertion | Yes | **Shipped** |
 | Blocks | Image, button, divider, spacer, menu, social, video, table, raw HTML | All present with styling, links, alt text, social logos, video providers/thumbnails, table editing | Yes | **Shipped** |
 | Blocks | Custom blocks | Schema-driven custom tools with renderer, inspector, validation, display-mode support | Custom HTML / saved blocks | **Shipped** (documented custom-tool API) |
-| Blocks | Button icons, mobile stacking controls, advanced typography | Basic button text/border/radius; columns use widths; typography is per block | Yes | **Gap** → PAR-6 slices |
+| Blocks | Button icons | Built-in icon presets and custom image URLs with before/after placement, size, spacing and color; email-safe SVG data URLs, custom URL sanitization, canvas/inspector editing, validation and audit checks | Yes | **Shipped** via PAR-6 slice 2 |
+| Blocks | Mobile stacking controls, advanced typography | Basic button text/border/radius; columns use widths; typography is per block | Yes | **Gap** → PAR-6 slices |
 | Blocks | Countdown and product/content blocks | None | Countdown, product grid/card, coupon, etc. | **Gap** → PAR-6 after higher-value slices |
 | Blocks | Background images and gradients | Image layers (URL, size, repeat, position, media-library picker) and 2–8-stop linear/radial gradients on the email body, rows, columns and all built-in/custom blocks, layered gradient-over-image in canvas/HTML, legacy `background` fallback, dark-mode translation, JSON validation and audit checks | Yes | **Shipped** via PAR-6 slice 1 |
 | Styling | Visual row/column/block styling | Padding, margins via spacing, borders, radius, backgrounds, alignment, dimensions, visibility | Yes | **Shipped** |
@@ -83,6 +84,6 @@ planned for the library.
 1. **PAR-1** (this document) — signed scope.
 2. **PAR-2**, **PAR-3**, **PAR-4**, **PAR-5**, **PAR-7**, **I18N-1** — library
    features and release usability (all shipped).
-3. **PAR-6 slices** — block/control parity in the order above; slice 1 (background images and gradients) shipped. Remaining: button icons, mobile column stacking/order, advanced typography/RTL text direction, image crop/focal point, countdown block, product/content card block.
+3. **PAR-6 slices** — block/control parity in the order above; slices 1 (background images and gradients) and 2 (button icons) shipped. Remaining: mobile column stacking/order, advanced typography/RTL text direction, image crop/focal point, countdown block, product/content card block.
 4. **QLT-1 / QLT-2 / DOC-1** — quality gates, explicit budget review, and public
    documentation/playground before the versioned release.

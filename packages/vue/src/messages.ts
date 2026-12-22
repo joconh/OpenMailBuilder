@@ -2,6 +2,7 @@ import { computed, inject, unref, type ComputedRef, type InjectionKey, type Ref 
 import {
   EDITOR_MESSAGES_EN,
   socialNetworkLabel,
+  type ButtonIconName,
   type ConditionOperator,
   type EditorMessages,
   type LinkType,
@@ -34,6 +35,27 @@ const LINK_TYPE_KEYS: Record<LinkType, keyof EditorMessages> = {
   special: 'linkTypeSpecial',
 };
 
+const BUTTON_ICON_KEYS: Record<ButtonIconName, keyof EditorMessages> = {
+  'arrow-right': 'buttonIconArrowRight',
+  'arrow-left': 'buttonIconArrowLeft',
+  calendar: 'buttonIconCalendar',
+  cart: 'buttonIconCart',
+  check: 'buttonIconCheck',
+  'chevron-right': 'buttonIconChevronRight',
+  download: 'buttonIconDownload',
+  email: 'buttonIconEmail',
+  external: 'buttonIconExternal',
+  heart: 'buttonIconHeart',
+  link: 'buttonIconLink',
+  lock: 'buttonIconLock',
+  phone: 'buttonIconPhone',
+  play: 'buttonIconPlay',
+  search: 'buttonIconSearch',
+  send: 'buttonIconSend',
+  star: 'buttonIconStar',
+  user: 'buttonIconUser',
+};
+
 const OPERATOR_KEYS: Record<ConditionOperator, keyof EditorMessages> = {
   equals: 'operatorEquals',
   notEquals: 'operatorNotEquals',
@@ -58,6 +80,11 @@ export function localizedConditionOperatorLabel(
   operator: ConditionOperator,
 ): string {
   return messages[OPERATOR_KEYS[operator]];
+}
+
+/** Localized display label for a built-in button icon option. */
+export function localizedButtonIconLabel(messages: EditorMessages, name: ButtonIconName): string {
+  return messages[BUTTON_ICON_KEYS[name]];
 }
 
 /** Localized display label for a social network option or rendered link. */
