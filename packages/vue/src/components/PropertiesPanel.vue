@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, reactive, ref } from 'vue';
+import { computed, nextTick, provide, reactive, ref } from 'vue';
 import {
   BUTTON_ICON_NAMES,
   CONDITION_OPERATORS,
@@ -9,8 +9,10 @@ import {
   customFieldOptions,
   customToolGroups,
   findBlock,
+  hasCustomMobileOrder,
   linkTextHtml,
   resolveVideoThumbnailForHref,
+  sortColumnsForMobile,
   type BackgroundImage,
   type BrandKit,
   type ConditionOperator,
@@ -55,6 +57,13 @@ const row = computed(() => {
   const selected = props.state.selected;
   if (selected?.kind !== 'row') return null;
   return props.state.design.rows.find((r) => r.id === selected.id) ?? null;
+});
+const mobileOrderedRowColumns = computed(() =>
+  row.value ? sortColumnsForMobile(row.value.columns) : [],
+);
+const rowMobileOrderCustom = computed(() => {
+  const current = row.value;
+  return current ? current.mobileStack !== false && hasCustomMobileOrder(current) : false;
 });
 
 const selectedColumn = computed(() => {
@@ -478,6 +487,64 @@ function applyRowPreset(widths: number[]) {
   props.editor.setRowColumnCount(current.id, widths.length, widths, {
     coalesceKey: `${current.id}:columns`,
   });
+}
+
+function setRowMobileStack(stack: boolean) {
+  updateRowField('mobileStack', stack ? undefined : false);
+}
+
+function mobileColumnLabel(columnId: string): string {
+  const current = row.value;
+  if (!current) return '';
+  const index = current.columns.findIndex((column) => column.id === columnId);
+  return formatMessage(messages.value.columnLabel, { index: index + 1 });
+}
+
+function focusMobileOrderControl(columnId: string, preferred: 'up' | 'down') {
+  const current = row.value;
+  const root = panelRoot.value;
+  if (!current || !root) return;
+  const ordered = sortColumnsForMobile(current.columns);
+  const position = ordered.findIndex((column) => column.id === columnId);
+  if (position === -1) return;
+  const candidates =
+    preferred === 'down'
+      ? [`mobile-order-down-${position}`, `mobile-order-up-${position}`]
+      : [`mobile-order-up-${position}`, `mobile-order-down-${position}`];
+  const targetId = candidates.find((id) => {
+    const candidate = root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+    return candidate !== null && !candidate.disabled;
+  }) ?? candidates[0];
+  const button = root.querySelector<HTMLButtonElement>(`[data-testid="${targetId}"]`);
+  if (button && !button.disabled) button.focus();
+}
+
+async function moveMobileColumn(columnId: string, delta: -1 | 1) {
+  const current = row.value;
+  if (!current) return;
+  const ordered = sortColumnsForMobile(current.columns).map((column) => column.id);
+  const from = ordered.indexOf(columnId);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= ordered.length) return;
+  [ordered[from], ordered[to]] = [ordered[to]!, ordered[from]!];
+  props.editor.setMobileColumnOrder(current.id, ordered, {
+    coalesceKey: `${current.id}:mobile-order`,
+  });
+  await nextTick();
+  focusMobileOrderControl(columnId, delta === 1 ? 'down' : 'up');
+}
+
+async function resetMobileColumnOrder() {
+  const current = row.value;
+  if (!current) return;
+  const firstId = current.columns[0]?.id;
+  props.editor.setMobileColumnOrder(
+    current.id,
+    current.columns.map((column) => column.id),
+    { coalesceKey: `${current.id}:mobile-order` },
+  );
+  await nextTick();
+  if (firstId) focusMobileOrderControl(firstId, 'down');
 }
 
 function updateBlockField(field: string, value: unknown) {
@@ -1154,6 +1221,92 @@ async function onImageFile(event: Event) {
             @input="resizeColumn(index, inputNumber($event))"
           />
         </div>
+      </div>
+
+      <div v-if="row.columns.length > 1" class="omb-field" data-testid="row-mobile-layout">
+        <span>{{ messages.mobileLayout }}</span>
+        <label class="omb-toggle">
+          <input
+            type="checkbox"
+            :checked="row.mobileStack !== false"
+            data-testid="row-mobile-stack"
+            @change="setRowMobileStack(inputChecked($event))"
+          />
+          <span>{{ messages.stackColumnsOnMobile }}</span>
+        </label>
+        <template v-if="row.mobileStack !== false">
+          <p class="omb-field-hint">{{ messages.mobileColumnOrderHint }}</p>
+          <div
+            class="omb-mobile-order"
+            role="list"
+            :aria-label="messages.mobileColumnOrder"
+            data-testid="row-mobile-order"
+          >
+            <div
+              v-for="(column, position) in mobileOrderedRowColumns"
+              :key="column.id"
+              class="omb-mobile-order-item"
+              role="listitem"
+              :data-testid="`mobile-order-item-${position}`"
+              :data-column-id="column.id"
+            >
+              <span class="omb-mobile-order-position" aria-hidden="true">{{ position + 1 }}</span>
+              <span class="omb-mobile-order-label">{{ mobileColumnLabel(column.id) }}</span>
+              <div class="omb-mobile-order-actions">
+                <button
+                  type="button"
+                  class="omb-icon-btn"
+                  :disabled="position === 0"
+                  :title="
+                    formatMessage(messages.moveMobileColumnUp, {
+                      column: mobileColumnLabel(column.id),
+                    })
+                  "
+                  :aria-label="
+                    formatMessage(messages.moveMobileColumnUp, {
+                      column: mobileColumnLabel(column.id),
+                    })
+                  "
+                  :data-testid="`mobile-order-up-${position}`"
+                  @click="moveMobileColumn(column.id, -1)"
+                >
+                  <AppIcon name="chevronUp" :size="14" />
+                </button>
+                <button
+                  type="button"
+                  class="omb-icon-btn"
+                  :disabled="position === mobileOrderedRowColumns.length - 1"
+                  :title="
+                    formatMessage(messages.moveMobileColumnDown, {
+                      column: mobileColumnLabel(column.id),
+                    })
+                  "
+                  :aria-label="
+                    formatMessage(messages.moveMobileColumnDown, {
+                      column: mobileColumnLabel(column.id),
+                    })
+                  "
+                  :data-testid="`mobile-order-down-${position}`"
+                  @click="moveMobileColumn(column.id, 1)"
+                >
+                  <AppIcon name="chevronDown" :size="14" />
+                </button>
+              </div>
+            </div>
+          </div>
+          <button
+            v-if="rowMobileOrderCustom"
+            type="button"
+            class="omb-link-btn"
+            data-testid="mobile-order-reset"
+            @click="resetMobileColumnOrder"
+          >
+            {{ messages.resetMobileColumnOrder }}
+          </button>
+        </template>
+        <p v-else class="omb-field-hint" data-testid="row-mobile-no-stack-hint">
+          {{ messages.mobileColumnsNoStackHint }}
+        </p>
       </div>
     </InspectorSection>
   </template>

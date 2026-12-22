@@ -1,5 +1,10 @@
 import { backgroundCss, backgroundImageAttr } from './backgrounds.js';
 import { resolveButtonIcon } from './button-icons.js';
+import {
+  hasCustomMobileOrder,
+  sanitizeMobileWidth,
+  sortColumnsForMobile,
+} from './mobile-layout.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
@@ -345,9 +350,18 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
   return classes ? `<div class="${classes}">${html}</div>` : html;
 }
 
-function renderRow(row: Row, design: Design, options: RenderEmailOptions): string {
+function renderRow(
+  row: Row,
+  design: Design,
+  options: RenderEmailOptions,
+  rowIndex: number,
+  mobileCss: string[],
+): string {
+  const noStack = row.mobileStack === false && row.columns.length > 1;
+  const customMobileOrder = row.mobileStack !== false && hasCustomMobileOrder(row);
+  const mobileOrdered = customMobileOrder ? sortColumnsForMobile(row.columns) : null;
   const columns = row.columns
-    .map((column) => {
+    .map((column, columnIndex) => {
       const blocks = column.blocks
         .filter((block) => isBlockAllowedInDisplayMode(block, options))
         .map((block) => renderBlockHtml(block, design, options))
@@ -361,6 +375,18 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
           : '';
       const radius = column.borderRadius ? `border-radius:${column.borderRadius}px;` : '';
       const valign = column.verticalAlign === 'middle' ? 'middle' : column.verticalAlign === 'bottom' ? 'bottom' : 'top';
+      const mobileWidth = sanitizeMobileWidth(column.width);
+      if (noStack) {
+        mobileCss.push(
+          `.omb-row-no-stack-${rowIndex} .omb-col:nth-child(${columnIndex + 1}){width:${mobileWidth}%!important;}`,
+        );
+      }
+      if (mobileOrdered) {
+        const order = mobileOrdered.findIndex((candidate) => candidate.id === column.id);
+        mobileCss.push(
+          `.omb-row-mobile-order-${rowIndex} .omb-col:nth-child(${columnIndex + 1}){order:${order === -1 ? columnIndex : order};}`,
+        );
+      }
       return (
         `<td class="${classes}" width="${column.width}%" valign="${valign}"${backgroundImageAttr(column)} ` +
         `style="width:${column.width}%;padding:${pad(column.padding)};${bg(column.backgroundColor, column)}${border}${radius}">` +
@@ -370,10 +396,16 @@ function renderRow(row: Row, design: Design, options: RenderEmailOptions): strin
     .join('\n');
   const rowVertical = row.verticalAlign === 'middle' ? 'middle' : row.verticalAlign === 'bottom' ? 'bottom' : undefined;
   const rowValign = rowVertical ? ` valign="${rowVertical}"` : '';
+  const tableClass = noStack
+    ? ` class="omb-row-no-stack omb-row-no-stack-${rowIndex}"`
+    : '';
+  const rowClass = customMobileOrder
+    ? ` class="omb-row-mobile-order omb-row-mobile-order-${rowIndex}"`
+    : '';
   return (
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${backgroundImageAttr(row)} ` +
+    `<table role="presentation"${tableClass} width="100%" cellpadding="0" cellspacing="0" border="0"${backgroundImageAttr(row)} ` +
     `style="width:100%;${bg(row.backgroundColor, row)}${borderCss(row)}">` +
-    `<tr${rowValign}>${columns}</tr></table>`
+    `<tr${rowValign}${rowClass}>${columns}</tr></table>`
   );
 }
 
@@ -523,12 +555,29 @@ function applyDarkColorScheme(html: string): string {
 export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}): string {
   const conditioned = applyDisplayConditions(design, options.mergeData);
   const { body } = conditioned;
+  const hasNoStack = conditioned.rows.some(
+    (row) => row.mobileStack === false && row.columns.length > 1,
+  );
+  const hasMobileOrder = conditioned.rows.some(
+    (row) => row.mobileStack !== false && hasCustomMobileOrder(row),
+  );
+  const mobileCss: string[] = [];
   const rows = conditioned.rows
-    .map((row) => {
+    .map((row, rowIndex) => {
       const classes = hiddenClasses(row);
-      return `<tr${classes ? ` class="${classes}"` : ''}><td style="padding:${pad(row.padding)};">${renderRow(row, conditioned, options)}</td></tr>`;
+      return `<tr${classes ? ` class="${classes}"` : ''}><td style="padding:${pad(row.padding)};">${renderRow(row, conditioned, options, rowIndex, mobileCss)}</td></tr>`;
     })
     .join('\n');
+  const mobileBaseRules =
+    (hasNoStack
+      ? '@media (max-width: 600px){.omb-row-no-stack .omb-col:not(.omb-col-hide-mobile){display:table-cell!important;width:auto!important;}}\n'
+      : '') +
+    (hasMobileOrder
+      ? '@media (max-width: 600px){.omb-row-mobile-order{display:flex!important;flex-direction:column!important;}}\n'
+      : '');
+  const mobileRules = mobileCss.length
+    ? `@media (max-width: 600px){${mobileCss.join('')}}\n`
+    : '';
   const trimmedLang = options.lang?.trim() || body.lang?.trim() || 'en';
   const lang = escapeAttr(trimmedLang);
   const title = escapeHtml(
@@ -559,7 +608,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col{display:block!important;width:100%!important;}}
 @media (min-width: 601px){.omb-col-hide-desktop,.omb-hide-desktop{display:none!important;}}
 @media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}
-</style>
+${mobileBaseRules}${mobileRules}</style>
 </head>
 <body style="margin:0;padding:0;${bodyBackground}word-break:break-word;"${bodyBackgroundAttr}>
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">

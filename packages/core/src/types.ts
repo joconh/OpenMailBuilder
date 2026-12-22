@@ -332,6 +332,8 @@ export interface Column extends ConditionalElement, BackgroundStyle {
   borderStyle?: 'solid' | 'dashed' | 'dotted';
   borderRadius?: number;
   verticalAlign?: 'top' | 'middle' | 'bottom';
+  /** 0-based order when the row stacks columns on mobile. Omit for desktop order. */
+  mobileOrder?: number;
   blocks: Block[];
 }
 
@@ -340,6 +342,8 @@ export interface Row extends ConditionalElement, BoxStyle, BackgroundStyle {
   backgroundColor: string;
   padding: Padding;
   verticalAlign?: 'top' | 'middle' | 'bottom';
+  /** Whether columns stack vertically on mobile. Defaults to true. */
+  mobileStack?: boolean;
   columns: Column[];
 }
 
@@ -1011,6 +1015,14 @@ export interface EditorMessages {
   presetWidths: string;
   editColumns: string;
   customWidths: string;
+  mobileLayout: string;
+  stackColumnsOnMobile: string;
+  mobileColumnOrder: string;
+  mobileColumnOrderHint: string;
+  moveMobileColumnUp: string;
+  moveMobileColumnDown: string;
+  resetMobileColumnOrder: string;
+  mobileColumnsNoStackHint: string;
   desktopHidden: string;
   mobileHidden: string;
   widthLabel: string;

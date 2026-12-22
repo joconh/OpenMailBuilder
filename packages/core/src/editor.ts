@@ -34,6 +34,7 @@ import {
   removeBlock as removeBlockFromDesign,
   removeRow as removeRowFromDesign,
   setColumnWidths,
+  setMobileColumnOrder as setMobileColumnOrderInDesign,
   setRowColumnCount as setRowColumnCountInDesign,
   setDesignName,
   setMergeTags as setMergeTagsInDesign,
@@ -416,6 +417,17 @@ export class Editor {
     const column = design.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
     if (column) Object.assign(column, deepClone(patch));
     this.commit(design, { coalesceKey: opts?.coalesceKey });
+  }
+
+  /** Set the order columns stack on mobile (desktop column order is unchanged). */
+  setMobileColumnOrder(
+    rowId: string,
+    orderedColumnIds: string[],
+    opts?: DetailsPatchOptions,
+  ): void {
+    this.commit(setMobileColumnOrderInDesign(this.state.design, rowId, orderedColumnIds), {
+      coalesceKey: opts?.coalesceKey,
+    });
   }
 
   setRowColumnCount(

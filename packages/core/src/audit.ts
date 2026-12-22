@@ -1,11 +1,12 @@
 import { safeImageUrl, safeLinkUrl } from './entities.js';
 import { isValidBackgroundGradient } from './backgrounds.js';
 import { isValidButtonIcon } from './button-icons.js';
+import { isValidMobileOrder } from './mobile-layout.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import { customBlockAuditIssues } from './custom-tools.js';
 import { resolveVideoThumbnail } from './video.js';
-import type { AuditIssue, AuditOptions, BackgroundStyle, Block, Design } from './types.js';
+import type { AuditIssue, AuditOptions, BackgroundStyle, Block, Design, Row } from './types.js';
 
 const PLACEHOLDER_LINKS = new Set(['https://', 'http://', 'https://example.com', 'http://example.com']);
 
@@ -58,6 +59,54 @@ function backgroundIssues(
       message: 'Background gradient is invalid',
       ...context,
     });
+  }
+  return issues;
+}
+
+function rowMobileIssues(row: Row): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+  const seenOrders = new Map<number, string>();
+  for (const column of row.columns) {
+    if (column.mobileOrder === undefined) continue;
+    if (!isValidMobileOrder(column.mobileOrder)) {
+      issues.push({
+        code: 'invalid-mobile-order',
+        severity: 'error',
+        message: 'Mobile column order must be an integer between 0 and 99',
+        rowId: row.id,
+        columnId: column.id,
+      });
+      continue;
+    }
+    if (seenOrders.has(column.mobileOrder)) {
+      issues.push({
+        code: 'duplicate-mobile-order',
+        severity: 'warning',
+        message: 'Mobile column order is duplicated in this row',
+        rowId: row.id,
+        columnId: column.id,
+      });
+    } else {
+      seenOrders.set(column.mobileOrder, column.id);
+    }
+  }
+  if (row.mobileStack === false && row.columns.length > 1) {
+    if (row.columns.some((column) => column.mobileOrder !== undefined)) {
+      issues.push({
+        code: 'mobile-order-ignored',
+        severity: 'warning',
+        message: 'Mobile column order is ignored while columns stay side by side',
+        rowId: row.id,
+      });
+    }
+    if (row.columns.length >= 3) {
+      issues.push({
+        code: 'mobile-columns-side-by-side',
+        severity: 'warning',
+        message: 'Three or more columns stay side by side on mobile and may be hard to read',
+        rowId: row.id,
+      });
+    }
   }
   return issues;
 }
@@ -203,6 +252,7 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
   issues.push(...backgroundIssues(design.body, {}));
   for (const row of design.rows) {
     issues.push(...backgroundIssues(row, { rowId: row.id }));
+    issues.push(...rowMobileIssues(row));
     for (const column of row.columns) {
       issues.push(...backgroundIssues(column, { rowId: row.id, columnId: column.id }));
       for (const block of column.blocks) {
