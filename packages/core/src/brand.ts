@@ -209,6 +209,12 @@ export function applyBrandToBlock(block: Block, brand: BrandKit): Block {
       next.borderColor = brand.secondaryColor;
       next.cellColor = brand.textColor;
       break;
+    case 'countdown':
+      next.color = brand.primaryColor;
+      next.labelColor = brand.textColor;
+      next.cellBorderColor = brand.secondaryColor;
+      next.fontFamily = brand.fontFamily;
+      break;
   }
   return next as Block;
 }
@@ -327,6 +333,25 @@ export function propagateBrandChange(
           }
           if (oldBrand.textColor !== newBrand.textColor && block.cellColor === oldBrand.textColor) {
             block.cellColor = newBrand.textColor;
+          }
+        } else if (block.type === 'countdown') {
+          if (oldBrand.primaryColor !== newBrand.primaryColor && block.color === oldBrand.primaryColor) {
+            block.color = newBrand.primaryColor;
+          }
+          if (oldBrand.textColor !== newBrand.textColor && block.labelColor === oldBrand.textColor) {
+            block.labelColor = newBrand.textColor;
+          }
+          if (
+            oldBrand.secondaryColor !== newBrand.secondaryColor &&
+            block.cellBorderColor === oldBrand.secondaryColor
+          ) {
+            block.cellBorderColor = newBrand.secondaryColor;
+          }
+          if (
+            oldBrand.fontFamily !== newBrand.fontFamily &&
+            (block.fontFamily === undefined || block.fontFamily === oldBrand.fontFamily)
+          ) {
+            block.fontFamily = newBrand.fontFamily;
           }
         }
       }

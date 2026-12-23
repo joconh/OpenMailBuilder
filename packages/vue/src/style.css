@@ -4125,3 +4125,19 @@
     transform: translateX(0);
   }
 }
+
+/* Countdown block */
+.omb-el-countdown {
+  box-sizing: border-box;
+}
+
+.omb-countdown-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.omb-countdown-cell {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+}

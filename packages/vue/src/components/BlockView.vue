@@ -3,11 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import {
   DEFAULT_EMAIL_FONT_FAMILY,
   ZERO_PADDING,
+  countdownBlockState,
   effectiveTextDirection,
   parseVideoUrl,
   resolveButtonIcon,
   resolveImageCrop,
   safeImageUrl,
+  sanitizeCssColor,
   safeLinkUrl,
   sanitizeFontFamily,
   sanitizeRichHtml,
@@ -46,6 +48,7 @@ const socialBlock = computed(() => (props.block.type === 'social' ? props.block 
 const videoBlock = computed(() => (props.block.type === 'video' ? props.block : null));
 const menuBlock = computed(() => (props.block.type === 'menu' ? props.block : null));
 const tableBlock = computed(() => (props.block.type === 'table' ? props.block : null));
+const countdownBlock = computed(() => (props.block.type === 'countdown' ? props.block : null));
 const customBlock = computed(() => (props.block.type === 'custom' ? props.block : null));
 
 function paddingCss(padding = ZERO_PADDING): string {
@@ -553,6 +556,121 @@ const menuLinkStyle = computed<CSSProperties>(() => {
   };
 });
 
+const countdownNow = ref(Date.now());
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+const countdownState = computed(() => {
+  const block = countdownBlock.value;
+  if (!block) return null;
+  return countdownBlockState(block, countdownNow.value);
+});
+
+const countdownWrapStyle = computed<CSSProperties>(() => {
+  const block = countdownBlock.value;
+  if (!block) return {};
+  return {
+    textAlign: blockTextAlign(block.align, block.direction, props.design.body.direction),
+    ...withBackground(blockBg(block.backgroundColor), block),
+    ...blockBorder(block),
+    padding: paddingCss(block.padding),
+    ...(block.direction === 'ltr' || block.direction === 'rtl'
+      ? { direction: block.direction }
+      : {}),
+  };
+});
+
+const countdownCellsStyle = computed<CSSProperties>(() => {
+  const block = countdownBlock.value;
+  if (!block) return {};
+  const direction = effectiveTextDirection(block.direction, props.design.body.direction);
+  const align = blockTextAlign(block.align, block.direction, props.design.body.direction);
+  const justifyContent =
+    align === 'center'
+      ? 'center'
+      : align === 'left'
+        ? direction === 'rtl'
+          ? 'flex-end'
+          : 'flex-start'
+        : align === 'right'
+          ? direction === 'rtl'
+            ? 'flex-start'
+            : 'flex-end'
+          : align === 'start'
+            ? 'flex-start'
+            : 'flex-end';
+  return {
+    justifyContent,
+    direction: cssDirection(block.direction),
+  };
+});
+
+const countdownCellStyle = computed<CSSProperties>(() => {
+  const block = countdownBlock.value;
+  if (!block) return {};
+  const padding = block.cellPadding ?? 10;
+  const gap = block.cellGap ?? 8;
+  const cellBackground = sanitizeCssColor(block.cellBackgroundColor);
+  const cellBorder = sanitizeCssColor(block.cellBorderColor);
+  return {
+    margin: `0 ${gap / 2}px`,
+    padding: `${padding}px ${padding + 4}px`,
+    textAlign: 'center',
+    backgroundColor: cellBackground || undefined,
+    border: cellBorder ? `1px solid ${cellBorder}` : undefined,
+    borderRadius: block.cellBorderRadius ? `${block.cellBorderRadius}px` : undefined,
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
+  };
+});
+
+const countdownValueStyle = computed<CSSProperties>(() => {
+  const block = countdownBlock.value;
+  if (!block) return {};
+  const numberColor =
+    sanitizeCssColor(block.color) ||
+    sanitizeCssColor(props.design.body.textColor) ||
+    '#1e293b';
+  return {
+    display: 'block',
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
+    fontSize: `${block.fontSize}px`,
+    lineHeight: block.lineHeight !== undefined ? `${block.lineHeight}px` : undefined,
+    fontWeight: String(block.fontWeight ?? 700),
+    color: numberColor,
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
+  };
+});
+
+const countdownLabelStyle = computed<CSSProperties>(() => {
+  const block = countdownBlock.value;
+  if (!block) return {};
+  const labelColor =
+    sanitizeCssColor(block.labelColor) ||
+    sanitizeCssColor(block.color) ||
+    sanitizeCssColor(props.design.body.textColor) ||
+    '#1e293b';
+  return {
+    display: 'block',
+    paddingTop: '4px',
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
+    fontSize: `${block.labelFontSize ?? 12}px`,
+    lineHeight: '1.2',
+    fontWeight: String(block.labelFontWeight ?? 600),
+    color: labelColor,
+  };
+});
+
+const countdownCompletedStyle = computed<CSSProperties>(() => ({
+  ...countdownValueStyle.value,
+  display: 'block',
+}));
+
+const countdownAriaLabel = computed(() => {
+  const state = countdownState.value;
+  if (!state) return '';
+  const text = state.expired ? state.completedText : state.text;
+  return `${messages.value.countdownAria}: ${text}`;
+});
+
 const tableWrapStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   return block
@@ -954,6 +1072,12 @@ watch(
 );
 
 onMounted(() => {
+  if (countdownBlock.value) {
+    countdownNow.value = Date.now();
+    countdownTimer = setInterval(() => {
+      countdownNow.value = Date.now();
+    }, 1000);
+  }
   if (textBlock.value && isSelected.value) {
     const isPlaceholder = textBlock.value.content === messages.value.writeSomething;
     void startEditing({ selectAll: isPlaceholder });
@@ -961,6 +1085,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (countdownTimer !== null) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
   if (inlineLabelEdit.value) commitLabelEdit();
   unregisterTextSession(props.block.id);
 });
@@ -1235,6 +1363,37 @@ onBeforeUnmount(() => {
         </tr>
       </tbody>
     </table>
+  </div>
+
+  <div
+    v-else-if="countdownBlock && countdownState"
+    class="omb-el omb-el-countdown"
+    :style="countdownWrapStyle"
+    :dir="countdownBlock.direction"
+    :role="countdownState.expired ? 'status' : 'timer'"
+    :aria-label="countdownAriaLabel"
+    data-testid="block-countdown"
+  >
+    <div v-if="countdownState.expired" :style="countdownCompletedStyle" data-testid="countdown-completed">
+      {{ countdownState.completedText }}
+    </div>
+    <div v-else class="omb-countdown-cells" :style="countdownCellsStyle">
+      <div
+        v-for="segment in countdownState.segments"
+        :key="segment.unit"
+        class="omb-countdown-cell"
+        :style="countdownCellStyle"
+        :data-unit="segment.unit"
+        :data-testid="`countdown-${segment.unit}`"
+      >
+        <span :style="countdownValueStyle" data-testid="countdown-value">{{ segment.value }}</span>
+        <span
+          v-if="countdownBlock.showLabels !== false"
+          :style="countdownLabelStyle"
+          data-testid="countdown-label"
+        >{{ segment.label }}</span>
+      </div>
+    </div>
   </div>
 
   <div v-else-if="customBlock" class="omb-el omb-el-custom" :style="customStyle" v-html="safeCustom" />

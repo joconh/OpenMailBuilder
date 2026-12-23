@@ -1,5 +1,6 @@
 import { validateBackgroundStyle } from './backgrounds.js';
 import { validateButtonIcon } from './button-icons.js';
+import { validateCountdownUnits } from './countdown.js';
 import { validateImageCrop } from './image-crop.js';
 import {
   validateFontStyleValue,
@@ -13,6 +14,7 @@ import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
 import {
+  createCountdownBlock,
   createMenuBlock,
   createSocialBlock,
   createTableBlock,
@@ -212,6 +214,8 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
       return createMenuBlock(id);
     case 'table':
       return createTableBlock(id);
+    case 'countdown':
+      return createCountdownBlock(id);
     default: {
       const never: never = type;
       throw new Error(`Unknown block type: ${String(never)}`);
@@ -747,6 +751,43 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.height, `${path}.height`);
       assertOptionalNumber(value.width, `${path}.width`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      break;
+    case 'countdown':
+      assertString(value.targetDate, `${path}.targetDate`);
+      if (value.units !== undefined) validateCountdownUnits(value.units, `${path}.units`);
+      assertOptionalBoolean(value.showLabels, `${path}.showLabels`);
+      assertOptionalString(value.daysLabel, `${path}.daysLabel`);
+      assertOptionalString(value.hoursLabel, `${path}.hoursLabel`);
+      assertOptionalString(value.minutesLabel, `${path}.minutesLabel`);
+      assertOptionalString(value.secondsLabel, `${path}.secondsLabel`);
+      assertOptionalString(value.completedText, `${path}.completedText`);
+      assertAlign(value.align, `${path}.align`);
+      assertString(value.color, `${path}.color`);
+      assertOptionalString(value.labelColor, `${path}.labelColor`);
+      assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
+      assertOptionalString(value.cellBackgroundColor, `${path}.cellBackgroundColor`);
+      assertOptionalString(value.cellBorderColor, `${path}.cellBorderColor`);
+      assertOptionalNonNegative(value.cellBorderRadius, `${path}.cellBorderRadius`);
+      assertOptionalNonNegative(value.cellPadding, `${path}.cellPadding`);
+      assertOptionalNonNegative(value.cellGap, `${path}.cellGap`);
+      assertNumber(value.fontSize, `${path}.fontSize`);
+      if (value.fontSize <= 0) {
+        throw new DesignValidationError(`${path}.fontSize must be positive`);
+      }
+      if (value.labelFontSize !== undefined) {
+        assertNumber(value.labelFontSize, `${path}.labelFontSize`);
+        if (value.labelFontSize <= 0) {
+          throw new DesignValidationError(`${path}.labelFontSize must be positive`);
+        }
+      }
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
+      validateOptionalFontWeight(value.labelFontWeight, `${path}.labelFontWeight`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateTextDirection(value.direction, `${path}.direction`);
+      assertOptionalBoxStyle(value, path);
+      assertPadding(value.padding, `${path}.padding`);
       break;
     case 'html':
       assertString(value.content, `${path}.content`);

@@ -324,6 +324,43 @@ export interface TableBlock extends ConditionalElement, BoxStyle, BackgroundStyl
   padding: Padding;
 }
 
+export type CountdownUnit = 'days' | 'hours' | 'minutes' | 'seconds';
+
+export interface CountdownBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
+  id: string;
+  type: 'countdown';
+  /** Target date/time as an ISO 8601 string. Date-time values without an offset are treated as UTC. */
+  targetDate: string;
+  /** Units to display in canonical order. Defaults to all units. */
+  units?: CountdownUnit[];
+  /** Show unit labels beneath the values. Defaults to true. */
+  showLabels?: boolean;
+  daysLabel?: string;
+  hoursLabel?: string;
+  minutesLabel?: string;
+  secondsLabel?: string;
+  /** Message shown once the target date/time has passed. */
+  completedText?: string;
+  align: Align;
+  color: string;
+  labelColor?: string;
+  backgroundColor?: string;
+  cellBackgroundColor?: string;
+  cellBorderColor?: string;
+  cellBorderRadius?: number;
+  cellPadding?: number;
+  cellGap?: number;
+  fontSize: number;
+  labelFontSize?: number;
+  fontFamily?: string;
+  fontWeight?: number;
+  labelFontWeight?: number;
+  letterSpacing?: number;
+  lineHeight?: number;
+  direction?: TextDirection;
+  padding: Padding;
+}
+
 export interface SpacerBlock extends ConditionalElement, BackgroundStyle {
   id: string;
   type: 'spacer';
@@ -362,6 +399,7 @@ export type Block =
   | VideoBlock
   | MenuBlock
   | TableBlock
+  | CountdownBlock
   | CustomBlock;
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
@@ -682,6 +720,8 @@ export interface RenderEmailOptions extends ExportOptions {
   customTools?: CustomToolDefinition[];
   displayMode?: DisplayMode;
   mergeData?: Record<string, unknown>;
+  /** Timestamp used to render countdown blocks. Defaults to the current time. */
+  now?: number | string | Date;
   /** Preview-only color translation. Exported emails default to `light`. */
   colorScheme?: 'light' | 'dark';
 }
@@ -881,6 +921,7 @@ export interface EditorMessages {
   blockTable: string;
   blockSocial: string;
   blockVideo: string;
+  blockCountdown: string;
   oneColumn: string;
   twoColumns: string;
   threeColumns: string;
@@ -894,6 +935,8 @@ export interface EditorMessages {
   spacerLabel: string;
   menuLabel: string;
   tableLabel: string;
+  countdownLabel: string;
+  countdownAria: string;
   socialLabel: string;
   rowLabel: string;
   rowMeta: string;
@@ -1147,6 +1190,29 @@ export interface EditorMessages {
   tableBorderColor: string;
   cellText: string;
   tableCellText: string;
+  countdownTarget: string;
+  countdownTargetHint: string;
+  countdownUnits: string;
+  countdownUnitDays: string;
+  countdownUnitHours: string;
+  countdownUnitMinutes: string;
+  countdownUnitSeconds: string;
+  countdownShowLabels: string;
+  countdownLabels: string;
+  countdownDaysLabel: string;
+  countdownHoursLabel: string;
+  countdownMinutesLabel: string;
+  countdownSecondsLabel: string;
+  countdownCompletedText: string;
+  countdownCompletedPlaceholder: string;
+  countdownNumberColor: string;
+  countdownLabelColor: string;
+  countdownCellBackground: string;
+  countdownCellBorder: string;
+  countdownCellRadius: string;
+  countdownCellGap: string;
+  countdownLabelSize: string;
+  countdownLabelFontWeight: string;
   customLogoUrl: string;
   socialIconUrl: string;
   addLink: string;

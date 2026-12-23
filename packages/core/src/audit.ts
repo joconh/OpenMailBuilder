@@ -1,5 +1,11 @@
 import { safeImageUrl, safeLinkUrl } from './entities.js';
-import { isValidBackgroundGradient } from './backgrounds.js';
+import {
+  countdownUnitLabel,
+  isCountdownUnit,
+  isValidCountdownTarget,
+  resolveCountdownUnits,
+} from './countdown.js';
+import { isValidBackgroundGradient, sanitizeCssColor } from './backgrounds.js';
 import { isValidButtonIcon } from './button-icons.js';
 import { isValidMobileOrder } from './mobile-layout.js';
 import {
@@ -192,7 +198,7 @@ function typographyIssues(
       message: 'Letter spacing must be a finite number',
     });
   }
-  for (const key of ['fontWeight', 'headerFontWeight'] as const) {
+  for (const key of ['fontWeight', 'headerFontWeight', 'labelFontWeight'] as const) {
     const value = candidate[key];
     if (
       value !== undefined &&
@@ -257,6 +263,179 @@ function imageCropIssues(
       severity: 'error',
       message: 'Image crop vertical focal point must be a finite number between 0 and 100',
     });
+  }
+  return issues;
+}
+
+function countdownIssues(
+  block: Extract<Block, { type: 'countdown' }>,
+): Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> {
+  const issues: Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> = [];
+  const target = block.targetDate;
+  if (typeof target !== 'string' || !target.trim()) {
+    issues.push({
+      code: 'countdown-missing-target',
+      severity: 'error',
+      message: 'Countdown is missing a target date',
+    });
+  } else if (!isValidCountdownTarget(target)) {
+    issues.push({
+      code: 'countdown-invalid-target',
+      severity: 'error',
+      message: 'Countdown target date must be a valid ISO 8601 date',
+    });
+  }
+
+  let unitsUsable = true;
+  if (block.units !== undefined) {
+    if (!Array.isArray(block.units)) {
+      unitsUsable = false;
+      issues.push({
+        code: 'invalid-countdown-units',
+        severity: 'error',
+        message: 'Countdown units must be an array',
+      });
+    } else if (block.units.length === 0) {
+      issues.push({
+        code: 'countdown-empty-units',
+        severity: 'error',
+        message: 'Countdown has no visible units',
+      });
+    } else {
+      const seen = new Set<string>();
+      for (const unit of block.units) {
+        if (!isCountdownUnit(unit)) {
+          issues.push({
+            code: 'invalid-countdown-unit',
+            severity: 'error',
+            message: `Countdown unit is not supported: ${String(unit)}`,
+          });
+          continue;
+        }
+        if (seen.has(unit)) {
+          issues.push({
+            code: 'duplicate-countdown-unit',
+            severity: 'warning',
+            message: `Countdown unit is duplicated: ${unit}`,
+          });
+        } else {
+          seen.add(unit);
+        }
+      }
+    }
+  }
+
+  const labelFields = ['daysLabel', 'hoursLabel', 'minutesLabel', 'secondsLabel'] as const;
+  for (const field of labelFields) {
+    const value = block[field];
+    if (value !== undefined && typeof value !== 'string') {
+      issues.push({
+        code: 'invalid-countdown-label',
+        severity: 'error',
+        message: `${field} must be a string`,
+      });
+    }
+  }
+  if (block.showLabels !== undefined && typeof block.showLabels !== 'boolean') {
+    issues.push({
+      code: 'invalid-countdown-show-labels',
+      severity: 'error',
+      message: 'Countdown showLabels must be a boolean',
+    });
+  }
+  if (block.completedText !== undefined && typeof block.completedText !== 'string') {
+    issues.push({
+      code: 'invalid-countdown-completed-text',
+      severity: 'error',
+      message: 'Countdown completedText must be a string',
+    });
+  }
+  if (block.showLabels !== false && unitsUsable) {
+    const labels = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const unit of resolveCountdownUnits(block.units)) {
+      const label = countdownUnitLabel(block, unit).toLowerCase();
+      if (labels.has(label)) duplicates.add(label);
+      else labels.add(label);
+    }
+    for (const label of duplicates) {
+      issues.push({
+        code: 'duplicate-countdown-label',
+        severity: 'warning',
+        message: `Countdown units share the same label: ${label}`,
+      });
+    }
+  }
+
+  const colorFields = [
+    'color',
+    'labelColor',
+    'backgroundColor',
+    'cellBackgroundColor',
+    'cellBorderColor',
+  ] as const;
+  for (const field of colorFields) {
+    const value = block[field];
+    if (typeof value === 'string' && value.trim() && !sanitizeCssColor(value)) {
+      issues.push({
+        code: 'unsafe-countdown-color',
+        severity: 'error',
+        message: `Countdown ${field} uses an invalid CSS color`,
+      });
+    }
+  }
+  if (
+    block.align !== 'left' &&
+    block.align !== 'center' &&
+    block.align !== 'right'
+  ) {
+    issues.push({
+      code: 'invalid-countdown-align',
+      severity: 'error',
+      message: 'Countdown alignment must be left, center or right',
+    });
+  }
+  const nonNegative = [
+    ['cellBorderRadius', block.cellBorderRadius],
+    ['cellPadding', block.cellPadding],
+    ['cellGap', block.cellGap],
+  ] as const;
+  for (const [field, value] of nonNegative) {
+    if (
+      value !== undefined &&
+      (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    ) {
+      issues.push({
+        code: 'invalid-countdown-style',
+        severity: 'error',
+        message: `Countdown ${field} must be a non-negative finite number`,
+      });
+    }
+  }
+  for (const [field, value] of [
+    ['fontSize', block.fontSize],
+    ['labelFontSize', block.labelFontSize],
+  ] as const) {
+    if (
+      (field === 'fontSize') &&
+      (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    ) {
+      issues.push({
+        code: 'invalid-countdown-style',
+        severity: 'error',
+        message: `Countdown ${field} must be a positive finite number`,
+      });
+    } else if (
+      field === 'labelFontSize' &&
+      value !== undefined &&
+      (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    ) {
+      issues.push({
+        code: 'invalid-countdown-style',
+        severity: 'error',
+        message: `Countdown ${field} must be a positive finite number`,
+      });
+    }
   }
   return issues;
 }
@@ -375,6 +554,9 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
           add({ code: 'table-empty', severity: 'info', message: 'Table block has no body rows' });
         }
       }
+      break;
+    case 'countdown':
+      for (const issue of countdownIssues(block)) add(issue);
       break;
     case 'html':
       if (!hasContent(block.content)) {
