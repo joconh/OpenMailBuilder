@@ -5,6 +5,20 @@ import {
   sanitizeMobileWidth,
   sortColumnsForMobile,
 } from './mobile-layout.js';
+import {
+  DEFAULT_EMAIL_FONT_FAMILY,
+  directionAttribute,
+  directionCss,
+  effectiveTextDirection,
+  fontStyleCss,
+  fontWeightCss,
+  letterSpacingCss,
+  lineHeightCss,
+  resolveTextAlign,
+  safeFontFamily,
+  textAlignValue,
+  textTransformCss,
+} from './typography.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
@@ -60,12 +74,23 @@ function linkAttrs(link: LinkBehavior): string {
   return linkHtmlAttributes({ target: link.target, noFollow: link.noFollow });
 }
 
+function resolvedFontFamily(override: string | undefined, bodyFont: string): string {
+  const safeBody = safeFontFamily(bodyFont, DEFAULT_EMAIL_FONT_FAMILY);
+  return override !== undefined
+    ? safeFontFamily(override, safeBody)
+    : safeBody;
+}
+
 function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body']): string {
-  const font = block.fontFamily || body.fontFamily;
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
+  const direction = effectiveTextDirection(block.direction, body.direction);
   const content = applyLinkColorToHtml(sanitizeRichHtml(block.content), body.linkColor);
+  const typography =
+    `${fontWeightCss(block.fontWeight)}${textTransformCss(block.textTransform)}` +
+    `${fontStyleCss(block.fontStyle)}${directionCss(block.direction)}`;
   return (
-    `<div style="font-family:${escapeAttr(font)};font-size:${block.fontSize}px;line-height:${block.lineHeight}px;` +
-    `color:${block.color};text-align:${block.align};${block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : ''}${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};">` +
+    `<div${directionAttribute(block.direction)} style="font-family:${font};font-size:${block.fontSize}px;line-height:${block.lineHeight}px;` +
+    `color:${block.color};text-align:${textAlignValue(block.align, direction)};${typography}${letterSpacingCss(block.letterSpacing)}${bg(block.backgroundColor, block)}${borderCss(block)}padding:${pad(block.padding)};">` +
     `${content}</div>`
   );
 }
@@ -82,7 +107,7 @@ function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['bod
     ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="text-decoration:none;">${img}</a>`
     : img;
   const caption = block.caption?.trim()
-    ? `<div style="font-family:${escapeAttr(body.fontFamily)};font-size:12px;line-height:18px;` +
+    ? `<div style="font-family:${resolvedFontFamily(undefined, body.fontFamily)};font-size:12px;line-height:18px;` +
       `color:${escapeAttr(body.textColor)};padding-top:6px;">${escapeHtml(block.caption.trim())}</div>`
     : '';
   return (
@@ -98,14 +123,16 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
       : '';
   const fontWeight = block.fontWeight ?? 'bold';
   const href = safeLinkUrl(block.href);
-  const letterSpacing = block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : '';
-  const textTransform = block.textTransform && block.textTransform !== 'none' ? `text-transform:${block.textTransform};` : '';
+  const letterSpacing = letterSpacingCss(block.letterSpacing);
+  const textTransform = textTransformCss(block.textTransform);
   const height = block.height && block.height > 0 ? `height:${block.height}px;box-sizing:border-box;` : '';
   const anchorLayout = block.fullWidth ? 'display:block;text-align:center;' : 'display:inline-block;';
   const tableStyle = block.fullWidth
     ? 'display:table;width:100%;border-collapse:separate;'
     : 'display:inline-table;border-collapse:separate;';
-  const outerAlign = block.fullWidth ? 'left' : block.align;
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const outerAlign = textAlignValue(block.fullWidth ? 'left' : block.align, direction);
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
   const icon = resolveButtonIcon(block.icon, block.color);
   const iconMarkup = icon
     ? `<img src="${escapeAttr(icon.url)}" alt="" width="${icon.size}" height="${icon.size}" ` +
@@ -120,13 +147,13 @@ function renderButton(block: Extract<Block, { type: 'button' }>, body: Design['b
       : `${label}${iconMarkup}`
     : label;
   return (
-    `<div style="text-align:${outerAlign};padding:${pad(block.padding)};">` +
+    `<div${directionAttribute(block.direction)} style="text-align:${outerAlign};padding:${pad(block.padding)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${tableStyle}">` +
     `<tr><td align="center" bgcolor="${escapeAttr(block.backgroundColor)}"${backgroundImageAttr(block)} ` +
     `style="border-radius:${block.borderRadius}px;${bg(block.backgroundColor, block)}${border}">` +
     `<a href="${escapeAttr(href)}" ${linkAttrs(block)} ` +
-    `style="${anchorLayout}padding:12px 24px;${height}font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;` +
-    `line-height:1;color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:${fontWeight};${letterSpacing}${textTransform}">` +
+    `style="${anchorLayout}padding:12px 24px;${height}font-family:${font};font-size:${block.fontSize}px;` +
+    `${lineHeightCss(block.lineHeight, 'line-height:1;')}color:${block.color};text-decoration:none;border-radius:${block.borderRadius}px;font-weight:${fontWeight};${fontStyleCss(block.fontStyle)}${directionCss(block.direction)}${letterSpacing}${textTransform}">` +
     `${content}</a></td></tr></table></div>`
   );
 }
@@ -147,6 +174,12 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
   const iconSize = block.iconSize && block.iconSize > 0 ? block.iconSize : 16;
   const spacing = block.iconSpacing !== undefined && block.iconSpacing >= 0 ? block.iconSpacing : 4;
   const radius = block.iconRadius !== undefined && block.iconRadius >= 0 ? block.iconRadius : 999;
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
+  const lineHeight = lineHeightCss(block.lineHeight, 'line-height:1;');
+  const fontWeight = block.fontWeight !== undefined && Number.isFinite(block.fontWeight)
+    ? `font-weight:${block.fontWeight};`
+    : 'font-weight:bold;';
   const cells = block.links
     .map((link) => {
       const url = safeLinkUrl(link.url);
@@ -161,18 +194,18 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
       return (
         `<td style="padding:0 ${Math.max(0, spacing / 2)}px ${spacing}px 0;">` +
         `<a href="${escapeAttr(url)}" ${linkAttrs(link)} title="${escapeAttr(socialNetworkLabel(link.network))}" style="display:inline-block;padding:${block.iconOnly ? '8px' : '8px 14px'};` +
-        `font-family:${escapeAttr(body.fontFamily)};font-size:${block.fontSize}px;line-height:1;` +
+        `font-family:${font};font-size:${block.fontSize}px;${lineHeight}` +
         `color:${escapeAttr(block.color)};background-color:${escapeAttr(block.backgroundColor)};` +
-        `border-radius:${radius}px;text-decoration:none;font-weight:bold;">${icon}${text}</a></td>`
+        `border-radius:${radius}px;text-decoration:none;${fontWeight}${letterSpacingCss(block.letterSpacing)}${textTransformCss(block.textTransform)}${directionCss(block.direction)}">${icon}${text}</a></td>`
       );
     })
     .filter(Boolean)
     .join('');
   if (!cells) {
-    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
+    return `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
   }
   return (
-    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${block.align};">` +
+    `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${textAlignValue(block.align, direction)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
     `style="display:inline-table;border-collapse:separate;"><tr>${cells}</tr></table></div>`
   );
@@ -228,6 +261,8 @@ function parseVideoProvider(block: Extract<Block, { type: 'video' }>): 'youtube'
 function renderMenu(block: Extract<Block, { type: 'menu' }>, body: Design['body']): string {
   const fontWeight = block.fontWeight ?? 600;
   const spacing = block.itemSpacing ?? 0;
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
   const cells = block.items
     .map((item) => {
       const label = escapeHtml(item.label);
@@ -239,14 +274,14 @@ function renderMenu(block: Extract<Block, { type: 'menu' }>, body: Design['body'
     })
     .join('');
   if (!cells) {
-    return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
+    return `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}"></div>`;
   }
   return (
-    `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${block.align};">` +
+    `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}text-align:${textAlignValue(block.align, direction)};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
-    `style="display:inline-table;border-collapse:collapse;font-family:${escapeAttr(block.fontFamily || body.fontFamily)};` +
-    `font-size:${block.fontSize}px;line-height:1.4;font-weight:${fontWeight};` +
-    `${block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : ''}">` +
+    `style="display:inline-table;border-collapse:collapse;font-family:${font};` +
+    `font-size:${block.fontSize}px;${lineHeightCss(block.lineHeight, 'line-height:1.4;')}font-weight:${fontWeight};` +
+    `${fontStyleCss(block.fontStyle)}${directionCss(block.direction)}${block.letterSpacing !== undefined ? `letter-spacing:${block.letterSpacing}px;` : ''}${textTransformCss(block.textTransform)}">` +
     `<tr>${cells}</tr></table></div>`
   );
 }
@@ -255,15 +290,30 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
   const borderWidth = block.borderWidth && block.borderWidth > 0 ? block.borderWidth : 1;
   const border = `border:${borderWidth}px ${block.borderStyle ?? 'solid'} ${escapeAttr(block.borderColor)};`;
   const cellPadding = block.cellPadding !== undefined ? `${block.cellPadding}px` : '10px 12px';
-  const cellAlign = block.cellAlign ? `text-align:${block.cellAlign};` : '';
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const cellAlign = block.cellAlign
+    ? `text-align:${textAlignValue(block.cellAlign, direction)};`
+    : '';
+  const headerCellAlign =
+    cellAlign || (direction === 'auto' ? 'text-align:start;' : '');
+  const headerAlign = resolveTextAlign(block.cellAlign ?? 'left', direction);
+  const headerFontWeight =
+    block.headerFontWeight !== undefined && Number.isFinite(block.headerFontWeight)
+      ? String(block.headerFontWeight)
+      : 'bold';
+  const cellFontWeight =
+    block.fontWeight !== undefined && Number.isFinite(block.fontWeight)
+      ? `font-weight:${block.fontWeight};`
+      : '';
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
   const headerVisible = block.headerRow !== false && block.headers.length > 0;
   const header = headerVisible
     ? `<tr>${block.headers
         .map(
           (cell) =>
-            `<th align="${block.cellAlign ?? 'left'}" bgcolor="${escapeAttr(block.headerBackgroundColor)}" ` +
-            `style="padding:${cellPadding};${cellAlign}background-color:${escapeAttr(block.headerBackgroundColor)};` +
-            `color:${escapeAttr(block.headerColor)};font-size:${block.fontSize}px;font-weight:bold;${border}">` +
+            `<th align="${headerAlign}" bgcolor="${escapeAttr(block.headerBackgroundColor)}" ` +
+            `style="padding:${cellPadding};${headerCellAlign}background-color:${escapeAttr(block.headerBackgroundColor)};` +
+            `color:${escapeAttr(block.headerColor)};font-size:${block.fontSize}px;font-weight:${headerFontWeight};${border}">` +
             `${escapeHtml(cell)}</th>`,
         )
         .join('')}</tr>`
@@ -275,7 +325,7 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
           .map(
             (cell) =>
               `<td style="padding:${cellPadding};${cellAlign}color:${escapeAttr(block.cellColor)};` +
-              `font-size:${block.fontSize}px;${border}">${escapeHtml(cell)}</td>`,
+              `font-size:${block.fontSize}px;${cellFontWeight}${border}">${escapeHtml(cell)}</td>`,
           )
           .join('')}</tr>`,
     )
@@ -283,10 +333,12 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
   const content =
     header || rows
       ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ` +
-        `style="width:100%;border-collapse:collapse;font-family:${escapeAttr(body.fontFamily)};` +
-        `font-size:${block.fontSize}px;">${header}${rows}</table>`
+        `style="width:100%;border-collapse:collapse;font-family:${font};` +
+        `font-size:${block.fontSize}px;${lineHeightCss(block.lineHeight, '')}` +
+        `${fontWeightCss(block.fontWeight)}${letterSpacingCss(block.letterSpacing)}` +
+        `${textTransformCss(block.textTransform)}${directionCss(block.direction)}">${header}${rows}</table>`
       : '';
-  return `<div style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}">${content}</div>`;
+  return `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}">${content}</div>`;
 }
 
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
@@ -589,10 +641,11 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
     : '';
   const bodyBackground = bg(body.backgroundColor, body);
   const bodyBackgroundAttr = backgroundImageAttr(body);
+  const bodyDirection = body.direction;
   const bodyHasLayers = bg(undefined, body).length > 0;
   const contentBackground = bodyHasLayers ? 'background-color:transparent;' : bodyBackground;
   const html = `<!DOCTYPE html>
-<html lang="${lang}" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${lang}" xmlns="http://www.w3.org/1999/xhtml"${directionAttribute(bodyDirection)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -610,7 +663,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}
 ${mobileBaseRules}${mobileRules}</style>
 </head>
-<body style="margin:0;padding:0;${bodyBackground}word-break:break-word;"${bodyBackgroundAttr}>
+<body style="margin:0;padding:0;${bodyBackground}${directionCss(bodyDirection)}word-break:break-word;"${bodyBackgroundAttr}${directionAttribute(bodyDirection)}>
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">
 <tr>
 <td align="center" style="padding:24px 12px;">

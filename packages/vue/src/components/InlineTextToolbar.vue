@@ -9,6 +9,7 @@ import {
   applyTextAlignCommand,
   applyTextBackgroundColorCommand,
   applyTextColorCommand,
+  applyTextDirectionCommand,
   applyTextFontSizeCommand,
   applyTextFormatCommand,
   applyTextLinkCommand,
@@ -18,7 +19,7 @@ import {
   textFormatState,
   type TextBlockFormat,
 } from '../textEditing.js';
-import type { LinkTarget, TextFormat } from '@openmailbuilder/core';
+import type { LinkTarget, TextDirection, TextFormat } from '@openmailbuilder/core';
 import { useEditorMessages } from '../messages.js';
 
 const props = defineProps<{ blockId: string }>();
@@ -68,6 +69,16 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKeydown, true);
 });
 
+const directionOptions = computed<Array<{ value: '' | TextDirection; label: string }>>(() => {
+  const copy = messages.value;
+  return [
+    { value: '', label: copy.default },
+    { value: 'ltr', label: copy.directionLtr },
+    { value: 'rtl', label: copy.directionRtl },
+    { value: 'auto', label: copy.directionAuto },
+  ];
+});
+
 const blockTypeOptions = computed<Array<{ value: TextBlockFormat; label: string }>>(() => {
   const copy = messages.value;
   return [
@@ -114,6 +125,12 @@ function onBackgroundColor(value: string) {
 function onAlign(align: 'left' | 'center' | 'right') {
   if (!guard()) return;
   applyTextAlignCommand(align);
+}
+
+function onDirectionChange(event: Event) {
+  if (!guard()) return;
+  const value = (event.target as HTMLSelectElement).value;
+  applyTextDirectionCommand(value === '' ? undefined : (value as TextDirection));
 }
 
 function onList(tag: 'ul' | 'ol') {
@@ -183,6 +200,18 @@ function clearFormatting() {
       data-testid="inline-font-size"
       @input="onFontSizeInput"
     />
+    <select
+      class="omb-inline-select omb-inline-direction"
+      :value="textFormatState.direction ?? ''"
+      :aria-label="messages.direction"
+      :title="messages.direction"
+      data-testid="inline-direction"
+      @change="onDirectionChange"
+    >
+      <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+        {{ option.label }}
+      </option>
+    </select>
     <span class="omb-inline-sep" />
     <button
       type="button"

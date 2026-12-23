@@ -14,7 +14,8 @@ function collectFiles(dir, extension) {
 
 const budgets = [
   // Core grew when the complete localized catalogs, background layers, button
-  // icons and mobile column layout helpers shipped; keep headroom for small copy fixes.
+  // icons, mobile column layout and advanced typography/direction helpers shipped;
+  // keep headroom for small copy fixes.
   { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 68 },
   // Vue grew with the reusable background image/gradient editor and shared
   // inspector wiring across body, rows, columns and all blocks (PAR-6 slice 1).

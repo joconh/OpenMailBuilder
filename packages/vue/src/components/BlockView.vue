@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
+  DEFAULT_EMAIL_FONT_FAMILY,
   ZERO_PADDING,
+  effectiveTextDirection,
   parseVideoUrl,
   resolveButtonIcon,
   safeImageUrl,
   safeLinkUrl,
+  sanitizeFontFamily,
   sanitizeRichHtml,
   socialIconDataUrl,
+  textAlignValue,
   type Block,
   type CustomBlock,
   type Design,
@@ -51,6 +55,19 @@ function blockBg(color?: string): string | undefined {
   return color && color !== 'transparent' ? color : undefined;
 }
 
+function blockFontFamily(override: string | undefined, bodyFont: string): string {
+  const fallback = sanitizeFontFamily(bodyFont, DEFAULT_EMAIL_FONT_FAMILY);
+  return sanitizeFontFamily(override ?? bodyFont, fallback);
+}
+
+function blockTextAlign(align: 'left' | 'center' | 'right', direction?: 'ltr' | 'rtl' | 'auto', bodyDirection?: 'ltr' | 'rtl' | 'auto') {
+  return textAlignValue(align, effectiveTextDirection(direction, bodyDirection));
+}
+
+function cssDirection(direction?: 'ltr' | 'rtl' | 'auto'): 'ltr' | 'rtl' | undefined {
+  return direction === 'ltr' || direction === 'rtl' ? direction : undefined;
+}
+
 function blockBorder(block: {
   borderWidth?: number;
   borderStyle?: string;
@@ -82,11 +99,15 @@ const textStyle = computed(() => {
   const block = textBlock.value;
   if (!block) return {};
   return {
-    fontFamily: block.fontFamily || props.design.body.fontFamily,
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
     fontSize: `${block.fontSize}px`,
     lineHeight: `${block.lineHeight}px`,
     color: block.color,
-    textAlign: block.align,
+    textAlign: blockTextAlign(block.align, block.direction, props.design.body.direction),
+    fontWeight: block.fontWeight !== undefined ? String(block.fontWeight) : undefined,
+    fontStyle: block.fontStyle,
+    textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
+    direction: cssDirection(block.direction),
     letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
     ...withBackground(blockBg(block.backgroundColor), block),
     ...blockBorder(block),
@@ -146,7 +167,7 @@ const imageLinkAttrs = computed(() => {
 });
 
 const imageCaptionStyle = computed(() => ({
-  fontFamily: props.design.body.fontFamily,
+  fontFamily: blockFontFamily(undefined, props.design.body.fontFamily),
   color: props.design.body.textColor,
 }));
 
@@ -209,7 +230,14 @@ onBeforeUnmount(() => {
 const buttonWrapStyle = computed(() => {
   const block = buttonBlock.value;
   return block
-    ? { textAlign: block.fullWidth ? ('left' as const) : block.align, padding: paddingCss(block.padding) }
+    ? {
+        textAlign: blockTextAlign(
+          block.fullWidth ? 'left' : block.align,
+          block.direction,
+          props.design.body.direction,
+        ),
+        padding: paddingCss(block.padding),
+      }
     : {};
 });
 
@@ -261,10 +289,12 @@ const buttonStyle = computed(() => {
     letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
     textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
     borderRadius: `${block.borderRadius}px`,
-    fontFamily: props.design.body.fontFamily,
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
     fontWeight: String(block.fontWeight ?? 700),
+    fontStyle: block.fontStyle,
     textDecoration: 'none',
-    lineHeight: '1',
+    lineHeight: block.lineHeight !== undefined ? `${block.lineHeight}px` : '1',
+    direction: cssDirection(block.direction),
     ...(border ? { border } : {}),
   };
 });
@@ -318,7 +348,7 @@ const socialWrapStyle = computed(() => {
   const block = socialBlock.value;
   return block
     ? {
-        textAlign: block.align,
+        textAlign: blockTextAlign(block.align, block.direction, props.design.body.direction),
         ...withBackground(blockBg(block.backgroundColor), block),
         ...blockBorder(block),
         padding: paddingCss(block.padding),
@@ -356,10 +386,13 @@ const socialLinkStyle = computed(() => {
     backgroundColor: block.backgroundColor,
     color: block.color,
     fontSize: `${block.fontSize}px`,
-    fontFamily: props.design.body.fontFamily,
-    fontWeight: '700',
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
+    fontWeight: String(block.fontWeight ?? 700),
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
+    textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
+    direction: cssDirection(block.direction),
     textDecoration: 'none',
-    lineHeight: '1',
+    lineHeight: block.lineHeight !== undefined ? `${block.lineHeight}px` : '1',
   };
 });
 
@@ -438,7 +471,7 @@ const menuWrapStyle = computed<CSSProperties>(() => {
   const block = menuBlock.value;
   return block
     ? {
-        textAlign: block.align,
+        textAlign: blockTextAlign(block.align, block.direction, props.design.body.direction),
         ...withBackground(blockBg(block.backgroundColor), block),
         padding: paddingCss(block.padding),
       }
@@ -461,9 +494,13 @@ const menuListStyle = computed<CSSProperties>(() => {
   const block = menuBlock.value;
   if (!block) return {};
   return {
-    fontFamily: block.fontFamily || props.design.body.fontFamily,
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
     fontSize: `${block.fontSize}px`,
     fontWeight: String(block.fontWeight ?? 600),
+    fontStyle: block.fontStyle,
+    textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
+    lineHeight: block.lineHeight !== undefined ? `${block.lineHeight}px` : '1.4',
+    direction: cssDirection(block.direction),
     letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
   };
 });
@@ -497,8 +534,13 @@ const tableStyle = computed<CSSProperties>(() => {
   return {
     width: '100%',
     borderCollapse: 'collapse',
-    fontFamily: props.design.body.fontFamily,
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
     fontSize: `${block.fontSize}px`,
+    lineHeight: block.lineHeight !== undefined ? `${block.lineHeight}px` : undefined,
+    fontWeight: block.fontWeight !== undefined ? String(block.fontWeight) : undefined,
+    letterSpacing: block.letterSpacing !== undefined ? `${block.letterSpacing}px` : undefined,
+    textTransform: block.textTransform && block.textTransform !== 'none' ? block.textTransform : undefined,
+    direction: cssDirection(block.direction),
   };
 });
 
@@ -508,11 +550,13 @@ const tableHeaderCellStyle = computed<CSSProperties>(() => {
   const borderWidth = block.borderWidth && block.borderWidth > 0 ? block.borderWidth : 1;
   return {
     padding: block.cellPadding !== undefined ? `${block.cellPadding}px` : '10px 12px',
-    textAlign: block.cellAlign ?? 'left',
+    textAlign: block.cellAlign
+      ? blockTextAlign(block.cellAlign, block.direction, props.design.body.direction)
+      : textAlignValue('left', effectiveTextDirection(block.direction, props.design.body.direction)),
     backgroundColor: block.headerBackgroundColor,
     color: block.headerColor,
     border: `${borderWidth}px ${block.borderStyle ?? 'solid'} ${block.borderColor}`,
-    fontWeight: '700',
+    fontWeight: String(block.headerFontWeight ?? 700),
   };
 });
 
@@ -522,9 +566,12 @@ const tableCellStyle = computed<CSSProperties>(() => {
   const borderWidth = block.borderWidth && block.borderWidth > 0 ? block.borderWidth : 1;
   return {
     padding: block.cellPadding !== undefined ? `${block.cellPadding}px` : '10px 12px',
-    textAlign: block.cellAlign,
+    textAlign: block.cellAlign
+      ? blockTextAlign(block.cellAlign, block.direction, props.design.body.direction)
+      : undefined,
     color: block.cellColor,
     border: `${borderWidth}px ${block.borderStyle ?? 'solid'} ${block.borderColor}`,
+    fontWeight: block.fontWeight !== undefined ? String(block.fontWeight) : undefined,
   };
 });
 
@@ -736,6 +783,7 @@ function ensureTextSession() {
         fontSize: current?.fontSize ?? 16,
         color: current?.color ?? '#1e293b',
         align: current?.align ?? 'left',
+        direction: current?.direction,
       };
     },
   });
@@ -861,7 +909,7 @@ watch(
   () => {
     const current = textBlock.value;
     return current
-      ? `${current.color}|${current.fontSize}|${current.align}|${current.fontFamily ?? ''}`
+      ? `${current.color}|${current.fontSize}|${current.align}|${current.fontFamily ?? ''}|${current.fontWeight ?? ''}|${current.fontStyle ?? ''}|${current.textTransform ?? ''}|${current.direction ?? ''}`
       : '';
   },
   () => {
@@ -897,6 +945,7 @@ onBeforeUnmount(() => {
       tabindex="0"
       :contenteditable="editing ? 'true' : 'false'"
       :data-testid="`block-view-${block.id}`"
+      :dir="textBlock.direction"
       v-html="safeText"
       @click.stop="onTextClick"
       @dblclick.stop="onTextDoubleClick"
@@ -964,7 +1013,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle">
+  <div v-else-if="buttonBlock" class="omb-el omb-el-button" :style="buttonWrapStyle" :dir="buttonBlock.direction">
     <a :href="buttonHref" :style="buttonStyle" v-bind="buttonLinkAttrs" draggable="false" @click.prevent>
       <img
         v-if="buttonIcon && buttonIcon.position === 'left'"
@@ -1009,7 +1058,7 @@ onBeforeUnmount(() => {
 
   <div v-else-if="htmlBlock" class="omb-el omb-el-html" :style="htmlStyle" v-html="safeHtml" />
 
-  <div v-else-if="socialBlock" class="omb-el omb-el-social" :style="socialWrapStyle">
+  <div v-else-if="socialBlock" class="omb-el omb-el-social" :style="socialWrapStyle" :dir="socialBlock.direction">
     <a
       v-for="link in socialLinks"
       :key="link.key"
@@ -1056,7 +1105,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle">
+  <div v-else-if="menuBlock" class="omb-el omb-el-menu" :style="menuWrapStyle" :dir="menuBlock.direction">
     <nav :style="menuListStyle" :aria-label="messages.emailMenu" @click.prevent>
       <template v-for="(item, index) in menuItems" :key="item.key">
         <a v-if="item.href" :href="item.href" :style="menuLinkStyle" v-bind="item.attrs" draggable="false">
@@ -1099,7 +1148,7 @@ onBeforeUnmount(() => {
     </nav>
   </div>
 
-  <div v-else-if="tableBlock" class="omb-el omb-el-table" :style="tableWrapStyle">
+  <div v-else-if="tableBlock" class="omb-el omb-el-table" :style="tableWrapStyle" :dir="tableBlock.direction">
     <table v-if="tableBlock.headers.length || tableBlock.rows.length" :style="tableStyle">
       <thead v-if="tableBlock.headers.length && tableBlock.headerRow !== false">
         <tr>

@@ -186,6 +186,21 @@ const panelIcon = computed(() => {
 });
 
 const fontOptions = computed(() => config.value.fonts);
+const directionOptions = computed(() => [
+  { value: 'ltr', label: messages.value.directionLtr },
+  { value: 'rtl', label: messages.value.directionRtl },
+  { value: 'auto', label: messages.value.directionAuto },
+]);
+const fontStyleOptions = computed(() => [
+  { value: 'normal', label: messages.value.fontStyleNormal },
+  { value: 'italic', label: messages.value.fontStyleItalic },
+]);
+const textTransformOptions = computed(() => [
+  { value: 'none', label: messages.value.none },
+  { value: 'uppercase', label: messages.value.uppercase },
+  { value: 'lowercase', label: messages.value.lowercase },
+  { value: 'capitalize', label: messages.value.capitalize },
+]);
 const colorGroups = computed(() => config.value.colorGroups);
 const brand = computed(() => {
   // Read design so the computed updates when editor state changes.
@@ -1605,6 +1620,60 @@ async function onImageFile(event: Event) {
           </option>
         </select>
       </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.fontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="textBlock.fontWeight ?? ''"
+            placeholder="400"
+            data-testid="prop-text-font-weight"
+            @input="updateBlockField('fontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.fontStyle }}</span>
+          <select
+            :value="textBlock.fontStyle ?? 'normal'"
+            data-testid="prop-text-font-style"
+            @change="updateBlockField('fontStyle', inputValue($event))"
+          >
+            <option v-for="option in fontStyleOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.textTransform }}</span>
+          <select
+            :value="textBlock.textTransform ?? 'none'"
+            data-testid="prop-text-text-transform"
+            @change="updateBlockField('textTransform', inputValue($event))"
+          >
+            <option v-for="option in textTransformOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.direction }}</span>
+          <select
+            :value="textBlock.direction ?? ''"
+            data-testid="prop-text-direction"
+            @change="updateBlockField('direction', inputValue($event) || undefined)"
+          >
+            <option value="">{{ messages.default }}</option>
+            <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
     </InspectorSection>
   </template>
 
@@ -2023,6 +2092,59 @@ async function onImageFile(event: Event) {
         </div>
       </div>
       <label class="omb-field">
+        <span>{{ messages.fontFamily }}</span>
+        <select
+          :value="buttonBlock.fontFamily ?? ''"
+          data-testid="prop-button-font-family"
+          :aria-label="messages.fontFamily"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.useEmailDefault }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
+        </select>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.lineHeight }}</span>
+          <input
+            type="number"
+            min="8"
+            max="120"
+            :value="buttonBlock.lineHeight ?? ''"
+            placeholder="1"
+            data-testid="prop-button-line-height"
+            @input="updateBlockField('lineHeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.fontStyle }}</span>
+          <select
+            :value="buttonBlock.fontStyle ?? 'normal'"
+            data-testid="prop-button-font-style"
+            @change="updateBlockField('fontStyle', inputValue($event))"
+          >
+            <option v-for="option in fontStyleOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>{{ messages.direction }}</span>
+        <select
+          :value="buttonBlock.direction ?? ''"
+          data-testid="prop-button-direction"
+          @change="updateBlockField('direction', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.default }}</option>
+          <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
+      <label class="omb-field">
         <span>{{ messages.borderStyle }}</span>
         <select
           :value="buttonBlock.borderStyle ?? 'solid'"
@@ -2223,6 +2345,59 @@ async function onImageFile(event: Event) {
             data-testid="prop-menu-item-spacing"
             @input="updateBlockField('itemSpacing', inputOptionalNumber($event))"
           />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.lineHeight }}</span>
+          <input
+            type="number"
+            min="8"
+            max="120"
+            :value="menuBlock.lineHeight ?? ''"
+            placeholder="1.4"
+            data-testid="prop-menu-line-height"
+            @input="updateBlockField('lineHeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.textTransform }}</span>
+          <select
+            :value="menuBlock.textTransform ?? 'none'"
+            data-testid="prop-menu-text-transform"
+            @change="updateBlockField('textTransform', inputValue($event))"
+          >
+            <option v-for="option in textTransformOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.fontStyle }}</span>
+          <select
+            :value="menuBlock.fontStyle ?? 'normal'"
+            data-testid="prop-menu-font-style"
+            @change="updateBlockField('fontStyle', inputValue($event))"
+          >
+            <option v-for="option in fontStyleOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.direction }}</span>
+          <select
+            :value="menuBlock.direction ?? ''"
+            data-testid="prop-menu-direction"
+            @change="updateBlockField('direction', inputValue($event) || undefined)"
+          >
+            <option value="">{{ messages.default }}</option>
+            <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
         </label>
       </div>
       <div class="omb-field">
@@ -2551,6 +2726,100 @@ async function onImageFile(event: Event) {
           @input="updateBlockField('fontSize', inputNumber($event))"
         />
       </label>
+      <label class="omb-field">
+        <span>{{ messages.fontFamily }}</span>
+        <select
+          :value="tableBlock.fontFamily ?? ''"
+          data-testid="prop-table-font-family"
+          :aria-label="messages.fontFamily"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.useEmailDefault }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
+        </select>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.lineHeight }}</span>
+          <input
+            type="number"
+            min="8"
+            max="120"
+            :value="tableBlock.lineHeight ?? ''"
+            data-testid="prop-table-line-height"
+            @input="updateBlockField('lineHeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.letterSpacing }}</span>
+          <input
+            type="number"
+            min="-5"
+            max="20"
+            step="0.5"
+            :value="tableBlock.letterSpacing ?? ''"
+            data-testid="prop-table-letter-spacing"
+            @input="updateBlockField('letterSpacing', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.fontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="tableBlock.fontWeight ?? ''"
+            placeholder="400"
+            data-testid="prop-table-font-weight"
+            @input="updateBlockField('fontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.headerFontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="tableBlock.headerFontWeight ?? ''"
+            placeholder="700"
+            data-testid="prop-table-header-font-weight"
+            @input="updateBlockField('headerFontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.textTransform }}</span>
+          <select
+            :value="tableBlock.textTransform ?? 'none'"
+            data-testid="prop-table-text-transform"
+            @change="updateBlockField('textTransform', inputValue($event))"
+          >
+            <option v-for="option in textTransformOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.direction }}</span>
+          <select
+            :value="tableBlock.direction ?? ''"
+            data-testid="prop-table-direction"
+            @change="updateBlockField('direction', inputValue($event) || undefined)"
+          >
+            <option value="">{{ messages.default }}</option>
+            <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
     </InspectorSection>
   </template>
 
@@ -2690,6 +2959,86 @@ async function onImageFile(event: Event) {
           </select>
         </label>
       </div>
+      <label class="omb-field">
+        <span>{{ messages.fontFamily }}</span>
+        <select
+          :value="socialBlock.fontFamily ?? ''"
+          data-testid="prop-social-font-family"
+          :aria-label="messages.fontFamily"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.useEmailDefault }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
+        </select>
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.lineHeight }}</span>
+          <input
+            type="number"
+            min="8"
+            max="120"
+            :value="socialBlock.lineHeight ?? ''"
+            placeholder="1"
+            data-testid="prop-social-line-height"
+            @input="updateBlockField('lineHeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.fontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="socialBlock.fontWeight ?? ''"
+            placeholder="700"
+            data-testid="prop-social-font-weight"
+            @input="updateBlockField('fontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.letterSpacing }}</span>
+          <input
+            type="number"
+            min="-5"
+            max="20"
+            step="0.5"
+            :value="socialBlock.letterSpacing ?? ''"
+            data-testid="prop-social-letter-spacing"
+            @input="updateBlockField('letterSpacing', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.textTransform }}</span>
+          <select
+            :value="socialBlock.textTransform ?? 'none'"
+            data-testid="prop-social-text-transform"
+            @change="updateBlockField('textTransform', inputValue($event))"
+          >
+            <option v-for="option in textTransformOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>{{ messages.direction }}</span>
+        <select
+          :value="socialBlock.direction ?? ''"
+          data-testid="prop-social-direction"
+          @change="updateBlockField('direction', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.default }}</option>
+          <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
       <label class="omb-toggle">
         <input
           type="checkbox"
@@ -3312,6 +3661,19 @@ async function onImageFile(event: Event) {
           />
         </label>
       </div>
+      <label class="omb-field">
+        <span>{{ messages.direction }}</span>
+        <select
+          :value="design.body.direction ?? ''"
+          data-testid="prop-body-direction"
+          @change="updateBodyField('direction', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.default }}</option>
+          <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
     </InspectorSection>
     <InspectorSection :title="messages.layoutTypography" section-id="design-theme">
       <div class="omb-field">

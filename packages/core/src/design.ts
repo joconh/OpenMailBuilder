@@ -1,5 +1,12 @@
 import { validateBackgroundStyle } from './backgrounds.js';
 import { validateButtonIcon } from './button-icons.js';
+import {
+  validateFontStyleValue,
+  validateOptionalFontWeight,
+  validateOptionalLineHeight,
+  validateTextDirection,
+  validateTextTransformValue,
+} from './typography.js';
 import { isValidMobileOrder } from './mobile-layout.js';
 import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
@@ -549,6 +556,11 @@ function assertBlock(value: unknown, path: string): void {
       assertNumber(value.lineHeight, `${path}.lineHeight`);
       assertAlign(value.align, `${path}.align`);
       assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
+      validateTextTransformValue(value.textTransform, `${path}.textTransform`);
+      validateFontStyleValue(value.fontStyle, `${path}.fontStyle`);
+      validateTextDirection(value.direction, `${path}.direction`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);
@@ -579,17 +591,16 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalString(value.borderColor, `${path}.borderColor`);
       assertOptionalNumber(value.borderWidth, `${path}.borderWidth`);
       assertOptionalBorderStyle(value.borderStyle, `${path}.borderStyle`);
-      assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
       assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateFontStyleValue(value.fontStyle, `${path}.fontStyle`);
+      validateTextDirection(value.direction, `${path}.direction`);
       assertOptionalNumber(value.height, `${path}.height`);
       assertOptionalBoolean(value.fullWidth, `${path}.fullWidth`);
       if (value.icon !== undefined) validateButtonIcon(value.icon, `${path}.icon`);
-      if (
-        value.textTransform !== undefined &&
-        !['none', 'uppercase', 'lowercase', 'capitalize'].includes(String(value.textTransform))
-      ) {
-        throw new DesignValidationError(`${path}.textTransform is not supported`);
-      }
+      validateTextTransformValue(value.textTransform, `${path}.textTransform`);
       assertOptionalLinkBehavior(value, path);
       break;
     case 'divider':
@@ -626,6 +637,12 @@ function assertBlock(value: unknown, path: string): void {
       assertString(value.color, `${path}.color`);
       assertString(value.backgroundColor, `${path}.backgroundColor`);
       assertNumber(value.fontSize, `${path}.fontSize`);
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      validateTextTransformValue(value.textTransform, `${path}.textTransform`);
+      validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateTextDirection(value.direction, `${path}.direction`);
       assertOptionalBoolean(value.iconOnly, `${path}.iconOnly`);
       assertOptionalNumber(value.iconSize, `${path}.iconSize`);
       assertOptionalNonNegative(value.iconSpacing, `${path}.iconSpacing`);
@@ -668,9 +685,13 @@ function assertBlock(value: unknown, path: string): void {
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
       assertNumber(value.fontSize, `${path}.fontSize`);
-      assertOptionalNumber(value.fontWeight, `${path}.fontWeight`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
       assertOptionalString(value.fontFamily, `${path}.fontFamily`);
       assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      validateTextTransformValue(value.textTransform, `${path}.textTransform`);
+      validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateFontStyleValue(value.fontStyle, `${path}.fontStyle`);
+      validateTextDirection(value.direction, `${path}.direction`);
       assertOptionalNumber(value.itemSpacing, `${path}.itemSpacing`);
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertOptionalBoxStyle(value, path);
@@ -699,6 +720,13 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalString(value.backgroundColor, `${path}.backgroundColor`);
       assertOptionalBoxStyle(value, path);
       assertNumber(value.fontSize, `${path}.fontSize`);
+      assertOptionalString(value.fontFamily, `${path}.fontFamily`);
+      validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateOptionalFontWeight(value.fontWeight, `${path}.fontWeight`);
+      validateOptionalFontWeight(value.headerFontWeight, `${path}.headerFontWeight`);
+      assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
+      validateTextTransformValue(value.textTransform, `${path}.textTransform`);
+      validateTextDirection(value.direction, `${path}.direction`);
       assertPadding(value.padding, `${path}.padding`);
       if (!Array.isArray(value.headers)) {
         throw new DesignValidationError(`${path}.headers must be an array`);
@@ -756,6 +784,7 @@ export function parseDesign(input: unknown): Design {
   assertOptionalString(body.preheader, 'body.preheader');
   assertOptionalString(body.lang, 'body.lang');
   assertOptionalString(body.pageTitle, 'body.pageTitle');
+  validateTextDirection(body.direction, 'body.direction');
   validateBackgroundStyle(body, 'body');
   if (!Array.isArray(input.rows)) throw new DesignValidationError('rows must be an array');
   const seenIds = new Set<string>();

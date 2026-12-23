@@ -5,6 +5,7 @@ import {
   safeLinkUrl,
   sanitizeRichHtml,
   type LinkTarget,
+  type TextDirection,
   type TextFormat,
 } from '@openmailbuilder/core';
 
@@ -21,6 +22,7 @@ export interface TextFormatState {
   blockType: TextBlockFormat;
   list: TextListFormat;
   align: 'left' | 'center' | 'right';
+  direction: TextDirection | undefined;
   fontSize: number;
   color: string;
   backgroundColor: string;
@@ -36,6 +38,7 @@ export interface TextEditingSession {
     fontSize: number;
     color: string;
     align: 'left' | 'center' | 'right';
+    direction?: TextDirection;
   };
 }
 
@@ -53,6 +56,7 @@ export const textFormatState = reactive<TextFormatState>({
   blockType: 'p',
   list: null,
   align: 'left',
+  direction: undefined,
   fontSize: 16,
   color: '#1e293b',
   backgroundColor: 'transparent',
@@ -83,6 +87,7 @@ function resetFormatState(defaults?: {
   fontSize: number;
   color: string;
   align: 'left' | 'center' | 'right';
+  direction?: TextDirection;
 }) {
   textFormatState.bold = false;
   textFormatState.italic = false;
@@ -93,6 +98,7 @@ function resetFormatState(defaults?: {
   textFormatState.blockType = 'p';
   textFormatState.list = null;
   textFormatState.align = defaults?.align ?? 'left';
+  textFormatState.direction = defaults?.direction;
   textFormatState.fontSize = defaults?.fontSize ?? 16;
   textFormatState.color = defaults?.color ?? '#1e293b';
   textFormatState.backgroundColor = 'transparent';
@@ -1212,6 +1218,14 @@ export function applyTextFontSizeCommand(size: number): boolean {
   return mutateDom((root, range) =>
     applyInlineStyle(root, range, 'fontSize', `${Math.round(size)}px`),
   );
+}
+
+export function applyTextDirectionCommand(direction: TextDirection | undefined): boolean {
+  const current = session.value;
+  if (!current) return false;
+  current.updateBlock({ direction });
+  void nextTick().then(refreshFormatState);
+  return true;
 }
 
 export function applyTextAlignCommand(align: 'left' | 'center' | 'right'): boolean {

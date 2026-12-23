@@ -2,6 +2,12 @@ import { safeImageUrl, safeLinkUrl } from './entities.js';
 import { isValidBackgroundGradient } from './backgrounds.js';
 import { isValidButtonIcon } from './button-icons.js';
 import { isValidMobileOrder } from './mobile-layout.js';
+import {
+  isFontStyleValue,
+  isSafeFontFamily,
+  isTextDirection,
+  isTextTransform,
+} from './typography.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import { customBlockAuditIssues } from './custom-tools.js';
@@ -105,6 +111,91 @@ function rowMobileIssues(row: Row): AuditIssue[] {
         severity: 'warning',
         message: 'Three or more columns stay side by side on mobile and may be hard to read',
         rowId: row.id,
+      });
+    }
+  }
+  return issues;
+}
+
+function typographyIssues(
+  candidate: Record<string, unknown>,
+  context: Pick<AuditIssue, 'rowId' | 'columnId' | 'blockId'>,
+): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+  const add = (issue: Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>) => {
+    issues.push({ ...issue, ...context });
+  };
+  if (candidate.direction !== undefined && !isTextDirection(candidate.direction)) {
+    add({
+      code: 'invalid-text-direction',
+      severity: 'error',
+      message: 'Text direction must be ltr, rtl or auto',
+    });
+  }
+  if (candidate.fontStyle !== undefined && !isFontStyleValue(candidate.fontStyle)) {
+    add({
+      code: 'invalid-font-style',
+      severity: 'error',
+      message: 'Font style must be normal or italic',
+    });
+  }
+  if (candidate.textTransform !== undefined && !isTextTransform(candidate.textTransform)) {
+    add({
+      code: 'invalid-text-transform',
+      severity: 'error',
+      message: 'Text transform is invalid',
+    });
+  }
+  if (candidate.fontFamily !== undefined) {
+    if (typeof candidate.fontFamily !== 'string') {
+      add({
+        code: 'invalid-font-family',
+        severity: 'error',
+        message: 'Font family must be a string',
+      });
+    } else if (
+      candidate.fontFamily.trim().length > 0 &&
+      !isSafeFontFamily(candidate.fontFamily)
+    ) {
+      add({
+        code: 'unsafe-font-family',
+        severity: 'error',
+        message: 'Font family contains characters that are not safe in CSS',
+      });
+    }
+  }
+  if (
+    candidate.lineHeight !== undefined &&
+    (typeof candidate.lineHeight !== 'number' ||
+      !Number.isFinite(candidate.lineHeight) ||
+      candidate.lineHeight <= 0)
+  ) {
+    add({
+      code: 'invalid-line-height',
+      severity: 'error',
+      message: 'Line height must be a positive finite number',
+    });
+  }
+  if (
+    candidate.letterSpacing !== undefined &&
+    (typeof candidate.letterSpacing !== 'number' || !Number.isFinite(candidate.letterSpacing))
+  ) {
+    add({
+      code: 'invalid-letter-spacing',
+      severity: 'error',
+      message: 'Letter spacing must be a finite number',
+    });
+  }
+  for (const key of ['fontWeight', 'headerFontWeight'] as const) {
+    const value = candidate[key];
+    if (
+      value !== undefined &&
+      (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1000)
+    ) {
+      add({
+        code: 'invalid-font-weight',
+        severity: 'error',
+        message: 'Font weight must be a finite number between 1 and 1000',
       });
     }
   }
@@ -250,6 +341,7 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
     });
   }
   issues.push(...backgroundIssues(design.body, {}));
+  issues.push(...typographyIssues(design.body as unknown as Record<string, unknown>, {}));
   for (const row of design.rows) {
     issues.push(...backgroundIssues(row, { rowId: row.id }));
     issues.push(...rowMobileIssues(row));
@@ -257,6 +349,13 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
       issues.push(...backgroundIssues(column, { rowId: row.id, columnId: column.id }));
       for (const block of column.blocks) {
         issues.push(...backgroundIssues(block, { rowId: row.id, columnId: column.id, blockId: block.id }));
+        issues.push(
+          ...typographyIssues(block as unknown as Record<string, unknown>, {
+            rowId: row.id,
+            columnId: column.id,
+            blockId: block.id,
+          }),
+        );
         issues.push(...blockIssues(block, row.id, column.id));
         if (block.type === 'custom') {
           const tool = tools.get(block.name);

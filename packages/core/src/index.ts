@@ -10,6 +10,7 @@ export * from './brand.js';
 export * from './backgrounds.js';
 export * from './button-icons.js';
 export * from './mobile-layout.js';
+export * from './typography.js';
 export * from './design.js';
 export * from './export.js';
 export { locateJsonPath, positionToLineColumn } from './json-location.js';

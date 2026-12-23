@@ -1,6 +1,9 @@
 export type Align = 'left' | 'center' | 'right';
 export type LinkTarget = '_blank' | '_self';
 export type BorderStyle = 'solid' | 'dashed' | 'dotted';
+export type TextDirection = 'ltr' | 'rtl' | 'auto';
+export type FontStyleValue = 'normal' | 'italic';
+export type TextTransform = 'none' | 'uppercase' | 'lowercase' | 'capitalize';
 export type BackgroundImageSize = 'cover' | 'contain' | 'auto';
 export type BackgroundImageRepeat = 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y';
 export type BackgroundImagePosition =
@@ -95,6 +98,10 @@ export interface TextBlock extends ConditionalElement, BoxStyle, BackgroundStyle
   letterSpacing?: number;
   align: Align;
   fontFamily?: string;
+  fontWeight?: number;
+  textTransform?: TextTransform;
+  fontStyle?: FontStyleValue;
+  direction?: TextDirection;
   backgroundColor?: string;
   padding: Padding;
 }
@@ -158,7 +165,7 @@ export interface ButtonBlock extends ConditionalElement, LinkBehavior, Backgroun
   color: string;
   fontSize: number;
   letterSpacing?: number;
-  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  textTransform?: TextTransform;
   height?: number;
   fullWidth?: boolean;
   borderRadius: number;
@@ -168,6 +175,10 @@ export interface ButtonBlock extends ConditionalElement, LinkBehavior, Backgroun
   borderWidth?: number;
   borderStyle?: BorderStyle;
   fontWeight?: number;
+  fontFamily?: string;
+  lineHeight?: number;
+  fontStyle?: FontStyleValue;
+  direction?: TextDirection;
   icon?: ButtonIcon;
 }
 
@@ -212,6 +223,12 @@ export interface SocialBlock extends ConditionalElement, BoxStyle, BackgroundSty
   color: string;
   backgroundColor: string;
   fontSize: number;
+  fontFamily?: string;
+  fontWeight?: number;
+  letterSpacing?: number;
+  textTransform?: TextTransform;
+  lineHeight?: number;
+  direction?: TextDirection;
   iconOnly?: boolean;
   iconSize?: number;
   iconSpacing?: number;
@@ -256,6 +273,10 @@ export interface MenuBlock extends ConditionalElement, BoxStyle, BackgroundStyle
   fontWeight?: number;
   fontFamily?: string;
   letterSpacing?: number;
+  textTransform?: TextTransform;
+  lineHeight?: number;
+  fontStyle?: FontStyleValue;
+  direction?: TextDirection;
   itemSpacing?: number;
   backgroundColor?: string;
   padding: Padding;
@@ -277,6 +298,13 @@ export interface TableBlock extends ConditionalElement, BoxStyle, BackgroundStyl
   cellColor: string;
   backgroundColor?: string;
   fontSize: number;
+  fontFamily?: string;
+  lineHeight?: number;
+  fontWeight?: number;
+  headerFontWeight?: number;
+  letterSpacing?: number;
+  textTransform?: TextTransform;
+  direction?: TextDirection;
   padding: Padding;
 }
 
@@ -356,6 +384,7 @@ export interface BodySettings extends BackgroundStyle {
   preheader?: string;
   lang?: string;
   pageTitle?: string;
+  direction?: TextDirection;
 }
 
 export interface Design {
@@ -1059,6 +1088,14 @@ export interface EditorMessages {
   capitalize: string;
   fullWidth: string;
   fontWeight: string;
+  headerFontWeight: string;
+  fontStyle: string;
+  fontStyleNormal: string;
+  fontStyleItalic: string;
+  direction: string;
+  directionAuto: string;
+  directionLtr: string;
+  directionRtl: string;
   buttonFontWeight: string;
   buttonBorderColor: string;
   dividerColor: string;

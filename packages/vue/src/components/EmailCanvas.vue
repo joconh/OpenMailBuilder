@@ -44,6 +44,7 @@ const bodyBackgroundStyle = computed(() =>
 );
 const emailStyle = computed(() => ({
   width: isMobile.value ? '375px' : `${design.value.body.contentWidth}px`,
+  direction: design.value.body.direction === 'ltr' || design.value.body.direction === 'rtl' ? design.value.body.direction : undefined,
   ...bodyBackgroundStyle.value,
 }));
 const isEditingText = computed(() => inlineToolbarVisible.value);
@@ -234,7 +235,7 @@ function removeBlock(blockId: string) {
     @click="selectDesign"
     @dragleave="onCanvasDragLeave"
   >
-    <div class="omb-email" :style="emailStyle" data-testid="email-canvas" @click.self="selectDesign">
+    <div class="omb-email" :style="emailStyle" :dir="design.body.direction" data-testid="email-canvas" @click.self="selectDesign">
       <div v-if="rows.length === 0" class="omb-empty" data-testid="empty-state">
         <div class="omb-empty-art">
           <AppIcon name="sparkles" :size="28" />

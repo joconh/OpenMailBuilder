@@ -1077,6 +1077,10 @@
   max-width: 92px;
 }
 
+.omb-inline-toolbar .omb-inline-direction {
+  max-width: 118px;
+}
+
 .omb-inline-toolbar .omb-inline-size {
   width: 46px;
   text-align: center;
@@ -1108,13 +1112,14 @@
 }
 
 .omb-inline-link-wrap {
-  position: relative;
+  position: static;
 }
 
 .omb-inline-link-popover {
   position: absolute;
   top: calc(100% + 8px);
-  inset-inline-end: 0;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
   z-index: 45;
   display: block;
   width: 270px;
