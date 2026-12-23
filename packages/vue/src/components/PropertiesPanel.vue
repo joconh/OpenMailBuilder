@@ -1145,14 +1145,21 @@ function updateVideoHref(value: string) {
   props.editor.updateBlock(current.id, patch, { coalesceKey: `${current.id}:href` });
 }
 
+// The selection can change, or the block be deleted, while an upload runs.
+function setUploadedUrl(blockId: string, field: 'src' | 'thumbnailSrc', url: string) {
+  if (!findBlock(props.editor.getState().design, blockId)) return;
+  props.editor.updateBlock(blockId, { [field]: url }, { coalesceKey: `${blockId}:${field}` });
+}
+
 async function onVideoThumbnailFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file || !videoBlock.value) return;
+  const blockId = videoBlock.value?.id;
+  if (!file || !blockId) return;
   uploadError.value = '';
   try {
     const uploaded = await props.editor.uploadImage(file);
-    updateBlockField('thumbnailSrc', uploaded.url);
+    setUploadedUrl(blockId, 'thumbnailSrc', uploaded.url);
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
@@ -1266,11 +1273,12 @@ function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
 async function onImageFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file || !imageBlock.value) return;
+  const blockId = imageBlock.value?.id;
+  if (!file || !blockId) return;
   uploadError.value = '';
   try {
     const uploaded = await props.editor.uploadImage(file);
-    updateBlockField('src', uploaded.url);
+    setUploadedUrl(blockId, 'src', uploaded.url);
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
