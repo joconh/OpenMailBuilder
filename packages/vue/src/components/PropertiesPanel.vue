@@ -3885,6 +3885,16 @@ async function onImageFile(event: Event) {
             @update:target-value="updateSocialLink(index, { target: $event })"
             @update:no-follow="updateSocialLink(index, { noFollow: $event })"
           />
+          <label class="omb-field">
+            <span>{{ messages.socialLinkText }}</span>
+            <input
+              type="text"
+              :value="link.label ?? ''"
+              :placeholder="localizedSocialNetworkLabel(messages, link.network)"
+              :data-testid="`prop-social-link-label-${index}`"
+              @input="updateSocialLink(index, { label: inputValue($event) || undefined })"
+            />
+          </label>
           <input
             type="text"
             :value="link.iconSrc ?? ''"

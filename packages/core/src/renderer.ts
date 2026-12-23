@@ -30,7 +30,7 @@ import {
 import { imageCropFrameCss, imageCropImageCss, resolveImageCrop } from './image-crop.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
-import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
+import { applyLinkColorToHtml, socialLinkText } from './feature-blocks.js';
 import { applyMergeTags } from './merge-tags.js';
 import { minifyHtml, stripInlineStyles, wrapMultipartAlternative } from './export.js';
 import { renderEmailText } from './plain-text.js';
@@ -219,7 +219,7 @@ function renderSocial(
     .map((link) => {
       const url = safeLinkUrl(link.url);
       if (!url) return '';
-      const label = escapeHtml(socialNetworkLabel(link.network));
+      const label = escapeHtml(socialLinkText(link));
       const customIcon = link.iconSrc?.trim() ? safeImageUrl(link.iconSrc) : '';
       const iconUrl = customIcon && customIcon !== '#' ? customIcon : socialIconUrl(link.network, assetBaseUrl);
       const icon =
@@ -228,7 +228,7 @@ function renderSocial(
       const text = block.iconOnly ? '' : label;
       return (
         `<td style="padding:0 ${Math.max(0, spacing / 2)}px ${spacing}px 0;">` +
-        `<a href="${escapeAttr(url)}" ${linkAttrs(link)} title="${escapeAttr(socialNetworkLabel(link.network))}" style="display:inline-block;padding:${block.iconOnly ? '8px' : '8px 14px'};` +
+        `<a href="${escapeAttr(url)}" ${linkAttrs(link)} title="${escapeAttr(socialLinkText(link))}" style="display:inline-block;padding:${block.iconOnly ? '8px' : '8px 14px'};` +
         `font-family:${font};font-size:${block.fontSize}px;${lineHeight}` +
         `color:${escapeAttr(block.color)};background-color:${escapeAttr(block.backgroundColor)};` +
         `border-radius:${radius}px;text-decoration:none;${fontWeight}${letterSpacingCss(block.letterSpacing)}${textTransformCss(block.textTransform)}${directionCss(block.direction)}">${icon}${text}</a></td>`

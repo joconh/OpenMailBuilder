@@ -6,6 +6,7 @@ import type {
   CountdownBlock,
   MenuBlock,
   SocialBlock,
+  SocialLink,
   SocialNetwork,
   TableBlock,
   VideoBlock,
@@ -34,6 +35,11 @@ export function isSocialNetwork(value: unknown): value is SocialNetwork {
 export function socialNetworkLabel(network: SocialNetwork): string {
   const match = SOCIAL_NETWORKS.find((item) => item.id === network);
   return match?.label ?? 'Website';
+}
+
+/** The text a social link shows: the user's own, or the network name. */
+export function socialLinkText(link: SocialLink): string {
+  return link.label?.trim() || socialNetworkLabel(link.network);
 }
 
 export function createSocialBlock(id: string): SocialBlock {

@@ -409,7 +409,7 @@ const socialLinks = computed(() => {
       return {
         key: `${link.network}-${index}`,
         href: safeLinkUrl(link.url),
-        label: localizedSocialNetworkLabel(messages.value, link.network),
+        label: link.label?.trim() || localizedSocialNetworkLabel(messages.value, link.network),
         iconSrc,
         attrs: linkBehaviorAttrs(link),
       };

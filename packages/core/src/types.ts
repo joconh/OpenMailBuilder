@@ -229,6 +229,8 @@ export interface SocialLink extends LinkBehavior {
   network: SocialNetwork;
   url: string;
   iconSrc?: string;
+  /** Text shown for the link. Defaults to the network name. */
+  label?: string;
 }
 
 export interface SocialBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
@@ -1296,6 +1298,7 @@ export interface EditorMessages {
   countdownLabelFontWeight: string;
   customLogoUrl: string;
   socialIconUrl: string;
+  socialLinkText: string;
   addLink: string;
   socialTextColor: string;
   socialBackgroundColor: string;

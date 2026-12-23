@@ -641,6 +641,7 @@ function assertBlock(value: unknown, path: string): void {
         }
         assertString(link.url, `${lpath}.url`);
         assertOptionalString(link.iconSrc, `${lpath}.iconSrc`);
+        assertOptionalString(link.label, `${lpath}.label`);
         assertOptionalLinkBehavior(link, lpath);
       });
       assertAlign(value.align, `${path}.align`);
