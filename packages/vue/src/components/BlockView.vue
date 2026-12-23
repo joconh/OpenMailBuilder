@@ -6,6 +6,7 @@ import {
   effectiveTextDirection,
   parseVideoUrl,
   resolveButtonIcon,
+  resolveImageCrop,
   safeImageUrl,
   safeLinkUrl,
   sanitizeFontFamily,
@@ -136,21 +137,29 @@ const imageWrapStyle = computed(() => {
     : {};
 });
 
+const imageCrop = computed(() => resolveImageCrop(imageBlock.value?.crop));
+
 const imageFrameStyle = computed(() => {
   const block = imageBlock.value;
   if (!block) return {};
-  return { width: `${block.width}%` };
+  const crop = imageCrop.value;
+  if (!crop) return { width: `${block.width}%` };
+  const explicitHeight = Boolean(block.height && block.height > 0);
+  return {
+    width: `${block.width}%`,
+    overflow: 'hidden',
+    borderRadius: `${block.borderRadius}px`,
+    ...(crop.aspectRatio !== undefined && !explicitHeight
+      ? { aspectRatio: String(crop.aspectRatio) }
+      : {}),
+  };
 });
 
 const imageStyle = computed(() => {
   const block = imageBlock.value;
   if (!block) return {};
-  return {
-    width: '100%',
-    borderRadius: `${block.borderRadius}px`,
-    ...(block.height && block.height > 0
-      ? { height: `${block.height}px`, objectFit: 'cover' as const }
-      : {}),
+  const crop = imageCrop.value;
+  const border = {
     ...(block.borderWidth && block.borderWidth > 0
       ? {
           borderWidth: `${block.borderWidth}px`,
@@ -158,6 +167,33 @@ const imageStyle = computed(() => {
           borderColor: block.borderColor || '#cbd5e1',
         }
       : {}),
+  };
+  if (crop) {
+    const explicitHeight = Boolean(block.height && block.height > 0);
+    const focal = `${crop.focalX}% ${crop.focalY}%`;
+    return {
+      width: '100%',
+      borderRadius: `${block.borderRadius}px`,
+      height: explicitHeight
+        ? `${block.height}px`
+        : crop.aspectRatio !== undefined
+          ? '100%'
+          : 'auto',
+      objectFit: crop.fit,
+      objectPosition: focal,
+      ...(crop.zoom > 1
+        ? { transform: `scale(${crop.zoom})`, transformOrigin: focal }
+        : {}),
+      ...border,
+    };
+  }
+  return {
+    width: '100%',
+    borderRadius: `${block.borderRadius}px`,
+    ...(block.height && block.height > 0
+      ? { height: `${block.height}px`, objectFit: 'cover' as const }
+      : {}),
+    ...border,
   };
 });
 

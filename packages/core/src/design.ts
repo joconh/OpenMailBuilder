@@ -1,5 +1,6 @@
 import { validateBackgroundStyle } from './backgrounds.js';
 import { validateButtonIcon } from './button-icons.js';
+import { validateImageCrop } from './image-crop.js';
 import {
   validateFontStyleValue,
   validateOptionalFontWeight,
@@ -578,6 +579,7 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalLinkBehavior(value, path);
       assertPadding(value.padding, `${path}.padding`);
       assertOptionalString(value.caption, `${path}.caption`);
+      validateImageCrop(value.crop, `${path}.crop`);
       break;
     case 'button':
       assertString(value.text, `${path}.text`);

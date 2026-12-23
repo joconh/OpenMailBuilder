@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, provide, reactive, ref } from 'vue';
+import { computed, nextTick, provide, reactive, ref, watch } from 'vue';
 import {
   BUTTON_ICON_NAMES,
   CONDITION_OPERATORS,
@@ -19,6 +19,7 @@ import {
   type DisplayCondition,
   type Editor,
   type EditorState,
+  type ImageCrop,
   type LinkTarget,
   type MediaAsset,
   type MenuItem,
@@ -570,6 +571,72 @@ function updateBlockField(field: string, value: unknown) {
     { [field]: value },
     { coalesceKey: `${current.id}:${field}` },
   );
+}
+
+const imageCropRatioPresets = [
+  { value: 1, label: '1:1' },
+  { value: 4 / 3, label: '4:3' },
+  { value: 3 / 2, label: '3:2' },
+  { value: 16 / 9, label: '16:9' },
+  { value: 3 / 4, label: '3:4' },
+  { value: 9 / 16, label: '9:16' },
+];
+const imageCropRatioCustomMode = ref(false);
+watch(
+  () => imageBlock.value?.id,
+  () => {
+    imageCropRatioCustomMode.value = false;
+  },
+);
+const imageCropRatioValue = computed(() => {
+  const ratio = imageBlock.value?.crop?.aspectRatio;
+  if (ratio === undefined) return '';
+  if (imageCropRatioCustomMode.value) return 'custom';
+  const preset = imageCropRatioPresets.find(
+    (option) => Math.abs(option.value - ratio) < 0.005,
+  );
+  return preset ? String(preset.value) : 'custom';
+});
+const imageCustomAspectRatio = computed(() => {
+  const ratio = imageBlock.value?.crop?.aspectRatio;
+  if (ratio === undefined) return '';
+  const preset = imageCropRatioPresets.find(
+    (option) => Math.abs(option.value - ratio) < 0.005,
+  );
+  return preset ? '' : String(ratio);
+});
+
+function updateImageCropField(field: keyof ImageCrop, value: unknown) {
+  const current = imageBlock.value;
+  if (!current) return;
+  const next: ImageCrop = { ...(current.crop ?? {}) };
+  if (value === undefined || value === '') delete next[field];
+  else (next as Record<string, unknown>)[field] = value;
+  updateBlockField('crop', Object.keys(next).length > 0 ? next : undefined);
+}
+
+function setImageCropRatio(raw: string) {
+  imageCropRatioCustomMode.value = raw === 'custom';
+  if (!raw) {
+    updateImageCropField('aspectRatio', undefined);
+    return;
+  }
+  if (raw === 'custom') {
+    const current = imageBlock.value?.crop?.aspectRatio;
+    updateImageCropField('aspectRatio', current ?? 1);
+    return;
+  }
+  const value = Number(raw);
+  if (Number.isFinite(value)) updateImageCropField('aspectRatio', value);
+}
+
+function setImageCustomAspectRatio(event: Event) {
+  const value = inputOptionalNumber(event);
+  if (value === undefined) {
+    updateImageCropField('aspectRatio', undefined);
+    return;
+  }
+  updateImageCropField('aspectRatio', Math.min(10, Math.max(0.1, value)));
 }
 
 const buttonIconMode = computed<string>(() => {
@@ -1738,6 +1805,102 @@ async function onImageFile(event: Event) {
           @update:target-value="updateBlockField('target', $event)"
           @update:no-follow="updateBlockField('noFollow', $event)"
         />
+      </div>
+    </InspectorSection>
+    <InspectorSection :title="messages.cropAndFocalPoint" section-id="image-crop">
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.cropFit }}</span>
+          <select
+            :value="imageBlock.crop?.fit ?? 'cover'"
+            data-testid="prop-image-crop-fit"
+            @change="updateImageCropField('fit', inputValue($event) || undefined)"
+          >
+            <option value="cover">{{ messages.cropFitCover }}</option>
+            <option value="contain">{{ messages.cropFitContain }}</option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.cropAspectRatio }}</span>
+          <select
+            :value="imageCropRatioValue"
+            data-testid="prop-image-crop-ratio"
+            @change="setImageCropRatio(inputValue($event))"
+          >
+            <option value="">{{ messages.cropRatioOriginal }}</option>
+            <option
+              v-for="preset in imageCropRatioPresets"
+              :key="preset.label"
+              :value="String(preset.value)"
+            >
+              {{ preset.label }}
+            </option>
+            <option value="custom">{{ messages.cropRatioCustom }}</option>
+          </select>
+        </label>
+      </div>
+      <label v-if="imageCropRatioValue === 'custom'" class="omb-field">
+        <span>{{ messages.cropAspectRatio }} ({{ imageCustomAspectRatio || '1' }})</span>
+        <input
+          type="number"
+          min="0.1"
+          max="10"
+          step="0.01"
+          :value="imageCustomAspectRatio || '1'"
+          data-testid="prop-image-crop-ratio-custom"
+          @input="setImageCustomAspectRatio($event)"
+        />
+      </label>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.cropZoom }} ({{ imageBlock.crop?.zoom ?? 1 }}×)</span>
+          <input
+            type="range"
+            min="1"
+            max="4"
+            step="0.05"
+            :value="imageBlock.crop?.zoom ?? 1"
+            data-testid="prop-image-crop-zoom"
+            @input="updateImageCropField('zoom', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.cropFocalX }} ({{ imageBlock.crop?.focalX ?? 50 }}%)</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            :value="imageBlock.crop?.focalX ?? 50"
+            data-testid="prop-image-crop-focal-x"
+            @input="updateImageCropField('focalX', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.cropFocalY }} ({{ imageBlock.crop?.focalY ?? 50 }}%)</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            :value="imageBlock.crop?.focalY ?? 50"
+            data-testid="prop-image-crop-focal-y"
+            @input="updateImageCropField('focalY', inputNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-media-picker-actions">
+        <button
+          type="button"
+          class="omb-btn omb-btn-small"
+          data-testid="prop-image-crop-reset"
+          :disabled="!imageBlock.crop"
+          @click="updateBlockField('crop', undefined)"
+        >
+          {{ messages.cropReset }}
+        </button>
       </div>
     </InspectorSection>
     <InspectorSection :title="messages.sizeAlignment" section-id="block-size">
