@@ -1,9 +1,12 @@
 import { escapeAttr } from './entities.js';
 import { COUNTDOWN_UNITS, DEFAULT_COUNTDOWN_COMPLETED_TEXT } from './countdown.js';
 import type {
+  CardItem,
+  CardsBlock,
   CountdownBlock,
   MenuBlock,
   SocialBlock,
+  SocialLink,
   SocialNetwork,
   TableBlock,
   VideoBlock,
@@ -32,6 +35,11 @@ export function isSocialNetwork(value: unknown): value is SocialNetwork {
 export function socialNetworkLabel(network: SocialNetwork): string {
   const match = SOCIAL_NETWORKS.find((item) => item.id === network);
   return match?.label ?? 'Website';
+}
+
+/** The text a social link shows: the user's own, or the network name. */
+export function socialLinkText(link: SocialLink): string {
+  return link.label?.trim() || socialNetworkLabel(link.network);
 }
 
 export function createSocialBlock(id: string): SocialBlock {
@@ -126,6 +134,44 @@ export function createCountdownBlock(id: string): CountdownBlock {
     labelFontSize: 12,
     fontWeight: 700,
     labelFontWeight: 600,
+    padding: { top: 8, right: 8, bottom: 8, left: 8 },
+  };
+}
+
+export function createCardsBlock(id: string): CardsBlock {
+  const sample = (name: string, price: string): CardItem => ({
+    title: name,
+    href: 'https://example.com',
+    imageSrc: 'https://placehold.co/600x400/e2e8f0/475569?text=Product',
+    imageAlt: name,
+    description: 'A short product description.',
+    price,
+    buttonText: 'Shop now',
+  });
+  return {
+    id,
+    type: 'cards',
+    items: [sample('Product one', '$29'), sample('Product two', '$39')],
+    columns: 2,
+    gap: 16,
+    mobileStack: true,
+    align: 'center',
+    backgroundColor: 'transparent',
+    cardBackgroundColor: '#ffffff',
+    cardBorderColor: '#cbd5e1',
+    cardBorderRadius: 8,
+    cardPadding: 12,
+    titleColor: '#1e293b',
+    titleFontSize: 18,
+    titleFontWeight: 700,
+    textColor: '#475569',
+    textFontSize: 14,
+    priceColor: '#0f766e',
+    badgeColor: '#115e59',
+    badgeBackgroundColor: '#ccfbf1',
+    buttonColor: '#ffffff',
+    buttonBackgroundColor: '#0f766e',
+    buttonBorderRadius: 6,
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };
 }

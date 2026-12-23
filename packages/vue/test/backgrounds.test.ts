@@ -33,6 +33,7 @@ describe('component backgrounds and transparent canvas', () => {
       ['menu', 'prop-menu-bg'],
       ['table', 'prop-table-bg'],
       ['countdown', 'prop-countdown-bg'],
+      ['cards', 'prop-cards-bg'],
       ['social', 'prop-social-bg'],
       ['video', 'prop-video-bg'],
     ];
@@ -225,6 +226,7 @@ describe('background image and gradient inspector', () => {
       'menu',
       'table',
       'countdown',
+      'cards',
       'social',
       'video',
     ];

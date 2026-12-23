@@ -1,6 +1,7 @@
+import { cardText } from './cards.js';
 import { countdownBlockState } from './countdown.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
-import { socialNetworkLabel } from './feature-blocks.js';
+import { socialLinkText } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
 import { applyMergeDataPlain } from './merge-tags.js';
 import { applyDisplayConditions } from './personalization.js';
@@ -36,7 +37,7 @@ function blockText(block: Block, options: RenderEmailOptions): string {
     case 'social':
       return block.links
         .filter((link) => link.url.trim())
-        .map((link) => `${socialNetworkLabel(link.network)}: ${link.url.trim()}`)
+        .map((link) => `${socialLinkText(link)}: ${link.url.trim()}`)
         .join('\n');
     case 'video': {
       const alt = block.thumbnailAlt.trim();
@@ -56,6 +57,8 @@ function blockText(block: Block, options: RenderEmailOptions): string {
     }
     case 'countdown':
       return countdownBlockState(block, options.now).text;
+    case 'cards':
+      return block.items.map(cardText).filter(Boolean).join('\n\n');
     case 'custom':
       return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
   }

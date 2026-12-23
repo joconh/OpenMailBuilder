@@ -24,7 +24,7 @@ describe('parseVideoUrl', () => {
     const expected = {
       provider: 'youtube',
       id: 'dQw4w9WgXcQ',
-      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg',
       embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
     };
     expect(parseVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual(expected);
@@ -68,7 +68,7 @@ describe('parseVideoUrl', () => {
       thumbnailSrc: '',
       href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
     };
-    expect(resolveVideoThumbnail(video)).toBe('https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(resolveVideoThumbnail(video)).toBe('https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
     expect(resolveVideoThumbnail({ ...video, thumbnailSrc: 'https://cdn.test/thumb.png' })).toBe(
       'https://cdn.test/thumb.png',
     );
@@ -85,8 +85,8 @@ describe('video rendering polish', () => {
       href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
     });
     const html = renderEmailHtml(design);
-    expect(html).toContain('https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
-    expect(html).toContain('▶');
+    expect(html).toContain('https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
+    expect(html).toContain('/brand/play-youtube.png');
     expect(html).toContain('position:relative');
     expect(html).toContain('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
   });

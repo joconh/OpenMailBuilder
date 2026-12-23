@@ -24,13 +24,13 @@ describe('video and social polish UI', () => {
     const block = editor.getState().design.rows[0]!.columns[0]!.blocks[0]!;
     expect(block).toMatchObject({
       type: 'video',
-      thumbnailSrc: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+      thumbnailSrc: 'https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg',
     });
     const preview = wrapper.find('[data-block-type="video"]');
     expect(preview.find('img').attributes('src')).toBe(
-      'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+      'https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg',
     );
-    expect(preview.find('.omb-video-play').exists()).toBe(true);
+    expect(preview.find('.omb-video-play-brand').attributes('src')).toContain('/brand/play-youtube.png');
 
     await wrapper.find('[data-testid="prop-video-play-icon"]').setValue(false);
     await nextTick();
@@ -38,7 +38,7 @@ describe('video and social polish UI', () => {
       type: 'video',
       showPlayIcon: false,
     });
-    expect(wrapper.find('[data-block-type="video"] .omb-video-play').exists()).toBe(false);
+    expect(wrapper.find('[data-block-type="video"] .omb-video-play-brand').exists()).toBe(false);
     wrapper.unmount();
   });
 

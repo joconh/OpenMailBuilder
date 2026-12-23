@@ -4,6 +4,8 @@ import {
   DEFAULT_EMAIL_FONT_FAMILY,
   ZERO_PADDING,
   countdownBlockState,
+  resolveCard,
+  resolveCardColumns,
   effectiveTextDirection,
   parseVideoUrl,
   resolveButtonIcon,
@@ -13,7 +15,8 @@ import {
   safeLinkUrl,
   sanitizeFontFamily,
   sanitizeRichHtml,
-  socialIconDataUrl,
+  socialIconUrl,
+  videoPlayButtonUrl,
   textAlignValue,
   type Block,
   type CustomBlock,
@@ -49,6 +52,7 @@ const videoBlock = computed(() => (props.block.type === 'video' ? props.block : 
 const menuBlock = computed(() => (props.block.type === 'menu' ? props.block : null));
 const tableBlock = computed(() => (props.block.type === 'table' ? props.block : null));
 const countdownBlock = computed(() => (props.block.type === 'countdown' ? props.block : null));
+const cardsBlock = computed(() => (props.block.type === 'cards' ? props.block : null));
 const customBlock = computed(() => (props.block.type === 'custom' ? props.block : null));
 
 function paddingCss(padding = ZERO_PADDING): string {
@@ -401,11 +405,11 @@ const socialLinks = computed(() => {
   return block.links
     .map((link, index) => {
       const customIcon = link.iconSrc?.trim() ? safeImageUrl(link.iconSrc) : '';
-      const iconSrc = customIcon && customIcon !== '#' ? customIcon : socialIconDataUrl(link.network);
+      const iconSrc = customIcon && customIcon !== '#' ? customIcon : socialIconUrl(link.network, props.editor.getConfig().assetBaseUrl);
       return {
         key: `${link.network}-${index}`,
         href: safeLinkUrl(link.url),
-        label: localizedSocialNetworkLabel(messages.value, link.network),
+        label: link.label?.trim() || localizedSocialNetworkLabel(messages.value, link.network),
         iconSrc,
         attrs: linkBehaviorAttrs(link),
       };
@@ -485,16 +489,22 @@ const videoProvider = computed(() => {
 const videoBadge = computed(() => {
   const block = videoBlock.value;
   if (!block?.showProviderBadge || videoProvider.value === 'unknown') return '';
-  return socialIconDataUrl(videoProvider.value);
+  return socialIconUrl(videoProvider.value, props.editor.getConfig().assetBaseUrl);
 });
+const videoPlayButton = computed(() =>
+  videoProvider.value === 'unknown'
+    ? ''
+    : videoPlayButtonUrl(videoProvider.value, props.editor.getConfig().assetBaseUrl),
+);
 
 const videoPlayStyle = computed<CSSProperties>(() => {
   const block = videoBlock.value;
   const size = block?.playIconSize && block.playIconSize > 0 ? block.playIconSize : 48;
+  const width = videoPlayButton.value ? Math.round((size * 68) / 48) : size;
   return {
-    width: `${size}px`,
+    width: `${width}px`,
     height: `${size}px`,
-    margin: `-${size / 2}px 0 0 -${size / 2}px`,
+    margin: `-${size / 2}px 0 0 -${width / 2}px`,
     color: block?.playIconColor ?? '#ffffff',
     fontSize: `${Math.max(12, Math.round(size * 0.375))}px`,
     lineHeight: `${size}px`,
@@ -671,6 +681,73 @@ const countdownAriaLabel = computed(() => {
   return `${messages.value.countdownAria}: ${text}`;
 });
 
+const cardViews = computed(() => cardsBlock.value?.items.map(resolveCard) ?? []);
+
+const cardsGridStyle = computed<CSSProperties>(() => {
+  const block = cardsBlock.value;
+  if (!block) return {};
+  const stacked = props.state.previewMode === 'mobile' && block.mobileStack !== false;
+  const columns = stacked ? 1 : resolveCardColumns(block.columns);
+  return {
+    display: 'grid',
+    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+    gap: `${block.gap ?? 16}px`,
+    textAlign: blockTextAlign(block.align, block.direction, props.design.body.direction),
+    fontFamily: blockFontFamily(block.fontFamily, props.design.body.fontFamily),
+    direction: cssDirection(block.direction),
+    ...withBackground(blockBg(block.backgroundColor), block),
+    ...blockBorder(block),
+    padding: paddingCss(block.padding),
+  };
+});
+
+const cardStyles = computed(() => {
+  const block = cardsBlock.value;
+  if (!block) return null;
+  const color = (value: string | undefined, fallback?: string) =>
+    sanitizeCssColor(value) || fallback;
+  const title = color(block.titleColor, '#1e293b');
+  const text = color(block.textColor, '#475569');
+  const border = color(block.cardBorderColor);
+  const ratio = block.imageAspectRatio;
+  return {
+    card: {
+      padding: `${block.cardPadding ?? 12}px`,
+      backgroundColor: color(block.cardBackgroundColor),
+      border: border ? `1px solid ${border}` : undefined,
+      borderRadius: block.cardBorderRadius ? `${block.cardBorderRadius}px` : undefined,
+    } satisfies CSSProperties,
+    image: (ratio
+      ? { aspectRatio: String(ratio), objectFit: 'cover', height: 'auto' }
+      : {}) satisfies CSSProperties,
+    badge: {
+      color: color(block.badgeColor, title),
+      backgroundColor: color(block.badgeBackgroundColor),
+    } satisfies CSSProperties,
+    title: {
+      color: title,
+      fontSize: `${block.titleFontSize}px`,
+      fontWeight: String(block.titleFontWeight ?? 700),
+    } satisfies CSSProperties,
+    text: { color: text, fontSize: `${block.textFontSize}px` } satisfies CSSProperties,
+    previous: { color: text } satisfies CSSProperties,
+    price: {
+      color: color(block.priceColor, title),
+      fontSize: `${block.titleFontSize}px`,
+    } satisfies CSSProperties,
+    button: {
+      color: color(block.buttonColor, '#ffffff'),
+      backgroundColor: color(block.buttonBackgroundColor, '#0f766e'),
+      borderRadius: `${block.buttonBorderRadius ?? 6}px`,
+      fontSize: `${block.textFontSize}px`,
+    } satisfies CSSProperties,
+  };
+});
+
+function cardTarget(index: number, field: CardTextField): InlineLabelTarget {
+  return { kind: 'card-field', index, field };
+}
+
 const tableWrapStyle = computed<CSSProperties>(() => {
   const block = tableBlock.value;
   return block
@@ -756,7 +833,10 @@ const safeCustom = computed(() => {
   }
 });
 
+type CardTextField = 'title' | 'description' | 'price' | 'buttonText';
+
 type InlineLabelTarget =
+  | { kind: 'card-field'; index: number; field: CardTextField }
   | { kind: 'button-text' }
   | { kind: 'image-caption' }
   | { kind: 'menu-label'; index: number }
@@ -774,6 +854,7 @@ interface InlineLabelEdit {
 const inlineLabelEdit = shallowRef<InlineLabelEdit | null>(null);
 
 function labelKey(target: InlineLabelTarget): string {
+  if (target.kind === 'card-field') return `${target.kind}:${target.index}:${target.field}`;
   if (target.kind === 'menu-label') return `${target.kind}:${target.index}`;
   if (target.kind === 'table-header') return `${target.kind}:${target.column}`;
   if (target.kind === 'table-cell') return `${target.kind}:${target.row}:${target.column}`;
@@ -781,6 +862,9 @@ function labelKey(target: InlineLabelTarget): string {
 }
 
 function currentLabel(target: InlineLabelTarget): string {
+  if (target.kind === 'card-field') {
+    return cardsBlock.value?.items[target.index]?.[target.field] ?? '';
+  }
   if (target.kind === 'button-text') return buttonBlock.value?.text ?? '';
   if (target.kind === 'image-caption') return imageBlock.value?.caption ?? '';
   if (target.kind === 'menu-label') return menuBlock.value?.items[target.index]?.label ?? '';
@@ -795,6 +879,16 @@ function isEditingLabel(target: InlineLabelTarget): boolean {
 }
 
 function applyLabelEdit(target: InlineLabelTarget, blockId: string, value: string) {
+  if (target.kind === 'card-field') {
+    const cards = cardsBlock.value;
+    if (!cards || cards.id !== blockId) return;
+    props.editor.updateBlock(blockId, {
+      items: cards.items.map((item, index) =>
+        index === target.index ? { ...item, [target.field]: value } : item,
+      ),
+    });
+    return;
+  }
   if (target.kind === 'button-text') {
     props.editor.updateBlock(blockId, { text: value });
     return;
@@ -1253,7 +1347,10 @@ onBeforeUnmount(() => {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <template v-if="videoBlock.showPlayIcon !== false">
+          <img v-if="videoPlayButton" :src="videoPlayButton" alt="" class="omb-video-play-brand" :style="videoPlayStyle" draggable="false" />
+          <span v-else class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        </template>
         <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </a>
       <template v-else>
@@ -1263,7 +1360,10 @@ onBeforeUnmount(() => {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <template v-if="videoBlock.showPlayIcon !== false">
+          <img v-if="videoPlayButton" :src="videoPlayButton" alt="" class="omb-video-play-brand" :style="videoPlayStyle" draggable="false" />
+          <span v-else class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        </template>
         <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </template>
     </div>
@@ -1392,6 +1492,96 @@ onBeforeUnmount(() => {
           :style="countdownLabelStyle"
           data-testid="countdown-label"
         >{{ segment.label }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div
+    v-else-if="cardsBlock && cardStyles"
+    class="omb-el omb-el-cards"
+    :style="cardsGridStyle"
+    :dir="cardsBlock.direction"
+    data-testid="block-cards"
+  >
+    <div v-for="(card, index) in cardViews" :key="index" class="omb-card-view" :style="cardStyles.card">
+      <img
+        v-if="card.imageSrc"
+        class="omb-card-image"
+        :src="card.imageSrc"
+        :alt="card.imageAlt"
+        :style="cardStyles.image"
+        draggable="false"
+      />
+      <span v-if="card.badge" class="omb-card-badge-view" :style="cardStyles.badge">{{ card.badge }}</span>
+      <div v-if="card.title">
+        <span
+          class="omb-inline-edit omb-card-title"
+          :class="{ 'is-editing': isEditingLabel(cardTarget(index, 'title')) }"
+          :style="cardStyles.title"
+          role="textbox"
+          aria-multiline="false"
+          :aria-label="messages.cardTitle"
+          :aria-readonly="!isEditingLabel(cardTarget(index, 'title'))"
+          :contenteditable="isEditingLabel(cardTarget(index, 'title')) ? 'true' : 'false'"
+          tabindex="0"
+          :data-testid="`inline-card-title-${index}`"
+          @dblclick.stop="onLabelDblClick($event, cardTarget(index, 'title'))"
+          @keydown="onLabelKeydown($event, cardTarget(index, 'title'))"
+          @blur="onLabelBlur(cardTarget(index, 'title'))"
+        >{{ card.title }}</span>
+      </div>
+      <div v-if="card.description">
+        <span
+          class="omb-inline-edit omb-card-description"
+          :class="{ 'is-editing': isEditingLabel(cardTarget(index, 'description')) }"
+          :style="cardStyles.text"
+          role="textbox"
+          aria-multiline="false"
+          :aria-label="messages.cardDescription"
+          :aria-readonly="!isEditingLabel(cardTarget(index, 'description'))"
+          :contenteditable="isEditingLabel(cardTarget(index, 'description')) ? 'true' : 'false'"
+          tabindex="0"
+          :data-testid="`inline-card-description-${index}`"
+          @dblclick.stop="onLabelDblClick($event, cardTarget(index, 'description'))"
+          @keydown="onLabelKeydown($event, cardTarget(index, 'description'))"
+          @blur="onLabelBlur(cardTarget(index, 'description'))"
+        >{{ card.description }}</span>
+      </div>
+      <div v-if="card.price || card.compareAtPrice" class="omb-card-prices">
+        <s v-if="card.compareAtPrice" :style="cardStyles.previous">{{ card.compareAtPrice }}</s>
+        <span
+          v-if="card.price"
+          class="omb-inline-edit omb-card-price"
+          :class="{ 'is-editing': isEditingLabel(cardTarget(index, 'price')) }"
+          :style="cardStyles.price"
+          role="textbox"
+          aria-multiline="false"
+          :aria-label="messages.cardPrice"
+          :aria-readonly="!isEditingLabel(cardTarget(index, 'price'))"
+          :contenteditable="isEditingLabel(cardTarget(index, 'price')) ? 'true' : 'false'"
+          tabindex="0"
+          :data-testid="`inline-card-price-${index}`"
+          @dblclick.stop="onLabelDblClick($event, cardTarget(index, 'price'))"
+          @keydown="onLabelKeydown($event, cardTarget(index, 'price'))"
+          @blur="onLabelBlur(cardTarget(index, 'price'))"
+        >{{ card.price }}</span>
+      </div>
+      <div v-if="card.buttonText">
+        <span
+          class="omb-inline-edit omb-card-button-view"
+          :class="{ 'is-editing': isEditingLabel(cardTarget(index, 'buttonText')) }"
+          :style="cardStyles.button"
+          role="textbox"
+          aria-multiline="false"
+          :aria-label="messages.cardButtonText"
+          :aria-readonly="!isEditingLabel(cardTarget(index, 'buttonText'))"
+          :contenteditable="isEditingLabel(cardTarget(index, 'buttonText')) ? 'true' : 'false'"
+          tabindex="0"
+          :data-testid="`inline-card-buttonText-${index}`"
+          @dblclick.stop="onLabelDblClick($event, cardTarget(index, 'buttonText'))"
+          @keydown="onLabelKeydown($event, cardTarget(index, 'buttonText'))"
+          @blur="onLabelBlur(cardTarget(index, 'buttonText'))"
+        >{{ card.buttonText }}</span>
       </div>
     </div>
   </div>

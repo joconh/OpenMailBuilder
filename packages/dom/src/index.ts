@@ -6,6 +6,7 @@ import {
   setDesignName,
   validateDesignName,
   validateMediaFile,
+  parseVideoUrl,
   type Design,
   type DesignLibraryItem,
   type DesignLibraryPort,
@@ -27,6 +28,7 @@ import {
   type TemplateStorePort,
   type VersionHistoryStorePort,
   type UploadedImage,
+  type VideoThumbnailPort,
 } from '@openmailbuilder/core';
 
 export interface StorageLike {
@@ -650,4 +652,47 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
   textarea.remove();
   return ok;
+}
+
+export interface BrowserVideoThumbnailOptions {
+  fetch?: (url: string) => Promise<Response>;
+  /** Width of the image at `url`, or 0 when it cannot be loaded. */
+  imageWidth?: (url: string) => Promise<number>;
+}
+
+function loadImageWidth(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image.naturalWidth);
+    image.onerror = () => resolve(0);
+    image.src = url;
+  });
+}
+
+/** Looks up the thumbnail YouTube or Vimeo show for a video. */
+export class BrowserVideoThumbnailResolver implements VideoThumbnailPort {
+  constructor(private readonly options: BrowserVideoThumbnailOptions = {}) {}
+
+  async resolve(url: string): Promise<string | null> {
+    const { provider, id } = parseVideoUrl(url);
+    if (provider === 'youtube') {
+      const base = `https://img.youtube.com/vi/${id}`;
+      const full = `${base}/maxresdefault.jpg`;
+      // A missing size is answered with a 120px placeholder rather than an error.
+      const width = await (this.options.imageWidth ?? loadImageWidth)(full);
+      return width > 120 ? full : `${base}/mqdefault.jpg`;
+    }
+    if (provider !== 'vimeo') return null;
+    try {
+      const request = this.options.fetch ?? ((target: string) => fetch(target));
+      const response = await request(
+        `https://vimeo.com/api/oembed.json?width=1280&url=${encodeURIComponent(url.trim())}`,
+      );
+      if (!response.ok) return null;
+      const { thumbnail_url: thumbnail } = (await response.json()) as { thumbnail_url?: unknown };
+      return typeof thumbnail === 'string' && thumbnail.startsWith('https://') ? thumbnail : null;
+    } catch {
+      return null;
+    }
+  }
 }

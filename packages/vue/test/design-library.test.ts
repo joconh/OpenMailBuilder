@@ -175,7 +175,8 @@ describe('design drafts UI', () => {
     expect((await editor.listDesigns()).find((item) => item.name === 'Autosaved')?.rowCount).toBe(2);
 
     // Failed autosave blocks switching and surfaces an error.
-    const saveSpy = vi.spyOn(editor, 'saveDesign').mockRejectedValueOnce(new Error('Disk full'));
+    // Persistent, so an autosave that runs before the click cannot use up the failure.
+    const saveSpy = vi.spyOn(editor, 'saveDesign').mockRejectedValue(new Error('Disk full'));
     editor.addRow(1);
     await flushPromises();
     await wrapper.find('[data-testid="open-draft-1"]').trigger('click');

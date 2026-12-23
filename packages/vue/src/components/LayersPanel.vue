@@ -73,6 +73,8 @@ function blockLabel(block: Block): string {
       return block.targetDate
         ? formatMessage(copy.countdownLabel, { date: block.targetDate })
         : copy.blockCountdown;
+    case 'cards':
+      return formatMessage(copy.cardsLabel, { count: block.items.length });
     case 'custom':
       return block.label || block.name;
   }

@@ -9,7 +9,7 @@ import {
   parseDesign,
   parseVideoUrl,
   renderEmailHtml,
-  socialIconDataUrl,
+  socialIconUrl,
   type Block,
   type Design,
 } from '../src/index.js';
@@ -83,10 +83,10 @@ describe('social icons and expanded networks', () => {
       iconSpacing: 8,
       iconRadius: 12,
     });
-    expect(socialIconDataUrl('instagram')).toContain('data:image/svg+xml');
-    expect(socialIconDataUrl('email')).toContain('data:image/svg+xml');
+    expect(socialIconUrl('instagram')).toContain('/brand/instagram.png');
+    expect(socialIconUrl('email')).toContain('/brand/email.png');
     const html = renderEmailHtml(design);
-    expect(html).toContain('data:image/svg+xml');
+    expect(html).toContain('/brand/instagram.png');
     expect(html).toContain('width="24"');
     expect(html).toContain('border-radius:12px');
     expect(html).toContain('alt="Instagram"');
@@ -107,7 +107,7 @@ describe('social icons and expanded networks', () => {
     const html = renderEmailHtml(design);
     expect(html).toContain('src="https://cdn.test/x.svg"');
     expect(html).not.toContain('javascript:');
-    expect(html).toContain('data:image/svg+xml');
+    expect(html).toContain('/brand/facebook.png');
   });
 
   it('validates social icon layout fields', () => {
@@ -144,8 +144,8 @@ describe('video provider and styling options', () => {
     expect(html).toContain('https://vumbnail.com/76979871.jpg');
     expect(html).toContain('aspect-ratio:16:9');
     expect(html).toContain('height:220px');
-    expect(html).toContain('width:64px;height:64px');
-    expect(html).toContain('color:#ff0000');
+    expect(html).toContain('width:91px;height:64px');
+    expect(html).toContain('/brand/play-vimeo.png');
     expect(html).toContain('left:8px;top:8px');
   });
 

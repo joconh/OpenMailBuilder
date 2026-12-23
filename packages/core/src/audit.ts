@@ -7,6 +7,7 @@ import {
 } from './countdown.js';
 import { isValidBackgroundGradient, sanitizeCssColor } from './backgrounds.js';
 import { isValidButtonIcon } from './button-icons.js';
+import { MAX_CARD_COLUMNS } from './cards.js';
 import { isValidMobileOrder } from './mobile-layout.js';
 import {
   isFontStyleValue,
@@ -198,7 +199,7 @@ function typographyIssues(
       message: 'Letter spacing must be a finite number',
     });
   }
-  for (const key of ['fontWeight', 'headerFontWeight', 'labelFontWeight'] as const) {
+  for (const key of ['fontWeight', 'headerFontWeight', 'labelFontWeight', 'titleFontWeight'] as const) {
     const value = candidate[key];
     if (
       value !== undefined &&
@@ -440,6 +441,57 @@ function countdownIssues(
   return issues;
 }
 
+function cardsIssues(
+  block: Extract<Block, { type: 'cards' }>,
+): Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> {
+  const issues: Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> = [];
+  const add = (code: string, severity: AuditIssue['severity'], message: string) =>
+    issues.push({ code, severity, message });
+  if (block.items.length === 0) add('cards-empty', 'warning', 'Cards block has no cards');
+  block.items.forEach((item, index) => {
+    const name = `Card ${index + 1}`;
+    if (!item.title.trim()) add('card-missing-title', 'warning', `${name} is missing a title`);
+    const image = item.imageSrc?.trim() ?? '';
+    if (image) {
+      if (safeImageUrl(image) === '#') {
+        add('unsafe-card-image', 'error', `${name} uses an unsafe image URL`);
+      }
+      if (!item.imageAlt?.trim()) {
+        add('card-missing-image-alt', 'warning', `${name} image is missing alt text`);
+      }
+    }
+    if (isUnsafeUrl(item.href)) {
+      add('unsafe-link', 'error', `${name} link uses an unsafe URL`);
+    } else if (item.buttonText?.trim() && isMissingLink(item.href)) {
+      add('card-missing-link', 'warning', `${name} button is missing a destination link`);
+    }
+  });
+  for (const field of [
+    'backgroundColor',
+    'cardBackgroundColor',
+    'cardBorderColor',
+    'titleColor',
+    'textColor',
+    'priceColor',
+    'badgeColor',
+    'badgeBackgroundColor',
+    'buttonColor',
+    'buttonBackgroundColor',
+  ] as const) {
+    const value = block[field];
+    if (typeof value === 'string' && value.trim() && !sanitizeCssColor(value)) {
+      add('unsafe-cards-color', 'error', `Cards ${field} uses an invalid CSS color`);
+    }
+  }
+  const validColumns =
+    Number.isInteger(block.columns) && block.columns >= 1 && block.columns <= MAX_CARD_COLUMNS;
+  const negative = [block.gap, block.cardPadding, block.cardBorderRadius, block.buttonBorderRadius].some(
+    (value) => value !== undefined && !(Number.isFinite(value) && value >= 0),
+  );
+  if (!validColumns || negative) add('invalid-cards-layout', 'error', 'Cards layout settings are invalid');
+  return issues;
+}
+
 function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[] {
   const issues: AuditIssue[] = [];
   const add = (issue: Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>) => {
@@ -557,6 +609,9 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
       break;
     case 'countdown':
       for (const issue of countdownIssues(block)) add(issue);
+      break;
+    case 'cards':
+      for (const issue of cardsIssues(block)) add(issue);
       break;
     case 'html':
       if (!hasContent(block.content)) {

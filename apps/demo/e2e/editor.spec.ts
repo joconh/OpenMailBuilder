@@ -179,13 +179,12 @@ test('uses overlay drawers and a compact action menu on narrow screens', async (
   // Properties panel becomes a bottom sheet on phones.
   await page.getByTestId('toggle-properties-panel').click();
   await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
-  await page.waitForTimeout(250);
-  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { bottom: Math.round(rect.bottom), height: Math.round(rect.height) };
-  });
-  expect(sheet.bottom).toBe(844);
-  expect(sheet.height).toBeLessThanOrEqual(540);
+  // Poll rather than wait a fixed time: the slide-in is slower on a busy machine.
+  const rightSheet = page.locator('.omb-sidebar-right');
+  await expect
+    .poll(() => rightSheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+    .toBe(844);
+  expect(await rightSheet.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(540);
   await page.getByTestId('close-right-panel').click();
   await expect(page.getByTestId('drawer-scrim')).toBeHidden();
 });
@@ -1101,6 +1100,12 @@ test('formats extended selections without nesting duplicate strong tags', async 
 });
 
 test('supports Unlayer-style link options, built-in social logos and video provider controls', async ({ page }) => {
+  // The logos are served from the deployed demo, so answer those requests from the build.
+  await page.route('https://joconh.github.io/OpenMailBuilder/brand/*', async (route) => {
+    const file = route.request().url().split('/').pop()!;
+    const local = await page.request.get(`/OpenMailBuilder/brand/${file}`);
+    await route.fulfill({ response: local });
+  });
   await newDesign(page);
   await page.getByTestId('palette-button').click();
   await page.getByTestId('prop-button-href').fill('https://example.com/demo');
@@ -1120,21 +1125,32 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await newDesign(page);
   await page.getByTestId('palette-social').click();
   const social = page.locator('[data-block-type="social"]');
-  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+  await expect(social.locator('img').first()).toHaveAttribute('src', /\/brand\/website\.png$/);
   await page.getByTestId('prop-social-link-network-0').selectOption('email');
   await page.getByTestId('prop-social-icon-only').check();
   await expect(social.locator('a').first()).not.toContainText('Website');
-  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+  await expect(social.locator('img').first()).toHaveAttribute('src', /\/brand\/email\.png$/);
 
   await newDesign(page);
+  await page.route('https://vimeo.com/api/oembed.json?*', (route) =>
+    route.fulfill({
+      json: { thumbnail_url: 'https://i.vimeocdn.com/video/76979871_1280' },
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
   await page.getByTestId('palette-video').click();
   await page.getByTestId('prop-video-href').fill('https://vimeo.com/76979871');
-  await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue('https://vumbnail.com/76979871.jpg');
+  await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue(
+    'https://i.vimeocdn.com/video/76979871_1280',
+  );
   await page.getByTestId('prop-video-aspect-ratio').selectOption('16:9');
   await page.getByTestId('prop-video-provider-badge').check();
   await expect(page.locator('[data-block-type="video"] .omb-video-provider-badge')).toBeVisible();
   await page.getByTestId('prop-video-play-size').fill('64');
-  await expect(page.locator('[data-block-type="video"] .omb-video-play')).toHaveCSS('width', '64px');
+  await expect(page.locator('[data-block-type="video"] .omb-video-play-brand')).toHaveCSS(
+    'height',
+    '64px',
+  );
 });
 
 test('manages multiple design drafts with save, rename, duplicate and delete', async ({ page }) => {
@@ -2008,7 +2024,8 @@ test('localizes typography controls and keeps them accessible in dark and RTL sh
   await expect(inlineDirection).toHaveAttribute('aria-label', 'Dirección del texto');
   await inlineDirection.focus();
   await expect(inlineDirection).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('d');
   await expect(inlineDirection).toHaveValue('ltr');
   await expect(
     page.locator('[data-block-type="text"] .omb-text-content[contenteditable="true"]'),
@@ -2128,7 +2145,8 @@ test('keeps image crop controls localized, keyboard operable and dark/RTL friend
   const rtlRatio = page.getByTestId('prop-image-crop-ratio');
   await rtlRatio.focus();
   await expect(rtlRatio).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('1');
   await expect(rtlRatio).toHaveValue('1');
   await expect(page.locator('.omb-el-image.is-selected .omb-image-frame')).toHaveCSS(
     'overflow',
@@ -2320,9 +2338,101 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   const align = page.getByTestId('prop-countdown-align');
   await align.focus();
   await expect(align).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('r');
   await expect(align).toHaveValue('right');
   await page.getByTestId('prop-countdown-direction').selectOption('rtl');
   await expect(rtlView).toHaveAttribute('dir', 'rtl');
   await expect(rtlView).toHaveCSS('direction', 'rtl');
 });
+
+test('builds a product card grid that stacks in the exported email', async ({ page, context }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await page.getByTestId('card-add').click();
+  await page.getByTestId('prop-card-title-2').fill('Travel mug');
+  await page.getByTestId('prop-card-price-2').fill('$19');
+  await page.getByTestId('prop-card-compareAtPrice-2').fill('$25');
+  await page.getByTestId('prop-card-buttonText-2').fill('Buy now');
+  await page.getByTestId('prop-card-href-2').fill('https://shop.test/mug');
+  await page.getByTestId('prop-cards-columns').selectOption('3');
+
+  const views = page.locator('.omb-card-view');
+  await expect(views).toHaveCount(3);
+
+  const title = page.getByTestId('inline-card-title-2');
+  await title.dblclick();
+  await page.keyboard.type('Steel mug');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('prop-card-title-2')).toHaveValue('Steel mug');
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  await page.getByTestId('modal-close').click();
+
+  const email = await context.newPage();
+  const boxes = () =>
+    email.locator('.omb-card').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const box = cell.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      }),
+    );
+  const overflow = () =>
+    email.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  await email.setViewportSize({ width: 800, height: 900 });
+  await email.setContent(html);
+  const wide = await boxes();
+  expect(new Set(wide.map((box) => Math.round(box.y))).size).toBe(1);
+  expect(Math.max(...wide.map((box) => box.width)) - Math.min(...wide.map((box) => box.width))).toBeLessThan(2);
+  expect(Math.max(...wide.map((box) => box.height)) - Math.min(...wide.map((box) => box.height))).toBeLessThan(2);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await email.setViewportSize({ width: 375, height: 900 });
+  const narrow = await boxes();
+  expect(new Set(narrow.map((box) => Math.round(box.x))).size).toBe(1);
+  expect(narrow[1]!.y).toBeGreaterThanOrEqual(narrow[0]!.y + narrow[0]!.height + 15);
+  expect(narrow[2]!.y).toBeGreaterThan(narrow[1]!.y);
+  expect(narrow[0]!.width).toBeGreaterThan(wide[0]!.width);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await email.close();
+
+  await page.getByTestId('export-json-btn').click();
+  const json = await viewerText(page, 'export-json-code');
+  expect(json).toContain('"type": "cards"');
+  expect(json).toContain('"compareAtPrice": "$25"');
+});
+
+test('keeps product card controls localized and keyboard operable in RTL', async ({ page }) => {
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await page.getByTestId('card-down-0').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('card-up-1')).toBeFocused();
+  await expect(page.getByTestId('prop-card-title-1')).toHaveValue('Product one');
+  await page.getByTestId('prop-cards-direction').selectOption('rtl');
+  await expect(page.getByTestId('block-cards')).toHaveAttribute('dir', 'rtl');
+  const [first, second] = await page.locator('.omb-card-view').evaluateAll((cards) =>
+    cards.map((card) => card.getBoundingClientRect().x),
+  );
+  expect(first).toBeGreaterThan(second!);
+
+  await page.goto('/?locale=es');
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await expect(page.getByTestId('properties-panel')).toContainText('Tarjetas por fila');
+});
+
+for (const locale of ['en', 'es', 'en-XA']) {
+  test(`keeps the block palette inside the sidebar (${locale})`, async ({ page }) => {
+    await page.goto(`/?locale=${locale}`);
+    await expect(page.getByTestId('palette-countdown')).toBeVisible();
+    const overflow = await page
+      .locator('.omb-sidebar-left .omb-sidebar-body')
+      .evaluate((body) => body.scrollWidth - body.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}

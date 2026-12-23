@@ -341,6 +341,21 @@ describe('brand kit inspector', () => {
       cellBorderColor: '#cbd5e1',
       fontFamily: 'Arial, Helvetica, sans-serif',
     });
+
+    // Cards
+    await wrapper.find('[data-testid="palette-cards"]').trigger('click');
+    await nextTick();
+    for (const field of ['titleColor', 'priceColor', 'cardBorderColor', 'buttonColor', 'fontFamily']) {
+      expect(brandState(wrapper, `cards-${field}`), field).toBe('Inherited');
+    }
+    await wrapper.find('[data-testid="prop-cards-priceColor"]').setValue('#666666');
+    await nextTick();
+    expect(brandState(wrapper, 'cards-priceColor')).toBe('Overridden');
+    await wrapper.find('[data-testid="brand-reset-cards-priceColor"]').trigger('click');
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[6]!).toMatchObject({
+      priceColor: '#0f766e',
+    });
     wrapper.unmount();
   });
 });

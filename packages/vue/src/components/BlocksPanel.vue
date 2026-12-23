@@ -24,6 +24,7 @@ const builtInBlocks: { type: BuiltInBlockType; labelKey: keyof ReturnType<typeof
   { type: 'menu', labelKey: 'blockMenu', icon: 'menu' },
   { type: 'table', labelKey: 'blockTable', icon: 'table' },
   { type: 'countdown', labelKey: 'blockCountdown', icon: 'countdown' },
+  { type: 'cards', labelKey: 'blockCards', icon: 'cards' },
   { type: 'social', labelKey: 'blockSocial', icon: 'social' },
   { type: 'video', labelKey: 'blockVideo', icon: 'video' },
 ];

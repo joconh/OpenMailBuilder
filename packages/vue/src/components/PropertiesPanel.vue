@@ -4,6 +4,8 @@ import {
   BUTTON_ICON_NAMES,
   CONDITION_OPERATORS,
   COUNTDOWN_UNITS,
+  MAX_CARD_ITEMS,
+  MIN_CARD_ITEMS,
   SOCIAL_NETWORKS,
   collectConditionFields,
   collectMergeTags,
@@ -17,6 +19,7 @@ import {
   sortColumnsForMobile,
   type BackgroundImage,
   type BrandKit,
+  type CardItem,
   type ConditionOperator,
   type CountdownUnit,
   type DisplayCondition,
@@ -113,6 +116,7 @@ const videoBlock = computed(() => (block.value?.type === 'video' ? block.value :
 const menuBlock = computed(() => (block.value?.type === 'menu' ? block.value : null));
 const tableBlock = computed(() => (block.value?.type === 'table' ? block.value : null));
 const countdownBlock = computed(() => (block.value?.type === 'countdown' ? block.value : null));
+const cardsBlock = computed(() => (block.value?.type === 'cards' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
 const config = computed(() => props.editor.getConfig());
 const messages = computed(() => config.value.messages);
@@ -135,7 +139,7 @@ const blockBoxStyle = computed(() => {
   const current = block.value;
   if (
     !current ||
-    !['text', 'image', 'social', 'video', 'menu', 'html', 'countdown'].includes(current.type)
+    !['text', 'image', 'social', 'video', 'menu', 'html', 'countdown', 'cards'].includes(current.type)
   ) {
     return null;
   }
@@ -163,6 +167,7 @@ const panelTitle = computed(() => {
       menu: copy.blockMenu,
       table: copy.blockTable,
       countdown: copy.blockCountdown,
+      cards: copy.blockCards,
       social: copy.blockSocial,
       video: copy.blockVideo,
     };
@@ -296,9 +301,11 @@ const newTag = ref('');
 const uploadError = ref('');
 const panelRoot = ref<HTMLElement | null>(null);
 const mediaDialog = ref<null | {
-  context: 'image' | 'video' | 'background-image';
+  context: 'image' | 'video' | 'background-image' | 'card-image';
   title: string;
   alt: string;
+  blockId?: string;
+  cardIndex?: number;
 }>(null);
 const mediaOverlayTarget = computed<string | HTMLElement>(
   () => panelRoot.value?.closest('.omb-shell') ?? 'body',
@@ -958,28 +965,209 @@ function toggleCountdownUnit(unit: CountdownUnit, checked: boolean) {
   );
 }
 
+const openCard = ref(0);
+watch(
+  () => cardsBlock.value?.id,
+  () => {
+    openCard.value = 0;
+  },
+);
+const cardFields = computed(() => [
+  { key: 'badge' as const, label: messages.value.cardBadge },
+  { key: 'description' as const, label: messages.value.cardDescription },
+  { key: 'price' as const, label: messages.value.cardPrice },
+  { key: 'compareAtPrice' as const, label: messages.value.cardCompareAtPrice },
+  { key: 'buttonText' as const, label: messages.value.cardButtonText },
+]);
+
+function findCards(blockId: string) {
+  for (const designRow of props.editor.getState().design.rows) {
+    for (const column of designRow.columns) {
+      const found = column.blocks.find((candidate) => candidate.id === blockId);
+      if (found?.type === 'cards') return found;
+    }
+  }
+  return null;
+}
+
+function patchCard(blockId: string, index: number, patch: Partial<CardItem>, coalesceKey?: string) {
+  const current = findCards(blockId);
+  if (!current) return;
+  props.editor.updateBlock(
+    blockId,
+    { items: current.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) },
+    coalesceKey ? { coalesceKey } : undefined,
+  );
+}
+
+function updateCardField(index: number, field: keyof CardItem, value: unknown) {
+  const current = cardsBlock.value;
+  if (!current) return;
+  patchCard(current.id, index, { [field]: value }, `${current.id}:items:${index}:${field}`);
+}
+
+function setCards(items: CardItem[]) {
+  const current = cardsBlock.value;
+  if (current) props.editor.updateBlock(current.id, { items });
+}
+
+function addCard() {
+  const current = cardsBlock.value;
+  if (!current || current.items.length >= MAX_CARD_ITEMS) return;
+  openCard.value = current.items.length;
+  setCards([...current.items, { title: messages.value.cardNewTitle, href: 'https://' }]);
+}
+
+function duplicateCard(index: number) {
+  const current = cardsBlock.value;
+  if (!current || current.items.length >= MAX_CARD_ITEMS) return;
+  openCard.value = index + 1;
+  setCards(current.items.flatMap((item, i) => (i === index ? [item, { ...item }] : [item])));
+}
+
+function removeCard(index: number) {
+  const current = cardsBlock.value;
+  if (!current || current.items.length <= MIN_CARD_ITEMS) return;
+  openCard.value = Math.max(0, index - 1);
+  setCards(current.items.filter((_, i) => i !== index));
+}
+
+async function moveCard(index: number, delta: -1 | 1) {
+  const current = cardsBlock.value;
+  const to = index + delta;
+  if (!current || to < 0 || to >= current.items.length) return;
+  const items = [...current.items];
+  [items[index], items[to]] = [items[to]!, items[index]!];
+  openCard.value = to;
+  setCards(items);
+  await nextTick();
+  const [preferred, other] = delta === -1 ? ['up', 'down'] : ['down', 'up'];
+  const button = [preferred, other]
+    .map((name) => panelRoot.value?.querySelector<HTMLButtonElement>(`[data-testid="card-${name}-${to}"]`))
+    .find((candidate) => candidate && !candidate.disabled);
+  button?.focus();
+}
+
+async function onCardImageFile(index: number, event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const current = cardsBlock.value;
+  const card = current?.items[index];
+  if (!file || !current || !card) return;
+  const blockId = current.id;
+  // Cards can be reordered while the upload runs, so find the chosen one again.
+  const isChosen = (item?: CardItem) =>
+    !!item && item.title === card.title && item.href === card.href && item.imageSrc === card.imageSrc;
+  uploadError.value = '';
+  try {
+    const uploaded = await props.editor.uploadImage(file);
+    const items = findCards(blockId)?.items ?? [];
+    const target = isChosen(items[index]) ? index : items.findIndex(isChosen);
+    if (target === -1) uploadError.value = messages.value.uploadCanceled;
+    else patchCard(blockId, target, { imageSrc: uploaded.url });
+  } catch (error) {
+    uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
+  } finally {
+    input.value = '';
+  }
+}
+
+function openCardMedia(index: number) {
+  const current = cardsBlock.value;
+  if (!current) return;
+  mediaDialog.value = {
+    context: 'card-image',
+    title: messages.value.chooseImage,
+    alt: current.items[index]?.imageAlt ?? '',
+    blockId: current.id,
+    cardIndex: index,
+  };
+}
+
+type CardsBrandField =
+  | 'titleColor'
+  | 'textColor'
+  | 'priceColor'
+  | 'cardBorderColor'
+  | 'buttonBackgroundColor'
+  | 'buttonColor'
+  | 'buttonBorderRadius'
+  | 'fontFamily';
+
+const cardsBrandValues = computed<Record<CardsBrandField, string | number>>(() => ({
+  titleColor: brand.value.textColor,
+  textColor: brand.value.textColor,
+  priceColor: brand.value.primaryColor,
+  cardBorderColor: brand.value.secondaryColor,
+  buttonBackgroundColor: brand.value.primaryColor,
+  buttonColor: brand.value.buttonTextColor,
+  buttonBorderRadius: brand.value.buttonBorderRadius,
+  fontFamily: brand.value.fontFamily,
+}));
+
+function cardsOverridden(field: string): boolean {
+  const value = cardsBlock.value?.[field as CardsBrandField];
+  return value !== undefined && value !== cardsBrandValues.value[field as CardsBrandField];
+}
+
+const cardsColors = computed(() => [
+  { key: 'titleColor' as const, label: messages.value.cardTitleColor, branded: true },
+  { key: 'textColor' as const, label: messages.value.cardTextColor, branded: true },
+  { key: 'priceColor' as const, label: messages.value.cardPriceColor, branded: true },
+  { key: 'cardBackgroundColor' as const, label: messages.value.cardBackground, branded: false },
+  { key: 'cardBorderColor' as const, label: messages.value.cardBorder, branded: true },
+  { key: 'badgeColor' as const, label: messages.value.cardBadgeColor, branded: false },
+  { key: 'badgeBackgroundColor' as const, label: messages.value.cardBadgeBackground, branded: false },
+  { key: 'buttonBackgroundColor' as const, label: messages.value.buttonBackgroundColor, branded: true },
+  { key: 'buttonColor' as const, label: messages.value.buttonTextColor, branded: true },
+]);
+
+const cardsNumbers = computed(() => [
+  { key: 'titleFontSize' as const, label: messages.value.cardTitleSize, min: 8, required: true },
+  { key: 'titleFontWeight' as const, label: messages.value.cardTitleWeight, min: 100, required: false },
+  { key: 'textFontSize' as const, label: messages.value.cardTextSize, min: 8, required: true },
+  { key: 'cardPadding' as const, label: messages.value.cardPadding, min: 0, required: false },
+  { key: 'cardBorderRadius' as const, label: messages.value.cardRadius, min: 0, required: false },
+  { key: 'buttonBorderRadius' as const, label: messages.value.buttonCornerRadius, min: 0, required: false },
+]);
+
+// Placeholder and provider images follow the link; anything else was chosen by the user.
+const AUTO_THUMBNAIL = /^https:\/\/(placehold\.co|img\.youtube\.com|i\.ytimg\.com|vumbnail\.com|i\.vimeocdn\.com)\//;
+
 function updateVideoHref(value: string) {
   const current = videoBlock.value;
   if (!current) return;
+  const { id, thumbnailSrc } = current;
   const patch: Record<string, unknown> = { href: value };
-  const autoThumbnail = current.provider === 'custom' ? '' : resolveVideoThumbnailForHref(value);
-  if (
-    autoThumbnail &&
-    (!current.thumbnailSrc.trim() || current.thumbnailSrc.startsWith('https://placehold.co/'))
-  ) {
-    patch.thumbnailSrc = autoThumbnail;
-  }
-  props.editor.updateBlock(current.id, patch, { coalesceKey: `${current.id}:href` });
+  const fallback = current.provider === 'custom' ? '' : resolveVideoThumbnailForHref(value);
+  const replace = !!fallback && (!thumbnailSrc.trim() || AUTO_THUMBNAIL.test(thumbnailSrc));
+  if (replace) patch.thumbnailSrc = fallback;
+  props.editor.updateBlock(id, patch, { coalesceKey: `${id}:href` });
+  if (!replace) return;
+  void props.editor.resolveVideoThumbnail(value).then((url) => {
+    const latest = findBlock(props.editor.getState().design, id)?.block;
+    if (latest?.type !== 'video' || latest.href !== value || latest.thumbnailSrc !== fallback) return;
+    if (url !== fallback) {
+      props.editor.updateBlock(id, { thumbnailSrc: url }, { coalesceKey: `${id}:href` });
+    }
+  });
+}
+
+// The selection can change, or the block be deleted, while an upload runs.
+function setUploadedUrl(blockId: string, field: 'src' | 'thumbnailSrc', url: string) {
+  if (!findBlock(props.editor.getState().design, blockId)) return;
+  props.editor.updateBlock(blockId, { [field]: url }, { coalesceKey: `${blockId}:${field}` });
 }
 
 async function onVideoThumbnailFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file || !videoBlock.value) return;
+  const blockId = videoBlock.value?.id;
+  if (!file || !blockId) return;
   uploadError.value = '';
   try {
     const uploaded = await props.editor.uploadImage(file);
-    updateBlockField('thumbnailSrc', uploaded.url);
+    setUploadedUrl(blockId, 'thumbnailSrc', uploaded.url);
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
@@ -1065,7 +1253,12 @@ function openMediaDialog(context: 'image' | 'video') {
 function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
   const dialog = mediaDialog.value;
   if (!dialog) return;
-  if (dialog.context === 'background-image') {
+  if (dialog.context === 'card-image') {
+    patchCard(dialog.blockId!, dialog.cardIndex!, {
+      imageSrc: payload.asset.url,
+      imageAlt: payload.alt,
+    });
+  } else if (dialog.context === 'background-image') {
     const existing = activeBackgroundImage();
     setActiveBackgroundImage({ ...(existing ?? {}), url: payload.asset.url });
   } else if (dialog.context === 'image') {
@@ -1088,11 +1281,12 @@ function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
 async function onImageFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file || !imageBlock.value) return;
+  const blockId = imageBlock.value?.id;
+  if (!file || !blockId) return;
   uploadError.value = '';
   try {
     const uploaded = await props.editor.uploadImage(file);
-    updateBlockField('src', uploaded.url);
+    setUploadedUrl(blockId, 'src', uploaded.url);
   } catch (error) {
     uploadError.value = error instanceof Error ? error.message : messages.value.uploadFailed;
   } finally {
@@ -3364,6 +3558,291 @@ async function onImageFile(event: Event) {
     </InspectorSection>
   </template>
 
+  <!-- Cards block -->
+  <template v-else-if="cardsBlock">
+    <InspectorSection :title="messages.content" section-id="content">
+      <p v-if="uploadError" class="omb-error" role="alert">{{ uploadError }}</p>
+      <div v-for="(card, index) in cardsBlock.items" :key="index" class="omb-card-editor">
+        <div class="omb-card-editor-head">
+          <button
+            type="button"
+            class="omb-card-editor-toggle"
+            :aria-expanded="openCard === index"
+            :data-testid="`card-toggle-${index}`"
+            @click="openCard = openCard === index ? -1 : index"
+          >
+            <span>{{ formatMessage(messages.cardNumber, { index: index + 1 }) }}</span>
+            <small>{{ card.title }}</small>
+          </button>
+          <button
+            type="button"
+            class="omb-icon-btn"
+            :disabled="index === 0"
+            :title="messages.moveCardUp"
+            :aria-label="messages.moveCardUp"
+            :data-testid="`card-up-${index}`"
+            @click="moveCard(index, -1)"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            class="omb-icon-btn"
+            :disabled="index === cardsBlock.items.length - 1"
+            :title="messages.moveCardDown"
+            :aria-label="messages.moveCardDown"
+            :data-testid="`card-down-${index}`"
+            @click="moveCard(index, 1)"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            class="omb-icon-btn"
+            :disabled="cardsBlock.items.length >= MAX_CARD_ITEMS"
+            :title="messages.duplicateCard"
+            :aria-label="messages.duplicateCard"
+            :data-testid="`card-duplicate-${index}`"
+            @click="duplicateCard(index)"
+          >
+            <AppIcon name="copy" :size="14" />
+          </button>
+          <button
+            type="button"
+            class="omb-icon-btn omb-danger"
+            :disabled="cardsBlock.items.length <= MIN_CARD_ITEMS"
+            :title="messages.removeCard"
+            :aria-label="messages.removeCard"
+            :data-testid="`card-remove-${index}`"
+            @click="removeCard(index)"
+          >
+            <AppIcon name="trash" :size="14" />
+          </button>
+        </div>
+        <div v-show="openCard === index" class="omb-card-editor-body">
+          <label class="omb-field">
+            <span>{{ messages.cardTitle }}</span>
+            <input
+              type="text"
+              :value="card.title"
+              :data-testid="`prop-card-title-${index}`"
+              @input="updateCardField(index, 'title', inputValue($event))"
+            />
+          </label>
+          <label class="omb-field">
+            <span>{{ messages.imageUrl }}</span>
+            <input
+              type="text"
+              :value="card.imageSrc ?? ''"
+              :data-testid="`prop-card-image-${index}`"
+              @input="updateCardField(index, 'imageSrc', inputValue($event) || undefined)"
+            />
+          </label>
+          <label v-if="allowImageUpload" class="omb-field">
+            <span>{{ messages.uploadImage }}</span>
+            <input
+              type="file"
+              accept="image/*"
+              :data-testid="`prop-card-file-${index}`"
+              @change="onCardImageFile(index, $event)"
+            />
+          </label>
+          <button
+            v-if="hasMediaLibrary"
+            type="button"
+            class="omb-btn omb-btn-small"
+            :data-testid="`prop-card-library-${index}`"
+            @click="openCardMedia(index)"
+          >
+            <AppIcon name="image" :size="14" />
+            {{ messages.chooseFromLibrary }}
+          </button>
+          <label class="omb-field">
+            <span>{{ messages.altText }}</span>
+            <input
+              type="text"
+              :value="card.imageAlt ?? ''"
+              :data-testid="`prop-card-imageAlt-${index}`"
+              @input="updateCardField(index, 'imageAlt', inputValue($event) || undefined)"
+            />
+          </label>
+          <label v-for="field in cardFields" :key="field.key" class="omb-field">
+            <span>{{ field.label }}</span>
+            <input
+              type="text"
+              :value="card[field.key] ?? ''"
+              :data-testid="`prop-card-${field.key}-${index}`"
+              @input="updateCardField(index, field.key, inputValue($event) || undefined)"
+            />
+          </label>
+          <div class="omb-field">
+            <span>{{ messages.link }}</span>
+            <LinkEditor
+              compact
+              :test-id-prefix="`card-link-${index}`"
+              :url-test-id="`prop-card-href-${index}`"
+              :model-value="card.href"
+              :target-value="card.target ?? '_blank'"
+              :no-follow="card.noFollow ?? false"
+              @update:model-value="updateCardField(index, 'href', $event)"
+              @update:target-value="updateCardField(index, 'target', $event)"
+              @update:no-follow="updateCardField(index, 'noFollow', $event)"
+            />
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="omb-btn omb-btn-small"
+        data-testid="card-add"
+        :disabled="cardsBlock.items.length >= MAX_CARD_ITEMS"
+        @click="addCard"
+      >
+        <AppIcon name="plus" :size="14" /> {{ messages.addCard }}
+      </button>
+    </InspectorSection>
+    <InspectorSection :title="messages.layout" section-id="cards-layout">
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.cardsPerRow }}</span>
+          <select
+            :value="cardsBlock.columns"
+            data-testid="prop-cards-columns"
+            @change="updateBlockField('columns', Number(inputValue($event)))"
+          >
+            <option v-for="count in 4" :key="count" :value="count">{{ count }}</option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.cardsGap }}</span>
+          <input
+            type="number"
+            min="0"
+            max="64"
+            :value="cardsBlock.gap ?? 16"
+            data-testid="prop-cards-gap"
+            @input="updateBlockField('gap', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.alignment }}</span>
+          <select
+            :value="cardsBlock.align"
+            data-testid="prop-cards-align"
+            @change="updateBlockField('align', inputValue($event))"
+          >
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.direction }}</span>
+          <select
+            :value="cardsBlock.direction ?? ''"
+            data-testid="prop-cards-direction"
+            @change="updateBlockField('direction', inputValue($event) || undefined)"
+          >
+            <option value="">{{ messages.default }}</option>
+            <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <label class="omb-toggle">
+        <input
+          type="checkbox"
+          :checked="cardsBlock.mobileStack !== false"
+          data-testid="prop-cards-stack"
+          @change="updateBlockField('mobileStack', inputChecked($event))"
+        />
+        <span>{{ messages.cardsStackOnMobile }}</span>
+      </label>
+      <label class="omb-field">
+        <span>{{ messages.cardImageRatio }}</span>
+        <select
+          :value="cardsBlock.imageAspectRatio === undefined ? '' : String(cardsBlock.imageAspectRatio)"
+          data-testid="prop-cards-image-ratio"
+          @change="updateBlockField('imageAspectRatio', Number(inputValue($event)) || undefined)"
+        >
+          <option value="">{{ messages.cropRatioOriginal }}</option>
+          <option v-for="preset in imageCropRatioPresets" :key="preset.label" :value="String(preset.value)">
+            {{ preset.label }}
+          </option>
+        </select>
+      </label>
+    </InspectorSection>
+    <InspectorSection :title="messages.style" section-id="block-style">
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>{{ messages.fontFamily }}</span>
+          <span class="omb-brand-flag" :class="{ overridden: cardsOverridden('fontFamily') }" data-testid="brand-state-cards-fontFamily">
+            {{ cardsOverridden('fontFamily') ? messages.overridden : messages.inherited }}
+          </span>
+          <button
+            v-if="cardsOverridden('fontFamily')"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-cards-fontFamily"
+            @click="updateBlockField('fontFamily', cardsBrandValues.fontFamily)"
+          >
+            {{ messages.reset }}
+          </button>
+        </div>
+        <select
+          :value="cardsBlock.fontFamily ?? ''"
+          data-testid="prop-cards-font-family"
+          :aria-label="messages.fontFamily"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.useEmailDefault }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
+        </select>
+      </div>
+      <div v-for="color in cardsColors" :key="color.key" class="omb-field">
+        <div class="omb-field-head">
+          <span>{{ color.label }}</span>
+          <template v-if="color.branded">
+            <span class="omb-brand-flag" :class="{ overridden: cardsOverridden(color.key) }" :data-testid="`brand-state-cards-${color.key}`">
+              {{ cardsOverridden(color.key) ? messages.overridden : messages.inherited }}
+            </span>
+            <button
+              v-if="cardsOverridden(color.key)"
+              type="button"
+              class="omb-brand-reset"
+              :data-testid="`brand-reset-cards-${color.key}`"
+              @click="updateBlockField(color.key, cardsBrandValues[color.key as keyof typeof cardsBrandValues])"
+            >
+              {{ messages.reset }}
+            </button>
+          </template>
+        </div>
+        <ColorField
+          :model-value="cardsBlock[color.key] ?? ''"
+          :label="color.label"
+          :placeholder="messages.none"
+          :test-id="`prop-cards-${color.key}`"
+          @update:model-value="updateBlockField(color.key, $event)"
+        />
+      </div>
+      <div class="omb-field-grid">
+        <label v-for="number in cardsNumbers" :key="number.key" class="omb-field">
+          <span>{{ number.label }}</span>
+          <input
+            type="number"
+            :min="number.min"
+            :value="cardsBlock[number.key] ?? ''"
+            :data-testid="`prop-cards-${number.key}`"
+            @input="updateBlockField(number.key, number.required ? inputNumber($event) || undefined : inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+    </InspectorSection>
+  </template>
+
   <!-- Social block -->
   <template v-else-if="socialBlock">
     <InspectorSection :title="messages.links" section-id="social-links">
@@ -3406,6 +3885,16 @@ async function onImageFile(event: Event) {
             @update:target-value="updateSocialLink(index, { target: $event })"
             @update:no-follow="updateSocialLink(index, { noFollow: $event })"
           />
+          <label class="omb-field">
+            <span>{{ messages.socialLinkText }}</span>
+            <input
+              type="text"
+              :value="link.label ?? ''"
+              :placeholder="localizedSocialNetworkLabel(messages, link.network)"
+              :data-testid="`prop-social-link-label-${index}`"
+              @input="updateSocialLink(index, { label: inputValue($event) || undefined })"
+            />
+          </label>
           <input
             type="text"
             :value="link.iconSrc ?? ''"
