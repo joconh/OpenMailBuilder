@@ -19,6 +19,7 @@ import {
   textAlignValue,
   textTransformCss,
 } from './typography.js';
+import { imageCropFrameCss, imageCropImageCss, resolveImageCrop } from './image-crop.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { escapeAttr, escapeHtml, safeImageUrl, safeLinkUrl } from './entities.js';
 import { applyLinkColorToHtml, socialNetworkLabel } from './feature-blocks.js';
@@ -97,15 +98,37 @@ function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body'
 
 function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['body']): string {
   const src = escapeAttr(block.src);
-  const imgHeight = block.height && block.height > 0 ? `height:${block.height}px;object-fit:cover;` : 'height:auto;';
-  const img =
-    `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
-    `style="display:inline-block;border:0;outline:none;text-decoration:none;max-width:100%;${imgHeight}` +
-    `width:${block.width}%;${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
   const href = safeLinkUrl(block.href);
-  const content = href
-    ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="text-decoration:none;">${img}</a>`
-    : img;
+  const crop = resolveImageCrop(block.crop);
+  let content: string;
+  if (crop) {
+    const explicitHeight = Boolean(block.height && block.height > 0);
+    const imgHeight = explicitHeight
+      ? `height:${block.height}px;`
+      : crop.aspectRatio !== undefined
+        ? 'height:100%;'
+        : 'height:auto;';
+    const radius = block.borderRadius ? `border-radius:${block.borderRadius}px;` : '';
+    const img =
+      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
+      `style="display:block;border:0;outline:none;text-decoration:none;max-width:100%;width:100%;` +
+      `${imgHeight}${imageCropImageCss(block.crop)}${radius}" />`;
+    const frame =
+      `<span class="omb-image-crop" style="display:inline-block;vertical-align:top;max-width:100%;` +
+      `width:${block.width}%;${imageCropFrameCss(block.crop, { explicitHeight })}${radius}">${img}</span>`;
+    content = href
+      ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="text-decoration:none;">${frame}</a>`
+      : frame;
+  } else {
+    const imgHeight = block.height && block.height > 0 ? `height:${block.height}px;object-fit:cover;` : 'height:auto;';
+    const img =
+      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
+      `style="display:inline-block;border:0;outline:none;text-decoration:none;max-width:100%;${imgHeight}` +
+      `width:${block.width}%;${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
+    content = href
+      ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="text-decoration:none;">${img}</a>`
+      : img;
+  }
   const caption = block.caption?.trim()
     ? `<div style="font-family:${resolvedFontFamily(undefined, body.fontFamily)};font-size:12px;line-height:18px;` +
       `color:${escapeAttr(body.textColor)};padding-top:6px;">${escapeHtml(block.caption.trim())}</div>`

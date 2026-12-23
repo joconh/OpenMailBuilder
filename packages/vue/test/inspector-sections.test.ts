@@ -103,6 +103,7 @@ describe('inspector sections', () => {
     expect(sectionTitles(wrapper)).toEqual([
       'Content',
       'Link & tracking',
+      'Crop & focal point',
       'Size & alignment',
       'Appearance',
       'Spacing',

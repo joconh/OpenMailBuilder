@@ -2018,3 +2018,120 @@ test('localizes typography controls and keeps them accessible in dark and RTL sh
   await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByTestId('prop-body-direction')).toBeVisible();
 });
+
+test('edits image crop, focal point and zoom in canvas, preview and export', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-image').click();
+  await page
+    .getByTestId('prop-image-src')
+    .fill(
+      'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22300%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%230f766e%22/%3E%3C/svg%3E',
+    );
+
+  const fit = page.getByTestId('prop-image-crop-fit');
+  const ratio = page.getByTestId('prop-image-crop-ratio');
+  const frame = page.locator('.omb-image-frame');
+  const image = page.locator('[data-block-type="image"] img');
+  await fit.selectOption('contain');
+  await ratio.selectOption({ label: '16:9' });
+  await expect(frame).toHaveCSS('overflow', 'hidden');
+  await expect(image).toHaveCSS('object-fit', 'contain');
+  const presetBox = await frame.boundingBox();
+  expect(presetBox).not.toBeNull();
+  expect(presetBox!.width / presetBox!.height).toBeCloseTo(16 / 9, 1);
+
+  const setRange = (locator: Locator, value: string) =>
+    locator.evaluate((element, nextValue) => {
+      const input = element as HTMLInputElement;
+      input.value = nextValue;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+  await setRange(page.getByTestId('prop-image-crop-zoom'), '2');
+  await setRange(page.getByTestId('prop-image-crop-focal-x'), '25');
+  await setRange(page.getByTestId('prop-image-crop-focal-y'), '75');
+  await expect(image).toHaveAttribute('style', /transform: scale\(2\)/);
+  await expect(image).toHaveAttribute('style', /transform-origin: 25% 75%/);
+  await expect(image).toHaveCSS('object-position', '25% 75%');
+
+  await ratio.selectOption('custom');
+  const customRatio = page.getByTestId('prop-image-crop-ratio-custom');
+  await expect(customRatio).toBeVisible();
+  await customRatio.fill('2');
+  const customBox = await frame.boundingBox();
+  expect(customBox).not.toBeNull();
+  expect(customBox!.width / customBox!.height).toBeCloseTo(2, 1);
+
+  await page.getByTestId('preview-btn').click();
+  const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
+  expect(srcdoc).toContain('class="omb-image-crop"');
+  expect(srcdoc).toContain('aspect-ratio:2;');
+  expect(srcdoc).toContain('object-fit:contain;object-position:25% 75%;');
+  expect(srcdoc).toContain('transform:scale(2);transform-origin:25% 75%;');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).toContain('class="omb-image-crop"');
+  expect(html).toContain('overflow:hidden;aspect-ratio:2;');
+  expect(html).toContain('object-fit:contain;object-position:25% 75%;');
+  expect(html).toContain('transform:scale(2);transform-origin:25% 75%;');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-json-btn').click();
+  const json = await viewerText(page, 'export-json-code');
+  expect(json).toContain('"crop": {');
+  expect(json).toContain('"aspectRatio": 2');
+  expect(json).toContain('"fit": "contain"');
+  expect(json).toContain('"zoom": 2');
+  expect(json).toContain('"focalX": 25');
+  expect(json).toContain('"focalY": 75');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('prop-image-crop-reset').click();
+  await expect(frame).not.toHaveCSS('overflow', 'hidden');
+  await expect(page.getByTestId('prop-image-crop-ratio-custom')).toHaveCount(0);
+  await page.getByTestId('export-html-btn').click();
+  const resetHtml = await viewerText(page, 'export-html-code');
+  expect(resetHtml).not.toContain('omb-image-crop');
+  await page.getByTestId('modal-close').click();
+});
+
+test('keeps image crop controls localized, keyboard operable and dark/RTL friendly', async ({ page }) => {
+  await page.goto('/?locale=es');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  await page.getByTestId('palette-image').click();
+  const fit = page.getByTestId('prop-image-crop-fit');
+  await expect(fit.locator('xpath=..')).toContainText('Modo de recorte');
+  await expect(fit.locator('option')).toHaveText(['Recortar para rellenar', 'Ajustar imagen']);
+  const ratio = page.getByTestId('prop-image-crop-ratio');
+  await expect(ratio.locator('xpath=..')).toContainText('Relación de aspecto');
+  await expect(ratio.locator('option')).toContainText([
+    'Original',
+    '1:1',
+    '4:3',
+    '3:2',
+    '16:9',
+    '3:4',
+    '9:16',
+    'Relación personalizada',
+  ]);
+
+  await page.evaluate(() => {
+    document.querySelector('.omb-shell')?.classList.replace('is-theme-light', 'is-theme-dark');
+  });
+  await expect(fit).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(fit).toHaveCSS('color', 'rgb(241, 245, 249)');
+
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  await page.getByTestId('palette-image').click();
+  const rtlRatio = page.getByTestId('prop-image-crop-ratio');
+  await rtlRatio.focus();
+  await expect(rtlRatio).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rtlRatio).toHaveValue('1');
+  await expect(page.locator('.omb-el-image.is-selected .omb-image-frame')).toHaveCSS(
+    'overflow',
+    'hidden',
+  );
+});

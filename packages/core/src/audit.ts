@@ -8,6 +8,12 @@ import {
   isTextDirection,
   isTextTransform,
 } from './typography.js';
+import {
+  isImageCropAspectRatio,
+  isImageCropFit,
+  isImageCropFocalPoint,
+  isImageCropZoom,
+} from './image-crop.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
 import { customBlockAuditIssues } from './custom-tools.js';
@@ -202,6 +208,59 @@ function typographyIssues(
   return issues;
 }
 
+function imageCropIssues(
+  crop: unknown,
+): Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> {
+  if (crop === undefined) return [];
+  if (typeof crop !== 'object' || crop === null || Array.isArray(crop)) {
+    return [
+      {
+        code: 'invalid-image-crop',
+        severity: 'error',
+        message: 'Image crop must be an object',
+      },
+    ];
+  }
+  const issues: Array<Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>> = [];
+  const record = crop as Record<string, unknown>;
+  if (record.aspectRatio !== undefined && !isImageCropAspectRatio(record.aspectRatio)) {
+    issues.push({
+      code: 'invalid-image-crop-aspect-ratio',
+      severity: 'error',
+      message: 'Image crop aspect ratio must be a finite number between 0.1 and 10',
+    });
+  }
+  if (record.fit !== undefined && !isImageCropFit(record.fit)) {
+    issues.push({
+      code: 'invalid-image-crop-fit',
+      severity: 'error',
+      message: 'Image crop mode must be cover or contain',
+    });
+  }
+  if (record.zoom !== undefined && !isImageCropZoom(record.zoom)) {
+    issues.push({
+      code: 'invalid-image-crop-zoom',
+      severity: 'error',
+      message: 'Image crop zoom must be a finite number between 1 and 4',
+    });
+  }
+  if (record.focalX !== undefined && !isImageCropFocalPoint(record.focalX)) {
+    issues.push({
+      code: 'invalid-image-crop-focal-point',
+      severity: 'error',
+      message: 'Image crop horizontal focal point must be a finite number between 0 and 100',
+    });
+  }
+  if (record.focalY !== undefined && !isImageCropFocalPoint(record.focalY)) {
+    issues.push({
+      code: 'invalid-image-crop-focal-point',
+      severity: 'error',
+      message: 'Image crop vertical focal point must be a finite number between 0 and 100',
+    });
+  }
+  return issues;
+}
+
 function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[] {
   const issues: AuditIssue[] = [];
   const add = (issue: Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>) => {
@@ -226,6 +285,7 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
       if (isUnsafeUrl(block.href)) {
         add({ code: 'unsafe-link', severity: 'error', message: 'Image link uses an unsafe URL' });
       }
+      for (const issue of imageCropIssues(block.crop)) add(issue);
       break;
     case 'button':
       if (isMissingLink(block.href)) {

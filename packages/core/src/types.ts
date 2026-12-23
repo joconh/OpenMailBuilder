@@ -106,6 +106,21 @@ export interface TextBlock extends ConditionalElement, BoxStyle, BackgroundStyle
   padding: Padding;
 }
 
+export type ImageCropFit = 'cover' | 'contain';
+
+export interface ImageCrop {
+  /** Crop aspect ratio (width / height). Omit to keep natural ratio or explicit height. */
+  aspectRatio?: number;
+  /** Crop to fill the frame or fit the whole image inside it. Defaults to cover. */
+  fit?: ImageCropFit;
+  /** Zoom factor between 1 and 4. Defaults to 1. */
+  zoom?: number;
+  /** Horizontal focal point percentage from left (0–100). Defaults to 50. */
+  focalX?: number;
+  /** Vertical focal point percentage from top (0–100). Defaults to 50. */
+  focalY?: number;
+}
+
 export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior, BackgroundStyle {
   id: string;
   type: 'image';
@@ -119,6 +134,7 @@ export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior, 
   backgroundColor?: string;
   padding: Padding;
   caption?: string;
+  crop?: ImageCrop;
 }
 
 export type ButtonIconName =
@@ -1067,6 +1083,17 @@ export interface EditorMessages {
   fontFamily: string;
   useEmailDefault: string;
   imageUrl: string;
+  cropAndFocalPoint: string;
+  cropFit: string;
+  cropFitCover: string;
+  cropFitContain: string;
+  cropAspectRatio: string;
+  cropRatioOriginal: string;
+  cropRatioCustom: string;
+  cropZoom: string;
+  cropFocalX: string;
+  cropFocalY: string;
+  cropReset: string;
   replaceImage: string;
   altText: string;
   caption: string;
