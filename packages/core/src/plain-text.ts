@@ -1,3 +1,4 @@
+import { cardText } from './cards.js';
 import { countdownBlockState } from './countdown.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { socialNetworkLabel } from './feature-blocks.js';
@@ -56,6 +57,8 @@ function blockText(block: Block, options: RenderEmailOptions): string {
     }
     case 'countdown':
       return countdownBlockState(block, options.now).text;
+    case 'cards':
+      return block.items.map(cardText).filter(Boolean).join('\n\n');
     case 'custom':
       return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
   }

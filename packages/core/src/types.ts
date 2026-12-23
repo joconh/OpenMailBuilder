@@ -361,6 +361,53 @@ export interface CountdownBlock extends ConditionalElement, BoxStyle, Background
   padding: Padding;
 }
 
+export interface CardItem extends LinkBehavior {
+  title: string;
+  /** Destination for the image, title and button. */
+  href: string;
+  imageSrc?: string;
+  imageAlt?: string;
+  badge?: string;
+  description?: string;
+  /** Free-form so hosts can use any currency format or a merge tag. */
+  price?: string;
+  compareAtPrice?: string;
+  buttonText?: string;
+}
+
+export interface CardsBlock extends ConditionalElement, BoxStyle, BackgroundStyle {
+  id: string;
+  type: 'cards';
+  items: CardItem[];
+  /** Cards per row, 1 to 4. */
+  columns: number;
+  gap?: number;
+  /** Stack cards vertically on mobile. Defaults to true. */
+  mobileStack?: boolean;
+  align: Align;
+  direction?: TextDirection;
+  backgroundColor?: string;
+  cardBackgroundColor?: string;
+  cardBorderColor?: string;
+  cardBorderRadius?: number;
+  cardPadding?: number;
+  /** Shared image ratio (width / height). Omit to keep each image's natural ratio. */
+  imageAspectRatio?: number;
+  fontFamily?: string;
+  titleColor: string;
+  titleFontSize: number;
+  titleFontWeight?: number;
+  textColor: string;
+  textFontSize: number;
+  priceColor?: string;
+  badgeColor?: string;
+  badgeBackgroundColor?: string;
+  buttonColor?: string;
+  buttonBackgroundColor?: string;
+  buttonBorderRadius?: number;
+  padding: Padding;
+}
+
 export interface SpacerBlock extends ConditionalElement, BackgroundStyle {
   id: string;
   type: 'spacer';
@@ -400,6 +447,7 @@ export type Block =
   | MenuBlock
   | TableBlock
   | CountdownBlock
+  | CardsBlock
   | CustomBlock;
 
 export type BuiltInBlockType = Exclude<Block['type'], 'custom'>;
@@ -922,6 +970,37 @@ export interface EditorMessages {
   blockSocial: string;
   blockVideo: string;
   blockCountdown: string;
+  blockCards: string;
+  cardsLabel: string;
+  cardNumber: string;
+  cardNewTitle: string;
+  cardTitle: string;
+  cardDescription: string;
+  cardBadge: string;
+  cardPrice: string;
+  cardCompareAtPrice: string;
+  cardButtonText: string;
+  addCard: string;
+  duplicateCard: string;
+  removeCard: string;
+  moveCardUp: string;
+  moveCardDown: string;
+  cardsPerRow: string;
+  cardsGap: string;
+  cardsStackOnMobile: string;
+  cardImageRatio: string;
+  cardBackground: string;
+  cardBorder: string;
+  cardRadius: string;
+  cardPadding: string;
+  cardTitleColor: string;
+  cardTitleSize: string;
+  cardTitleWeight: string;
+  cardTextColor: string;
+  cardTextSize: string;
+  cardPriceColor: string;
+  cardBadgeColor: string;
+  cardBadgeBackground: string;
   oneColumn: string;
   twoColumns: string;
   threeColumns: string;

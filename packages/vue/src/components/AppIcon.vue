@@ -11,6 +11,7 @@ const paths: Record<string, string> = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   countdown: 'M7 3h10v4H7zM5 7h14v14H5zM9 12h6M9 16h4',
+  cards: 'M3 4h8v16H3zM13 4h8v16h-8zM3 12h8M13 12h8',
   social: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   video: 'M3 6h13v12H3zM16 10l5-3v10l-5-3z',
   custom: 'M12 3l2.2 5.3L20 9l-4 3.8 1.1 5.7L12 15.7 6.9 18.5 8 12.8 4 9l5.8-.7z',

@@ -15,12 +15,12 @@ function collectFiles(dir, extension) {
 const budgets = [
   // Core grew when the complete localized catalogs, background layers, button
   // icons, mobile column layout, advanced typography/direction, image
-  // crop/focal point and countdown helpers shipped; keep headroom for small
+  // crop/focal point, countdown and product cards shipped; keep headroom for small
   // copy fixes.
-  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 76 },
+  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 81 },
   // Vue grew with the reusable background image/gradient editor, crop/focal
-  // point and countdown inspector controls and shared inspector wiring.
-  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 84 },
+  // point, countdown and product card inspector controls and shared inspector wiring.
+  { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 87 },
   { name: '@openmailbuilder/vue (CSS)', file: 'packages/vue/dist/style.css', maxKb: 12 },
 ];
 

@@ -2,6 +2,13 @@ import { backgroundCss, backgroundImageAttr, sanitizeCssColor } from './backgrou
 import { resolveButtonIcon } from './button-icons.js';
 import { countdownBlockState } from './countdown.js';
 import {
+  DEFAULT_CARD_GAP,
+  DEFAULT_CARD_PADDING,
+  chunkCards,
+  resolveCard,
+  resolveCardColumns,
+} from './cards.js';
+import {
   hasCustomMobileOrder,
   sanitizeMobileWidth,
   sortColumnsForMobile,
@@ -440,6 +447,137 @@ function renderCountdown(
   return `<div${directionAttribute(block.direction)} ${metadata} role="timer"${ariaAttr} style="${wrapperStyle}">${table}</div>`;
 }
 
+function renderCard(
+  block: Extract<Block, { type: 'cards' }>,
+  item: Extract<Block, { type: 'cards' }>['items'][number],
+  font: string,
+  imageWidth: number,
+): string {
+  const card = resolveCard(item);
+  const titleColor = sanitizeCssColor(block.titleColor) || '#1e293b';
+  const textColor = sanitizeCssColor(block.textColor) || '#475569';
+  const link = (inner: string, style: string) =>
+    card.href
+      ? `<a href="${escapeAttr(card.href)}" ${linkAttrs(item)} style="text-decoration:none;${style}">${inner}</a>`
+      : inner;
+  let content = '';
+  if (card.imageSrc) {
+    const crop =
+      block.imageAspectRatio !== undefined ? { aspectRatio: block.imageAspectRatio } : undefined;
+    const img =
+      `<img src="${escapeAttr(card.imageSrc)}" alt="${escapeAttr(card.imageAlt)}" width="${imageWidth}" ` +
+      `style="display:block;border:0;outline:none;text-decoration:none;max-width:100%;width:100%;` +
+      `${crop ? `height:100%;${imageCropImageCss(crop)}` : 'height:auto;'}" />`;
+    const framed = crop
+      ? `<span class="omb-image-crop" style="display:block;width:100%;${imageCropFrameCss(crop)}">${img}</span>`
+      : img;
+    content += `<div style="padding-bottom:10px;font-size:0;line-height:0;">${link(framed, 'display:block;')}</div>`;
+  }
+  const line = (value: string, style: string) =>
+    `<div style="padding-bottom:6px;font-family:${font};${style}">${value}</div>`;
+  if (card.badge) {
+    const color = sanitizeCssColor(block.badgeColor) || titleColor;
+    const background = sanitizeCssColor(block.badgeBackgroundColor);
+    content +=
+      `<div class="omb-card-badge" style="padding-bottom:6px;font-family:${font};font-size:12px;line-height:18px;">` +
+      `<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;color:${escapeAttr(color)};` +
+      `${background ? `background-color:${escapeAttr(background)};` : ''}">${escapeHtml(card.badge)}</span></div>`;
+  }
+  if (card.title) {
+    content += line(
+      link(escapeHtml(card.title), `color:${escapeAttr(titleColor)};`),
+      `font-size:${block.titleFontSize}px;line-height:1.3;font-weight:${block.titleFontWeight ?? 700};color:${escapeAttr(titleColor)};`,
+    );
+  }
+  if (card.description) {
+    content += line(
+      escapeHtml(card.description),
+      `font-size:${block.textFontSize}px;line-height:1.5;color:${escapeAttr(textColor)};`,
+    );
+  }
+  if (card.price || card.compareAtPrice) {
+    const priceColor = sanitizeCssColor(block.priceColor) || titleColor;
+    const previous = card.compareAtPrice
+      ? `<span style="font-weight:400;color:${escapeAttr(textColor)};"><s>${escapeHtml(card.compareAtPrice)}</s></span> `
+      : '';
+    content += line(
+      `${previous}${escapeHtml(card.price)}`,
+      `font-size:${block.titleFontSize}px;line-height:1.3;font-weight:700;color:${escapeAttr(priceColor)};`,
+    );
+  }
+  if (card.buttonText) {
+    const color = sanitizeCssColor(block.buttonColor) || '#ffffff';
+    const background = sanitizeCssColor(block.buttonBackgroundColor) || '#0f766e';
+    const radius = block.buttonBorderRadius ?? 6;
+    const style =
+      `display:inline-block;padding:10px 18px;font-family:${font};font-size:${block.textFontSize}px;` +
+      `line-height:1.2;font-weight:700;color:${escapeAttr(color)};border-radius:${radius}px;`;
+    const label = card.href
+      ? link(escapeHtml(card.buttonText), style)
+      : `<span style="${style}">${escapeHtml(card.buttonText)}</span>`;
+    content +=
+      `<div class="omb-card-button" style="padding-top:4px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" ` +
+      `style="display:inline-table;border-collapse:separate;"><tr><td align="center" bgcolor="${escapeAttr(background)}" ` +
+      `style="border-radius:${radius}px;background-color:${escapeAttr(background)};">${label}</td></tr></table></div>`;
+  }
+  return content;
+}
+
+function renderCards(block: Extract<Block, { type: 'cards' }>, body: Design['body']): string {
+  const columns = resolveCardColumns(block.columns);
+  const gap = block.gap ?? DEFAULT_CARD_GAP;
+  const padding = block.cardPadding ?? DEFAULT_CARD_PADDING;
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const align = textAlignValue(block.align, direction);
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
+  const background = sanitizeCssColor(block.cardBackgroundColor);
+  const border = sanitizeCssColor(block.cardBorderColor);
+  const radius = block.cardBorderRadius ?? 0;
+  // Outlook ignores CSS widths, so images need a pixel hint from the content width.
+  const imageWidth = Math.max(
+    1,
+    Math.floor((body.contentWidth - (columns - 1) * gap) / columns) - 2 * padding,
+  );
+  const surface =
+    `padding:${padding}px;text-align:${align};vertical-align:top;` +
+    `${background ? `background-color:${escapeAttr(background)};` : ''}` +
+    `${border ? `border:1px solid ${escapeAttr(border)};` : ''}` +
+    `${radius > 0 ? `border-radius:${radius}px;` : ''}`;
+  const backgroundAttr = background ? ` bgcolor="${escapeAttr(background)}"` : '';
+  const gapStyle = `width:${gap}px;height:${gap}px;font-size:0;line-height:0;`;
+  const cardWidth = `${Math.floor(100 / columns)}%`;
+  const rows = chunkCards(block.items, columns)
+    .map((items) => {
+      const cells: string[] = [];
+      for (let index = 0; index < columns; index++) {
+        const item = items[index];
+        if (index > 0 && gap > 0) {
+          cells.push(
+            `<td class="${item ? 'omb-card-gap' : 'omb-card-gap omb-card-hidden'}" width="${gap}" style="${gapStyle}">&nbsp;</td>`,
+          );
+        }
+        cells.push(
+          item
+            ? `<td class="omb-card" width="${cardWidth}" valign="top"${backgroundAttr} style="${surface}">` +
+                `${renderCard(block, item, font, imageWidth)}</td>`
+            : `<td class="omb-card-filler" width="${cardWidth}">&nbsp;</td>`,
+        );
+      }
+      return `<tr class="omb-card-row">${cells.join('')}</tr>`;
+    })
+    .join(
+      gap > 0
+        ? `<tr class="omb-card-row-gap"><td colspan="${columns * 2 - 1}" height="${gap}" style="height:${gap}px;font-size:0;line-height:0;">&nbsp;</td></tr>`
+        : '',
+    );
+  const stack = block.mobileStack !== false && columns > 1 ? ' class="omb-cards-stack"' : '';
+  return (
+    `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}${directionCss(block.direction)}">` +
+    `<table role="presentation"${stack} width="100%" cellpadding="0" cellspacing="0" border="0" ` +
+    `style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;">${rows}</table></div>`
+  );
+}
+
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
   const width = block.width && block.width > 0 ? `width:${block.width}%;margin:0 auto;` : '';
   return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;${width}${bg(block.backgroundColor, block)}">&nbsp;</div>`;
@@ -491,6 +629,9 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       break;
     case 'countdown':
       html = renderCountdown(block, design.body, options);
+      break;
+    case 'cards':
+      html = renderCards(block, design.body);
       break;
     case 'custom':
       html = renderCustom(block, options);
@@ -729,6 +870,22 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
     (hasMobileOrder
       ? '@media (max-width: 600px){.omb-row-mobile-order{display:flex!important;flex-direction:column!important;}}\n'
       : '');
+  const hasStackingCards = conditioned.rows.some((row) =>
+    row.columns.some((column) =>
+      column.blocks.some(
+        (block) =>
+          block.type === 'cards' &&
+          block.mobileStack !== false &&
+          resolveCardColumns(block.columns) > 1,
+      ),
+    ),
+  );
+  const cardRules = hasStackingCards
+    ? '@media (max-width: 600px){.omb-cards-stack,.omb-cards-stack>tbody,.omb-cards-stack .omb-card-row,.omb-cards-stack .omb-card-row-gap{display:block!important;width:100%!important;}' +
+      '.omb-cards-stack .omb-card,.omb-cards-stack .omb-card-row-gap>td{display:block!important;width:auto!important;}' +
+      '.omb-cards-stack .omb-card-gap{display:block!important;width:100%!important;}' +
+      '.omb-cards-stack .omb-card-filler,.omb-cards-stack .omb-card-hidden{display:none!important;}}\n'
+    : '';
   const mobileRules = mobileCss.length
     ? `@media (max-width: 600px){${mobileCss.join('')}}\n`
     : '';
@@ -763,7 +920,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col{display:block!important;width:100%!important;}}
 @media (min-width: 601px){.omb-col-hide-desktop,.omb-hide-desktop{display:none!important;}}
 @media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}
-${mobileBaseRules}${mobileRules}</style>
+${mobileBaseRules}${cardRules}${mobileRules}</style>
 </head>
 <body style="margin:0;padding:0;${bodyBackground}${directionCss(bodyDirection)}word-break:break-word;"${bodyBackgroundAttr}${directionAttribute(bodyDirection)}>
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">

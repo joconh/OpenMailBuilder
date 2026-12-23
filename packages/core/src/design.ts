@@ -1,7 +1,8 @@
 import { validateBackgroundStyle } from './backgrounds.js';
 import { validateButtonIcon } from './button-icons.js';
 import { validateCountdownUnits } from './countdown.js';
-import { validateImageCrop } from './image-crop.js';
+import { MAX_CARD_COLUMNS, validateCardItems } from './cards.js';
+import { isImageCropAspectRatio, validateImageCrop } from './image-crop.js';
 import {
   validateFontStyleValue,
   validateOptionalFontWeight,
@@ -14,6 +15,7 @@ import { validateBrandKitInput } from './brand.js';
 import { jsonErrorLocation, locateJsonPath, schemaErrorPath } from './json-location.js';
 import { DesignValidationError } from './errors.js';
 import {
+  createCardsBlock,
   createCountdownBlock,
   createMenuBlock,
   createSocialBlock,
@@ -216,6 +218,8 @@ function createBlockInternal(type: BuiltInBlockType, id: string): Block {
       return createTableBlock(id);
     case 'countdown':
       return createCountdownBlock(id);
+    case 'cards':
+      return createCardsBlock(id);
     default: {
       const never: never = type;
       throw new Error(`Unknown block type: ${String(never)}`);
@@ -785,6 +789,51 @@ function assertBlock(value: unknown, path: string): void {
       validateOptionalFontWeight(value.labelFontWeight, `${path}.labelFontWeight`);
       assertOptionalNumber(value.letterSpacing, `${path}.letterSpacing`);
       validateOptionalLineHeight(value.lineHeight, `${path}.lineHeight`);
+      validateTextDirection(value.direction, `${path}.direction`);
+      assertOptionalBoxStyle(value, path);
+      assertPadding(value.padding, `${path}.padding`);
+      break;
+    case 'cards':
+      validateCardItems(value.items, `${path}.items`);
+      (value.items as Record<string, unknown>[]).forEach((item, index) =>
+        assertOptionalLinkBehavior(item, `${path}.items[${index}]`),
+      );
+      if (
+        !Number.isInteger(value.columns) ||
+        (value.columns as number) < 1 ||
+        (value.columns as number) > MAX_CARD_COLUMNS
+      ) {
+        throw new DesignValidationError(`${path}.columns must be an integer from 1 to ${MAX_CARD_COLUMNS}`);
+      }
+      assertAlign(value.align, `${path}.align`);
+      assertString(value.titleColor, `${path}.titleColor`);
+      assertString(value.textColor, `${path}.textColor`);
+      for (const field of ['titleFontSize', 'textFontSize'] as const) {
+        const size = value[field];
+        assertNumber(size, `${path}.${field}`);
+        if (size <= 0) throw new DesignValidationError(`${path}.${field} must be positive`);
+      }
+      for (const field of ['gap', 'cardBorderRadius', 'cardPadding', 'buttonBorderRadius'] as const) {
+        assertOptionalNonNegative(value[field], `${path}.${field}`);
+      }
+      for (const field of [
+        'backgroundColor',
+        'cardBackgroundColor',
+        'cardBorderColor',
+        'fontFamily',
+        'priceColor',
+        'badgeColor',
+        'badgeBackgroundColor',
+        'buttonColor',
+        'buttonBackgroundColor',
+      ] as const) {
+        assertOptionalString(value[field], `${path}.${field}`);
+      }
+      if (value.imageAspectRatio !== undefined && !isImageCropAspectRatio(value.imageAspectRatio)) {
+        throw new DesignValidationError(`${path}.imageAspectRatio is out of range`);
+      }
+      assertOptionalBoolean(value.mobileStack, `${path}.mobileStack`);
+      validateOptionalFontWeight(value.titleFontWeight, `${path}.titleFontWeight`);
       validateTextDirection(value.direction, `${path}.direction`);
       assertOptionalBoxStyle(value, path);
       assertPadding(value.padding, `${path}.padding`);

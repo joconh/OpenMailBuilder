@@ -215,6 +215,16 @@ export function applyBrandToBlock(block: Block, brand: BrandKit): Block {
       next.cellBorderColor = brand.secondaryColor;
       next.fontFamily = brand.fontFamily;
       break;
+    case 'cards':
+      next.titleColor = brand.textColor;
+      next.textColor = brand.textColor;
+      next.priceColor = brand.primaryColor;
+      next.buttonBackgroundColor = brand.primaryColor;
+      next.buttonColor = brand.buttonTextColor;
+      next.buttonBorderRadius = brand.buttonBorderRadius;
+      next.cardBorderColor = brand.secondaryColor;
+      next.fontFamily = brand.fontFamily;
+      break;
   }
   return next as Block;
 }
@@ -333,6 +343,31 @@ export function propagateBrandChange(
           }
           if (oldBrand.textColor !== newBrand.textColor && block.cellColor === oldBrand.textColor) {
             block.cellColor = newBrand.textColor;
+          }
+        } else if (block.type === 'cards') {
+          const inherit = (
+            field:
+              | 'titleColor'
+              | 'textColor'
+              | 'priceColor'
+              | 'buttonBackgroundColor'
+              | 'buttonColor'
+              | 'cardBorderColor',
+            key: 'textColor' | 'primaryColor' | 'buttonTextColor' | 'secondaryColor',
+          ) => {
+            if (block[field] === oldBrand[key]) block[field] = newBrand[key];
+          };
+          inherit('titleColor', 'textColor');
+          inherit('textColor', 'textColor');
+          inherit('priceColor', 'primaryColor');
+          inherit('buttonBackgroundColor', 'primaryColor');
+          inherit('buttonColor', 'buttonTextColor');
+          inherit('cardBorderColor', 'secondaryColor');
+          if (block.buttonBorderRadius === oldBrand.buttonBorderRadius) {
+            block.buttonBorderRadius = newBrand.buttonBorderRadius;
+          }
+          if (block.fontFamily === undefined || block.fontFamily === oldBrand.fontFamily) {
+            block.fontFamily = newBrand.fontFamily;
           }
         } else if (block.type === 'countdown') {
           if (oldBrand.primaryColor !== newBrand.primaryColor && block.color === oldBrand.primaryColor) {

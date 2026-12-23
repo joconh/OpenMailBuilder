@@ -2326,3 +2326,83 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   await expect(rtlView).toHaveAttribute('dir', 'rtl');
   await expect(rtlView).toHaveCSS('direction', 'rtl');
 });
+
+test('builds a product card grid that stacks in the exported email', async ({ page, context }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await page.getByTestId('card-add').click();
+  await page.getByTestId('prop-card-title-2').fill('Travel mug');
+  await page.getByTestId('prop-card-price-2').fill('$19');
+  await page.getByTestId('prop-card-compareAtPrice-2').fill('$25');
+  await page.getByTestId('prop-card-buttonText-2').fill('Buy now');
+  await page.getByTestId('prop-card-href-2').fill('https://shop.test/mug');
+  await page.getByTestId('prop-cards-columns').selectOption('3');
+
+  const views = page.locator('.omb-card-view');
+  await expect(views).toHaveCount(3);
+
+  const title = page.getByTestId('inline-card-title-2');
+  await title.dblclick();
+  await page.keyboard.type('Steel mug');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('prop-card-title-2')).toHaveValue('Steel mug');
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  await page.getByTestId('modal-close').click();
+
+  const email = await context.newPage();
+  const boxes = () =>
+    email.locator('.omb-card').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const box = cell.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      }),
+    );
+  const overflow = () =>
+    email.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  await email.setViewportSize({ width: 800, height: 900 });
+  await email.setContent(html);
+  const wide = await boxes();
+  expect(new Set(wide.map((box) => Math.round(box.y))).size).toBe(1);
+  expect(Math.max(...wide.map((box) => box.width)) - Math.min(...wide.map((box) => box.width))).toBeLessThan(2);
+  expect(Math.max(...wide.map((box) => box.height)) - Math.min(...wide.map((box) => box.height))).toBeLessThan(2);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await email.setViewportSize({ width: 375, height: 900 });
+  const narrow = await boxes();
+  expect(new Set(narrow.map((box) => Math.round(box.x))).size).toBe(1);
+  expect(narrow[1]!.y).toBeGreaterThanOrEqual(narrow[0]!.y + narrow[0]!.height + 15);
+  expect(narrow[2]!.y).toBeGreaterThan(narrow[1]!.y);
+  expect(narrow[0]!.width).toBeGreaterThan(wide[0]!.width);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await email.close();
+
+  await page.getByTestId('export-json-btn').click();
+  const json = await viewerText(page, 'export-json-code');
+  expect(json).toContain('"type": "cards"');
+  expect(json).toContain('"compareAtPrice": "$25"');
+});
+
+test('keeps product card controls localized and keyboard operable in RTL', async ({ page }) => {
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await page.getByTestId('card-down-0').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('card-up-1')).toBeFocused();
+  await expect(page.getByTestId('prop-card-title-1')).toHaveValue('Product one');
+  await page.getByTestId('prop-cards-direction').selectOption('rtl');
+  await expect(page.getByTestId('block-cards')).toHaveAttribute('dir', 'rtl');
+  const [first, second] = await page.locator('.omb-card-view').evaluateAll((cards) =>
+    cards.map((card) => card.getBoundingClientRect().x),
+  );
+  expect(first).toBeGreaterThan(second!);
+
+  await page.goto('/?locale=es');
+  await newDesign(page);
+  await page.getByTestId('palette-cards').click();
+  await expect(page.getByTestId('properties-panel')).toContainText('Tarjetas por fila');
+});

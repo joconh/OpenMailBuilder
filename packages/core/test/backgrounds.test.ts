@@ -42,6 +42,7 @@ const BUILT_IN_TYPES: BuiltInBlockType[] = [
   'menu',
   'table',
   'countdown',
+  'cards',
 ];
 
 function designWithBlock(block: Block) {
@@ -87,7 +88,7 @@ describe('component backgrounds', () => {
     expect(() => parseDesign(patched)).toThrow('rows[0].columns[0].blocks[0].backgroundColor must be a string');
   });
 
-  it('renders backgrounds for text, image, divider, spacer, html, menu, table, countdown, video and custom blocks', () => {
+  it('renders backgrounds for text, image, divider, spacer, html, menu, table, countdown, cards, video and custom blocks', () => {
     let design = createEmptyDesign();
     design = addRow(design, createRow('r1', 1));
     const columnId = design.rows[0]!.columns[0]!.id;
@@ -101,6 +102,7 @@ describe('component backgrounds', () => {
       ['menu', '#666666'],
       ['table', '#777777'],
       ['countdown', '#7a7a7a'],
+      ['cards', '#7b7b7b'],
       ['video', '#888888'],
     ];
     for (const [type, color] of backgrounds) {

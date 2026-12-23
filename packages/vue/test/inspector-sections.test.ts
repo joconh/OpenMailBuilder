@@ -136,6 +136,7 @@ describe('inspector sections', () => {
       ['menu', 'section-menu-items', 'prop-menu-label-0'],
       ['table', 'section-content', 'prop-table-header-0'],
       ['countdown', 'section-content', 'prop-countdown-target'],
+      ['cards', 'section-content', 'prop-card-title-0'],
       ['social', 'section-social-links', 'prop-social-link-url-0'],
       ['video', 'section-video-playback', 'prop-video-provider'],
       ['spacer', 'section-block-size', 'prop-spacer-height'],
