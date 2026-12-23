@@ -6,7 +6,7 @@
 
 A fast, open-source, framework-agnostic email builder with a first-class **Vue 3** adapter. Built with **TDD**, **hexagonal architecture** and **SOLID** principles — no AI, no backend required, no vendor lock-in.
 
-**Live demo:** <https://joconh.github.io/OpenMailBuilder/>
+**Documentation:** <https://joconh.github.io/OpenMailBuilder/> · **Live demo:** <https://joconh.github.io/OpenMailBuilder/demo/>
 
 ![OpenMailBuilder demo screenshot](docs/screenshot.png)
 
@@ -52,12 +52,6 @@ See [docs/parity-matrix.md](docs/parity-matrix.md) for the Unlayer/Stripo capabi
 
 AI features, realtime multi-user collaboration, and hosted accounts/backends. All three can be added later behind ports without changing the core.
 
-### Logos and video thumbnails
-
-Social icons and the YouTube/Vimeo play buttons are PNG files, because Gmail and Outlook do not display SVG data URLs. They live in [`apps/demo/public/brand`](apps/demo/public/brand) and load from this project's GitHub Pages site by default. To serve them yourself, copy the folder and set `config.assetBaseUrl` (or `assetBaseUrl` in `renderEmailHtml` options). Recipients load these images from that URL.
-
-`createBrowserEditor` looks up each video's thumbnail through `BrowserVideoThumbnailResolver` (YouTube image host and Vimeo oEmbed). Pass your own `videoThumbnails` port to change that. Without one, `new Editor()` makes no network request.
-
 ## Monorepo layout
 
 ```
@@ -66,7 +60,8 @@ packages/
   dom/    Browser adapters: localStorage stores, data-URL image upload, clipboard/download
   vue/    Vue 3 editor UI, canvas, properties panel, composables, CSS
 apps/
-  demo/   Vite + Vue demo deployed to GitHub Pages, with Playwright E2E tests
+  demo/   Vite + Vue demo and playground, with Playwright E2E tests
+  docs/   VitePress documentation site
 ```
 
 ## Quick start
@@ -84,9 +79,12 @@ pnpm lint           # ESLint + localization catalog/reference check
 pnpm i18n:check     # localization catalogs and messages.* references only
 pnpm size           # enforce gzip bundle budgets
 pnpm benchmark      # core render/edit micro-benchmarks
+pnpm site           # assemble the GitHub Pages site into site/ (after pnpm build)
 ```
 
 ## Usage (Vue 3)
+
+The packages are **not published to npm yet**; work from a clone for now.
 
 ```vue
 <script setup lang="ts">
@@ -94,329 +92,18 @@ import { EmailEditor, createBrowserEditor } from '@openmailbuilder/vue';
 import '@openmailbuilder/vue/style.css';
 
 const editor = createBrowserEditor(); // localStorage stores + data-URL uploader
-// editor.loadDesign() / editor.exportHtml() / editor.importJson() ...
 </script>
 
 <template>
-  <EmailEditor :editor="editor" :autosave="true" :autosave-delay="800">
-    <template #custom-inspector="{ block, updateData }">
-      <label>
-        Promo code
-        <input
-          :value="block.data.code"
-          @input="updateData('code', ($event.target as HTMLInputElement).value)"
-        />
-      </label>
-    </template>
-  </EmailEditor>
+  <EmailEditor :editor="editor" />
 </template>
 ```
 
-The component emits `ready` with the `Editor` instance and accepts `customTools` for custom blocks, `autosave` (default `true`), `autosaveDelay` (ms, default `800`), `confirmAction` (a host-provided `(request) => boolean | Promise<boolean>` used for destructive replacements; defaults to an accessible built-in dialog), `closeOnBackdrop` (default `true`), an `autosave-change` event (`{ state, error }`), and a scoped `custom-inspector` slot (`{ block, editor, updateData }`) that renders inside the selected custom block's inspector.
+## Documentation
 
-User-initiated replacements (New, template Use, version Restore, JSON Import) ask for confirmation when the design contains content and use `editor.replaceDesign()`, which keeps the previous design and selection on the undo stack. Programmatic `editor.setDesign()` still resets history.
-
-### Composable chrome
-
-`<EmailEditor>` is the batteries-included shell. Hosts that own their toolbar or panels can replace `topbar`, `sidebar-left`, and `sidebar-right` with scoped slots while keeping editor state, persistence, dialogs, and modal flows:
-
-```vue
-<EmailEditor :editor="editor" autosave>
-  <template #topbar="{ actions, messages, design }">
-    <header>
-      <strong>{{ design.name }}</strong>
-      <button @click="actions.openModal('preview')">{{ messages.preview }}</button>
-      <button @click="actions.save()">{{ messages.save }}</button>
-    </header>
-  </template>
-  <template #sidebar-right="{ editor, state }">
-    <PropertiesPanel :editor="editor" :state="state" />
-  </template>
-</EmailEditor>
-```
-
-The topbar slot receives `{ editor, state, config, messages, actions, design, autosaveState, autosaveError, dirty }`. Sidebar slots receive `{ editor, state, messages }` plus `drawerOpen`, `toggleDrawer`, and `closeDrawer`. `EmailCanvas`, `BlocksPanel`, `PropertiesPanel`, `ColorField`, `LinkEditor`, `InlineTextToolbar`, `ConfirmDialog`, `CodeViewer`, `InspectorSection`, `MediaLibraryDialog`, `useEditorState`, and `createBrowserEditor` are exported for fully custom layouts.
-
-### Custom tools
-
-```ts
-import type { CustomToolDefinition } from '@openmailbuilder/vue';
-
-const promoCode: CustomToolDefinition = {
-  name: 'promo', // block type becomes `custom:promo`
-  label: 'Promo code',
-  icon: 'sparkles',
-  supportedDisplayModes: ['email', 'web'], // omit to support every mode
-  groups: [
-    {
-      title: 'Content',
-      fields: [
-        { key: 'code', label: 'Promo code', type: 'text', defaultValue: 'SAVE10', required: true },
-        { key: 'highlight', label: 'Highlight', type: 'boolean', defaultValue: true },
-      ],
-    },
-  ],
-  create: (id) => ({
-    id,
-    type: 'custom',
-    name: 'promo',
-    label: 'Promo code',
-    html: '<div class="promo">SAVE10</div>',
-    data: {},
-  }),
-  render: (block) => `<div class="promo">${String(block.data.code)}</div>`,
-  validator: (block) =>
-    String(block.data.code).length > 12
-      ? [{ code: 'promo-too-long', severity: 'warning', message: 'Promo code is long' }]
-      : null,
-};
-```
-
-The properties panel renders groups sorted by `position` (with collapsible groups), applies field `defaultValue`s when a block is inserted, validates types/required/min/max/options in the audit pipeline and runs the tool `validator`. Pass `displayMode: 'email' | 'web'` to `Editor` (or `exportHtml`/`exportText`/`audit`) to hide and audit unsupported custom blocks. The palette only lists tools that support the editor's display mode.
-
-### Custom adapters
-
-Core only knows ports; provide your own implementations via `EditorOptions`:
-
-```ts
-import { Editor } from '@openmailbuilder/core';
-import type {
-  DesignLibraryPort,
-  DesignStorePort,
-  ImageUploadPort,
-  MediaLibraryPort,
-  SendTestPort,
-} from '@openmailbuilder/core';
-
-const editor = new Editor({
-  designStore: myDesignStore,     // save(design) / load() / clear()
-  designLibrary: myDesignLibrary, // list(query?) / create(name, design) / rename(id, name) / duplicate(id, name?) / remove(id) / load(id) / save(id, design)
-  savedRowStore: mySavedRowStore, // list() / save(row) / remove(id)
-  savedBlockStore: mySavedBlockStore, // list() / save(block) / remove(id)
-  templateStore: myTemplateStore, // list() / save(template) / remove(id)
-  versionStore: myVersionStore,   // list() / save(version) / remove(id)
-  imageUploader: myUploader,      // upload(file) -> { url }
-  mediaLibrary: myMediaLibrary,   // list({ search? }) / upload(file, { onProgress, signal }) / remove(id) / status?()
-  sendTestPort: mySendTest,       // send({ to, subject, html, text, design }) -> Promise<void>
-  config: {
-    theme: 'dark',
-    branding: { name: 'Acme Mail', accentColor: '#ef4444' },
-    fonts: [{ name: 'Brand Sans', family: '"Brand Sans", Arial, sans-serif' }],
-    colorGroups: [{ name: 'Brand', colors: ['#111111', '#ef4444'] }],
-    localization: { locale: 'es', messages: { preview: 'Vista previa' } },
-    restrictions: { allowedBlocks: ['text', 'image', 'button'], maxRows: 20 },
-    brandKit: {
-      primaryColor: '#0f766e',
-      fontFamily: 'Georgia, "Times New Roman", serif',
-      buttonBorderRadius: 8,
-      rowPadding: 16,
-      blockPadding: 10,
-    },
-    defaults: { body: { backgroundColor: '#0b1220' }, blocks: { button: { text: 'Act now' } } },
-  },
-});
-```
-
-### Brand kit and design-level brand overrides
-
-Brand styles are resolved read-only from defaults and configuration; the design document only stores fields that differ from the configured brand defaults. Brand updates flow through inherited body, row, column and block styles while explicit element overrides remain untouched, and per-element `Reset` restores the current brand value. Resetting a design brand field drops the design override; resetting all clears design-level brand overrides. Export remains inline-style based.
-
-```ts
-const editor = new Editor({
-  config: {
-    brandKit: {
-      primaryColor: '#dc2626',
-      secondaryColor: '#94a3b8',
-      backgroundColor: '#fef2f2',
-      textColor: '#111827',
-      linkColor: '#b91c1c',
-      fontFamily: 'Georgia, "Times New Roman", serif',
-      buttonTextColor: '#fefce8',
-      buttonBorderRadius: 10,
-      buttonFontSize: 18,
-      buttonFontWeight: 600,
-      contentWidth: 600,
-      rowPadding: 20,
-      columnPadding: 6,
-      blockPadding: 10,
-    },
-  },
-});
-
-const defaults = editor.getDefaultBrandKit(); // frozen ResolvedBrandKit from config
-const resolved = editor.getBrandKit(); // frozen ResolvedBrandKit: config + design.brand overrides
-editor.updateBrandKit({ primaryColor: '#b91c1c' }, { coalesceKey: 'brand:primary' });
-editor.resetBrandKit('primaryColor'); // drop one design-level override
-editor.resetBrandKit(); // clear all design-level brand overrides
-```
-
-### Workflow hooks & version history
-
-```ts
-const off = editor.on('change', ({ design, previousDesign }) => {
-  console.log('Design changed', previousDesign.rows.length, '->', design.rows.length);
-});
-editor.on('save', ({ design }) => console.log('Saved', design.name));
-
-await editor.saveVersion('Launch draft');
-const versions = await editor.listVersions({ search: 'launch' });
-await editor.renameVersion(versions[0]!.id, 'Launch candidate');
-await editor.restoreVersion(versions[0]!.id); // auto-snapshots the current design first
-await editor.deleteVersion(versions[0]!.id);
-off(); // unsubscribe
-```
-
-### Design library
-
-Plug in `DesignLibraryPort` to let users manage multiple drafts. `createBrowserEditor()` wires `LocalStorageDesignLibrary` by default (persisted under `openmailbuilder:designs`, with name validation, search/sort/pagination and quota-safe errors). The Designs tab lists drafts with row/block counts, search, inline rename, duplicate, confirmed delete, and per-draft dirty/autosave state; switching flushes the active draft first and is undoable.
-
-```ts
-const draft = await editor.saveDesignAs('Spring launch'); // creates a draft from the current canvas and links it
-editor.addRow(1);
-await editor.saveDesign(); // updates the legacy design store (if configured) and the active draft
-await editor.createDesign('Blank draft', editor.createDefaultDesign());
-await editor.openDesign(draft.id);
-await editor.renameDesign(draft.id, 'Spring launch v2');
-const copy = await editor.duplicateDesign(draft.id);
-await editor.deleteDesign(copy.id);
-const drafts = await editor.listDesigns({ search: 'spring', sort: 'updated' });
-```
-
-### Templates and saved content
-
-Manage reusable templates, rows and blocks through existing store ports without changing the persistence contract. Names are trimmed and validated (required, 120-character limit via `validateContentName` / `cleanContentName`), and the Templates and Saved tabs render sandboxed previews, search and filter controls, inline rename forms, duplicate actions, confirmed deletion and loading/empty/error states with retry. Using a template confirms before replacing a design that has work and stays undoable.
-
-```ts
-const template = await editor.saveTemplate('Spring launch');
-await editor.renameTemplate(template.id, 'Spring campaign');
-const templateCopy = await editor.duplicateTemplate(template.id); // also works for starter templates
-await editor.deleteTemplate(templateCopy.id);
-
-const rows = await editor.listSavedRows();
-await editor.renameSavedRow(rows[0]!.id, 'Hero row');
-await editor.duplicateSavedRow(rows[0]!.id, 'Hero row alt');
-
-const blocks = await editor.listSavedBlocks();
-await editor.renameSavedBlock(blocks[0]!.id, 'Primary CTA');
-const blockCopy = await editor.duplicateSavedBlock(blocks[0]!.id);
-await editor.deleteSavedBlock(blockCopy.id);
-```
-
-### Media library
-
-Plug in `MediaLibraryPort` to give users a searchable, accessible media picker with upload progress, cancel/retry, validation errors, delete confirmation and an alt-text prompt. `createBrowserEditor()` wires `LocalStorageMediaLibrary` by default (data URLs in `localStorage`, quota-safe errors and a near-limit warning via `status()`); hosts can replace it with S3/Cloudinary/CDN adapters or omit/restrict uploading with `restrictions.allowImageUpload`.
-
-```ts
-const editor = new Editor({
-  mediaLibrary: {
-    async list({ search } = {}) { return myCdn.list(search); },
-    async upload(file, { onProgress, signal }) { return myCdn.upload(file, { onProgress, signal }); },
-    async remove(id) { await myCdn.delete(id); },
-    async status() { return { usedBytes: 0, quotaBytes: 10_000_000 }; },
-  },
-});
-await editor.uploadMedia(file, { onProgress: (p) => console.log(p.percent) });
-const assets = await editor.listMedia({ search: 'hero' });
-await editor.deleteMedia(assets[0]!.id);
-```
-
-`MediaLibraryDialog` (props `editor`, optional `title`, `alt`, `teleportTo`; emits `select` with `{ asset, alt }` and `close`) can also be mounted directly in host-owned chrome; validation helpers `validateMediaFile` and `readImageDimensions` are exported from core and dom.
-
-### Send test email
-
-Provide a `SendTestPort` to let users send the current design to a test recipient without wiring up an SMTP client in the UI. The port receives the rendered HTML and plain text (with preview sample data applied), subject and a cloned design snapshot. The toolbar shows a "Send test" action only when a port is configured, validates the recipient address and surfaces port errors in the modal.
-
-```ts
-const editor = new Editor({
-  sendTestPort: {
-    async send({ to, subject, html, text }) {
-      await myMailer.send({ to, subject, html, text });
-    },
-  },
-});
-await editor.sendTestEmail('qa@example.com', { mergeData: { first_name: 'Ada' } });
-```
-
-`exportHtml({ colorScheme: 'dark' })` applies the dark email color translation used by the preview dark-mode toggle; it is opt-in so automated light/dark color-scheme meta tags and existing exports remain unchanged by default.
-
-### Export and import UX
-
-The built-in HTML, plain-text and JSON modals use the exported read-only `CodeViewer` component: numbered lines, case-insensitive search with match count and previous/next navigation (Enter / Shift+Enter from the search field), a wrap-lines toggle and UTF-8 byte size. The HTML modal exposes minify, inline-styles and include-plain-text options; toggling them affects subsequent copy/download calls and the previewed output without mutating the design. Plain-text and JSON modals also support minify for JSON. The import modal validates pasted or uploaded JSON live, shows the schema guide, a summary and sandboxed HTML preview for valid designs, and reports syntax or schema errors with line, column, JSON path and the source line.
-
-### Localization and RTL
-
-The editor ships complete, typed `EditorMessages` catalogs for English (`en`) and Spanish (`es`), plus a generated expanded pseudo-locale (`en-XA`) for catching truncation and layout issues. Set `config.localization.locale` to use a built-in catalog; `config.localization.dictionaries` supplies host-authored catalogs for other locales and `config.localization.messages` overrides individual keys for the active locale (English remains the fallback). `<EmailEditor>` mirrors the shell with `dir="rtl"` and `lang` from the locale, or force a direction with `config.localization.direction: 'rtl' | 'ltr'`.
-
-```ts
-import {
-  EDITOR_MESSAGES,
-  EDITOR_MESSAGES_EN,
-  EDITOR_MESSAGES_ES,
-  EDITOR_MESSAGES_PSEUDO,
-  PSEUDO_LOCALE,
-  createPseudoMessages,
-  isRtlLocale,
-  resolveEditorMessages,
-  resolveEditorDirection,
-} from '@openmailbuilder/core';
-
-const editor = new Editor({
-  config: {
-    localization: {
-      locale: 'fr',
-      direction: 'ltr',
-      dictionaries: { fr: { preview: 'Aperçu' } }, // partial: English fills the rest
-      messages: { save: 'Enregistrer' },            // active-locale override
-    },
-  },
-});
-
-isRtlLocale('ar-EG'); // true
-resolveEditorDirection({ locale: 'he' }); // 'rtl'
-resolveEditorMessages({ locale: 'es' }); // { locale: 'es', messages: EDITOR_MESSAGES_ES }
-```
-
-`@openmailbuilder/vue` also exports catalog helpers `EDITOR_MESSAGES_KEY`, `useEditorMessages`, `formatMessage`, `localizedLinkTypeLabel`, `localizedConditionOperatorLabel` and `localizedSocialNetworkLabel` for custom chrome. `pnpm lint` runs `scripts/check-i18n.mjs`, which fails if any built-in catalog is missing/extra/empty on a key, a pseudo-locale entry lacks expansion markers, or a Vue/core source references an unknown `messages.<key>` / `messages.value.<key>`. The demo accepts `?locale=es`, `?locale=en-XA` or `?locale=ar` for manual and Playwright checks. Layout uses CSS logical properties so RTL mirrors spacing, borders, alignment and drawers, while phone inspect remains a bottom sheet.
-
-Email content direction is independent of the editor shell: set `design.body.direction` (or the Design inspector's Text direction field) to `'ltr'`, `'rtl'` or `'auto'`, and optionally override it per text, button, menu, table or social block. Explicit `ltr`/`rtl` emits matching `dir` attributes and CSS and mirrors left/right alignment in RTL; `auto` emits `dir="auto"` and maps left/right alignment to CSS `start`/`end` without emitting `direction:auto`. Leaving direction unset preserves legacy output. Font families are sanitized before rendering so unsafe CSS falls back safely. All direction and typography labels are localized in the English/Spanish catalogs and can be overridden through host dictionaries.
-
-Image blocks accept an optional `crop` object with `aspectRatio` (0.1–10), `fit` (`'cover' | 'contain'`), `zoom` (1–4×), `focalX` and `focalY` (0–100%). Leaving it unset preserves legacy markup; setting any crop field emits an `.omb-image-crop` frame with `object-fit`/`object-position` and optional zoom transforms. Crop values are clamped when resolved for rendering and validated on import, and audit findings flag invalid fields. In the inspector, choose a preset or custom ratio, fit mode, zoom and focal point sliders, then reset to remove the crop.
-
-Countdown blocks render deterministic HTML and plain text against a reference time. Call `editor.exportHtml({ now: '2030-01-01T00:00:00Z' })` (or `renderEmailHtml(design, { now })` / `renderEmailText(design, { now })`) to pin the remaining days/hours/minutes/seconds for tests, previews or scheduled exports; `now` accepts a `Date`, epoch milliseconds or an ISO string and defaults to the current clock. Expired countdowns render the configured completed message with `role="status"`. Date-only values such as `2030-01-01` and zone-less datetimes are interpreted as UTC, and invalid targets are flagged by `auditDesign`.
-
-### Framework-agnostic core
-
-```ts
-import { Editor } from '@openmailbuilder/core';
-
-const editor = new Editor();
-const row = editor.addRow(2);
-editor.addBlock('text', { rowId: row.id, columnId: row.columns[0]!.id });
-editor.updateBlock(/* block id */ '…', { content: '<h1>Hello {{first_name}}</h1>' });
-
-const html = editor.exportHtml(); // table-based, inline styles, sanitized
-const text = editor.exportText(); // plain-text alternative, tags preserved
-const personalized = editor.exportHtml({ mergeData: { first_name: 'Alex' } });
-const compact = editor.exportHtml({ minify: true, inlineStyles: false });
-const mime = editor.exportHtml({ includePlainText: true }); // multipart/alternative
-const json = editor.exportJson(); // versioned design document
-const compactJson = editor.exportJson({ minify: true });
-```
-
-`exportHtml` accepts `minify`, `inlineStyles` (default `true`), `includePlainText` (default `false`) and `now` (reference time for countdown blocks, defaulting to the current clock). `exportText` also accepts `now`. `exportJson` accepts `minify` (default `false`). Existing calls without options keep the same HTML, plain-text and pretty JSON output. `validateDesignImport(json)` returns either a parsed design with row/column/block counts and byte size or an error with line, column and JSON path; `parseDesignJson` errors now include those details on `DesignValidationError`.
-
-Core also exports pure helpers: `sanitizeRichHtml`, `applyMergeTags` / `collectMergeTags`, `applyTextFormat` / `linkTextHtml`, `customToolGroups` / `customFieldOptions` / `customToolSupportsDisplayMode`, `resolveEditorConfiguration` / `validateDesignRestrictions`, `resolveBrandKit` / `validateBrandKitInput` / `DEFAULT_BRAND_KIT`, `resolveEditorMessages` / `resolveEditorDirection` / `createPseudoMessages` / `EDITOR_MESSAGES` / `EDITOR_MESSAGES_EN` / `EDITOR_MESSAGES_ES` / `EDITOR_MESSAGES_PSEUDO` / `isRtlLocale`, `resolveExportOptions` / `DEFAULT_EXPORT_OPTIONS` / `minifyHtml` / `stripInlineStyles` / `wrapMultipartAlternative` / `utf8ByteLength` / `validateDesignImport` / `locateJsonPath`, `renderEmailHtml`, `renderEmailText` and `htmlToPlainText`, plus typography/direction helpers `TEXT_DIRECTIONS`, `FONT_STYLES`, `TEXT_TRANSFORMS`, `DEFAULT_EMAIL_FONT_FAMILY`, `isTextDirection` / `isFontStyleValue` / `isTextTransform`, `sanitizeFontFamily` / `safeFontFamily`, `effectiveTextDirection`, `resolveTextAlign` / `textAlignValue`, `directionAttribute` / `directionCss`, `fontWeightCss` / `fontStyleCss` / `textTransformCss` / `letterSpacingCss` / `lineHeightCss`, and image crop helpers `IMAGE_CROP_FITS`, `DEFAULT_IMAGE_CROP_FIT`, `isImageCropFit` / `isImageCropAspectRatio` / `isImageCropZoom` / `isImageCropFocalPoint`, `validateImageCrop` / `sanitizeImageCrop` / `resolveImageCrop`, and `imageCropFrameCss` / `imageCropImageCss`, plus countdown helpers `COUNTDOWN_UNITS`, `DEFAULT_COUNTDOWN_LABELS`, `DEFAULT_COUNTDOWN_COMPLETED_TEXT`, `DEFAULT_COUNTDOWN_TARGET_DATE`, `isCountdownUnit`, `parseCountdownTarget` / `isValidCountdownTarget`, `resolveCountdownNow`, `calculateCountdown`, `resolveCountdownUnits`, `countdownLabelField` / `countdownUnitLabel`, `formatCountdownValue`, `resolveCountdownCompletedText`, `countdownBlockState`, `validateCountdownUnits` and `createCountdownBlock`, plus product card helpers `MIN_CARD_ITEMS`, `MAX_CARD_ITEMS`, `MAX_CARD_COLUMNS`, `resolveCardColumns`, `chunkCards`, `resolveCard`, `cardText` and `validateCardItems`.
-
-### Keyboard shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl/Cmd + Z` | Undo |
-| `Ctrl/Cmd + Shift + Z` / `Ctrl + Y` | Redo |
-| `Ctrl/Cmd + D` | Duplicate selected block |
-| `Delete` / `Backspace` | Delete selected block or row |
-| `Ctrl/Cmd + S` | Save design |
-| `Esc` | Close modal / stop inline editing |
+- [Guides](https://joconh.github.io/OpenMailBuilder/guide/getting-started): theming, custom tools, adapters, media, export, localization and more
+- [API reference](https://joconh.github.io/OpenMailBuilder/api/)
+- [Playground](https://joconh.github.io/OpenMailBuilder/demo/playground.html): change settings and copy the code
 
 ## Architecture
 
@@ -435,9 +122,9 @@ Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 81 KB | 78.53 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 87 KB | 85.12 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 11.10 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 81 KB | 77.75 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 87 KB | 85.80 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 11.13 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

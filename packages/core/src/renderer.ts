@@ -861,6 +861,7 @@ function applyDarkColorScheme(html: string): string {
   return html.replace(/style="([^"]*)"/g, (_match, style: string) => `style="${transformStyleForDark(style)}"`);
 }
 
+/** Render a design as a complete, table-based HTML email with inline styles. */
 export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}): string {
   const conditioned = applyDisplayConditions(design, options.mergeData);
   const { body } = conditioned;

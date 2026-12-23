@@ -1103,7 +1103,7 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   // The logos are served from the deployed demo, so answer those requests from the build.
   await page.route('https://joconh.github.io/OpenMailBuilder/brand/*', async (route) => {
     const file = route.request().url().split('/').pop()!;
-    const local = await page.request.get(`/OpenMailBuilder/brand/${file}`);
+    const local = await page.request.get(`/OpenMailBuilder/demo/brand/${file}`);
     await route.fulfill({ response: local });
   });
   await newDesign(page);

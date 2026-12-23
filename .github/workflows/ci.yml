@@ -34,6 +34,7 @@ jobs:
       - run: pnpm coverage
       - run: pnpm size
       - run: pnpm pack:check
+      - run: pnpm site
 
   e2e:
     name: Playwright E2E

@@ -6,7 +6,7 @@ import vueParser from 'vue-eslint-parser';
 
 export default [
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**', 'apps/demo/e2e/**'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**', 'apps/demo/e2e/**', 'apps/docs/.vitepress/cache/**', 'site/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
