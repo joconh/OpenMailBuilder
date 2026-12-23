@@ -306,6 +306,41 @@ describe('brand kit inspector', () => {
     expect(editor.getState().design.rows[0]!.columns[0]!.blocks[4]!).toMatchObject({
       headerBackgroundColor: '#0f766e',
     });
+
+    // Countdown
+    await wrapper.find('[data-testid="palette-countdown"]').trigger('click');
+    await nextTick();
+    expect(brandState(wrapper, 'countdown-color')).toBe('Inherited');
+    expect(brandState(wrapper, 'countdown-label-color')).toBe('Inherited');
+    expect(brandState(wrapper, 'countdown-border')).toBe('Inherited');
+    expect(brandState(wrapper, 'countdown-font')).toBe('Inherited');
+    await wrapper.find('[data-testid="prop-countdown-color"]').setValue('#666666');
+    await nextTick();
+    expect(brandState(wrapper, 'countdown-color')).toBe('Overridden');
+    expect(hasReset(wrapper, 'countdown-color')).toBe(true);
+    await wrapper.find('[data-testid="brand-reset-countdown-color"]').trigger('click');
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[5]!).toMatchObject({
+      color: '#0f766e',
+    });
+    await wrapper.find('[data-testid="prop-countdown-label-color"]').setValue('#555555');
+    await wrapper.find('[data-testid="prop-countdown-cell-border"]').setValue('#444444');
+    await wrapper.find('[data-testid="prop-countdown-font-family"]').setValue(
+      'Georgia, "Times New Roman", serif',
+    );
+    await nextTick();
+    expect(brandState(wrapper, 'countdown-label-color')).toBe('Overridden');
+    expect(brandState(wrapper, 'countdown-border')).toBe('Overridden');
+    expect(brandState(wrapper, 'countdown-font')).toBe('Overridden');
+    await wrapper.find('[data-testid="brand-reset-countdown-label-color"]').trigger('click');
+    await wrapper.find('[data-testid="brand-reset-countdown-border"]').trigger('click');
+    await wrapper.find('[data-testid="brand-reset-countdown-font"]').trigger('click');
+    await nextTick();
+    expect(editor.getState().design.rows[0]!.columns[0]!.blocks[5]!).toMatchObject({
+      labelColor: '#1e293b',
+      cellBorderColor: '#cbd5e1',
+      fontFamily: 'Arial, Helvetica, sans-serif',
+    });
     wrapper.unmount();
   });
 });

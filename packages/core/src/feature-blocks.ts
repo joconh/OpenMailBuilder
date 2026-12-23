@@ -1,5 +1,13 @@
 import { escapeAttr } from './entities.js';
-import type { MenuBlock, SocialBlock, SocialNetwork, TableBlock, VideoBlock } from './types.js';
+import { COUNTDOWN_UNITS, DEFAULT_COUNTDOWN_COMPLETED_TEXT } from './countdown.js';
+import type {
+  CountdownBlock,
+  MenuBlock,
+  SocialBlock,
+  SocialNetwork,
+  TableBlock,
+  VideoBlock,
+} from './types.js';
 
 export const SOCIAL_NETWORKS: ReadonlyArray<{ id: SocialNetwork; label: string }> = [
   { id: 'website', label: 'Website' },
@@ -91,6 +99,33 @@ export function createTableBlock(id: string): TableBlock {
     cellColor: '#1e293b',
     backgroundColor: 'transparent',
     fontSize: 14,
+    padding: { top: 8, right: 8, bottom: 8, left: 8 },
+  };
+}
+
+export const DEFAULT_COUNTDOWN_TARGET_DATE = '2035-01-01T00:00:00Z';
+
+export function createCountdownBlock(id: string): CountdownBlock {
+  return {
+    id,
+    type: 'countdown',
+    targetDate: DEFAULT_COUNTDOWN_TARGET_DATE,
+    units: [...COUNTDOWN_UNITS],
+    showLabels: true,
+    completedText: DEFAULT_COUNTDOWN_COMPLETED_TEXT,
+    align: 'center',
+    color: '#0f766e',
+    labelColor: '#475569',
+    backgroundColor: 'transparent',
+    cellBackgroundColor: '#f1f5f9',
+    cellBorderColor: '#cbd5e1',
+    cellBorderRadius: 8,
+    cellPadding: 10,
+    cellGap: 8,
+    fontSize: 28,
+    labelFontSize: 12,
+    fontWeight: 700,
+    labelFontWeight: 600,
     padding: { top: 8, right: 8, bottom: 8, left: 8 },
   };
 }

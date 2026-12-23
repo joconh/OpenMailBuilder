@@ -1,3 +1,4 @@
+import { countdownBlockState } from './countdown.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { socialNetworkLabel } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
@@ -53,6 +54,8 @@ function blockText(block: Block, options: RenderEmailOptions): string {
       for (const row of block.rows) lines.push(row.join(' | '));
       return lines.join('\n');
     }
+    case 'countdown':
+      return countdownBlockState(block, options.now).text;
     case 'custom':
       return htmlToPlainText(sanitizeRichHtml(customHtml(block, options)));
   }

@@ -3,6 +3,7 @@ import { computed, nextTick, provide, reactive, ref, watch } from 'vue';
 import {
   BUTTON_ICON_NAMES,
   CONDITION_OPERATORS,
+  COUNTDOWN_UNITS,
   SOCIAL_NETWORKS,
   collectConditionFields,
   collectMergeTags,
@@ -11,11 +12,13 @@ import {
   findBlock,
   hasCustomMobileOrder,
   linkTextHtml,
+  resolveCountdownUnits,
   resolveVideoThumbnailForHref,
   sortColumnsForMobile,
   type BackgroundImage,
   type BrandKit,
   type ConditionOperator,
+  type CountdownUnit,
   type DisplayCondition,
   type Editor,
   type EditorState,
@@ -109,6 +112,7 @@ const socialBlock = computed(() => (block.value?.type === 'social' ? block.value
 const videoBlock = computed(() => (block.value?.type === 'video' ? block.value : null));
 const menuBlock = computed(() => (block.value?.type === 'menu' ? block.value : null));
 const tableBlock = computed(() => (block.value?.type === 'table' ? block.value : null));
+const countdownBlock = computed(() => (block.value?.type === 'countdown' ? block.value : null));
 const customBlock = computed(() => (block.value?.type === 'custom' ? block.value : null));
 const config = computed(() => props.editor.getConfig());
 const messages = computed(() => config.value.messages);
@@ -131,7 +135,7 @@ const blockBoxStyle = computed(() => {
   const current = block.value;
   if (
     !current ||
-    !['text', 'image', 'social', 'video', 'menu', 'html'].includes(current.type)
+    !['text', 'image', 'social', 'video', 'menu', 'html', 'countdown'].includes(current.type)
   ) {
     return null;
   }
@@ -158,6 +162,7 @@ const panelTitle = computed(() => {
       html: copy.blockHtml,
       menu: copy.blockMenu,
       table: copy.blockTable,
+      countdown: copy.blockCountdown,
       social: copy.blockSocial,
       video: copy.blockVideo,
     };
@@ -264,6 +269,23 @@ const tableBrandOverrides = computed(() => {
     cell: !!current && current.cellColor !== brand.value.textColor,
   };
 });
+const countdownBrandOverrides = computed(() => {
+  const current = countdownBlock.value;
+  return {
+    color: !!current && current.color !== brand.value.primaryColor,
+    labelColor: !!current && current.labelColor !== brand.value.textColor,
+    border: !!current && current.cellBorderColor !== brand.value.secondaryColor,
+    fontFamily:
+      !!current && current.fontFamily !== undefined && current.fontFamily !== brand.value.fontFamily,
+  };
+});
+const countdownUnits = computed(() => resolveCountdownUnits(countdownBlock.value?.units));
+const countdownUnitOptions = computed(() => [
+  { value: 'days' as const, label: messages.value.countdownUnitDays, field: 'daysLabel' as const },
+  { value: 'hours' as const, label: messages.value.countdownUnitHours, field: 'hoursLabel' as const },
+  { value: 'minutes' as const, label: messages.value.countdownUnitMinutes, field: 'minutesLabel' as const },
+  { value: 'seconds' as const, label: messages.value.countdownUnitSeconds, field: 'secondsLabel' as const },
+]);
 const blockPaddingOverridden = computed(() => {
   const current = block.value;
   if (!current || !('padding' in current) || !current.padding) return false;
@@ -418,6 +440,18 @@ function resetTableBrand(
 
 function resetBlockPadding(): void {
   updateBlockField('padding', uniformPadding(brand.value.blockPadding));
+}
+
+function resetCountdownBrand(field: 'color' | 'labelColor' | 'cellBorderColor' | 'fontFamily'): void {
+  const value =
+    field === 'color'
+      ? brand.value.primaryColor
+      : field === 'labelColor'
+        ? brand.value.textColor
+        : field === 'cellBorderColor'
+          ? brand.value.secondaryColor
+          : brand.value.fontFamily;
+  updateBlockField(field, value);
 }
 
 function updateBrandField(field: keyof BrandKit, value: unknown): void {
@@ -912,6 +946,16 @@ function removeTableColumn(colIndex: number) {
     headers: current.headers.filter((_, index) => index !== colIndex),
     rows: current.rows.map((row) => row.filter((_, index) => index !== colIndex)),
   });
+}
+
+function toggleCountdownUnit(unit: CountdownUnit, checked: boolean) {
+  const selected = new Set(countdownUnits.value);
+  if (checked) selected.add(unit);
+  else selected.delete(unit);
+  updateBlockField(
+    'units',
+    COUNTDOWN_UNITS.filter((candidate) => selected.has(candidate)),
+  );
 }
 
 function updateVideoHref(value: string) {
@@ -2983,6 +3027,340 @@ async function onImageFile(event: Event) {
           </select>
         </label>
       </div>
+    </InspectorSection>
+  </template>
+
+  <!-- Countdown block -->
+  <template v-else-if="countdownBlock">
+    <InspectorSection :title="messages.content" section-id="content">
+      <label class="omb-field">
+        <span>{{ messages.countdownTarget }}</span>
+        <input
+          type="text"
+          :value="countdownBlock.targetDate"
+          data-testid="prop-countdown-target"
+          @input="updateBlockField('targetDate', inputValue($event))"
+        />
+      </label>
+      <p class="omb-panel-hint">{{ messages.countdownTargetHint }}</p>
+      <div class="omb-field">
+        <span>{{ messages.countdownUnits }}</span>
+        <div class="omb-field-grid">
+          <label v-for="unit in countdownUnitOptions" :key="unit.value" class="omb-toggle">
+            <input
+              type="checkbox"
+              :checked="countdownUnits.includes(unit.value)"
+              :data-testid="`prop-countdown-unit-${unit.value}`"
+              @change="toggleCountdownUnit(unit.value, inputChecked($event))"
+            />
+            <span>{{ unit.label }}</span>
+          </label>
+        </div>
+      </div>
+      <label class="omb-toggle">
+        <input
+          type="checkbox"
+          :checked="countdownBlock.showLabels !== false"
+          data-testid="prop-countdown-show-labels"
+          @change="updateBlockField('showLabels', inputChecked($event))"
+        />
+        <span>{{ messages.countdownShowLabels }}</span>
+      </label>
+      <template v-if="countdownBlock.showLabels !== false">
+        <div class="omb-field">
+          <span>{{ messages.countdownLabels }}</span>
+          <div class="omb-field-grid">
+            <label v-for="unit in countdownUnitOptions" :key="unit.value" class="omb-field">
+              <span>{{ unit.label }}</span>
+              <input
+                type="text"
+                :value="countdownBlock[unit.field] ?? ''"
+                :placeholder="unit.label"
+                :data-testid="`prop-countdown-${unit.value}-label`"
+                @input="updateBlockField(unit.field, inputValue($event) || undefined)"
+              />
+            </label>
+          </div>
+        </div>
+      </template>
+      <label class="omb-field">
+        <span>{{ messages.countdownCompletedText }}</span>
+        <input
+          type="text"
+          :value="countdownBlock.completedText ?? ''"
+          :placeholder="messages.countdownCompletedPlaceholder"
+          data-testid="prop-countdown-completed"
+          @input="updateBlockField('completedText', inputValue($event) || undefined)"
+        />
+      </label>
+    </InspectorSection>
+    <InspectorSection :title="messages.style" section-id="block-style">
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.alignment }}</span>
+          <select
+            :value="countdownBlock.align"
+            data-testid="prop-countdown-align"
+            @change="updateBlockField('align', inputValue($event))"
+          >
+            <option value="left">{{ messages.left }}</option>
+            <option value="center">{{ messages.center }}</option>
+            <option value="right">{{ messages.right }}</option>
+          </select>
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.direction }}</span>
+          <select
+            :value="countdownBlock.direction ?? ''"
+            data-testid="prop-countdown-direction"
+            @change="updateBlockField('direction', inputValue($event) || undefined)"
+          >
+            <option value="">{{ messages.default }}</option>
+            <option v-for="option in directionOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>{{ messages.fontFamily }}</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: countdownBrandOverrides.fontFamily }"
+            data-testid="brand-state-countdown-font"
+          >
+            {{ countdownBrandOverrides.fontFamily ? messages.overridden : messages.inherited }}
+          </span>
+          <button
+            v-if="countdownBrandOverrides.fontFamily"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-countdown-font"
+            @click="resetCountdownBrand('fontFamily')"
+          >
+            {{ messages.reset }}
+          </button>
+        </div>
+        <select
+          :value="countdownBlock.fontFamily ?? ''"
+          data-testid="prop-countdown-font-family"
+          :aria-label="messages.fontFamily"
+          @change="updateBlockField('fontFamily', inputValue($event) || undefined)"
+        >
+          <option value="">{{ messages.useEmailDefault }}</option>
+          <option v-for="font in fontOptions" :key="font.family" :value="font.family">
+            {{ font.name }}
+          </option>
+        </select>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.fontSize }}</span>
+          <input
+            type="number"
+            min="8"
+            max="96"
+            :value="countdownBlock.fontSize"
+            data-testid="prop-countdown-font-size"
+            @input="updateBlockField('fontSize', inputNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.fontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="countdownBlock.fontWeight ?? ''"
+            placeholder="700"
+            data-testid="prop-countdown-font-weight"
+            @input="updateBlockField('fontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.lineHeight }}</span>
+          <input
+            type="number"
+            min="8"
+            max="160"
+            :value="countdownBlock.lineHeight ?? ''"
+            data-testid="prop-countdown-line-height"
+            @input="updateBlockField('lineHeight', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.letterSpacing }}</span>
+          <input
+            type="number"
+            min="-5"
+            max="20"
+            step="0.5"
+            :value="countdownBlock.letterSpacing ?? ''"
+            data-testid="prop-countdown-letter-spacing"
+            @input="updateBlockField('letterSpacing', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.countdownLabelSize }}</span>
+          <input
+            type="number"
+            min="6"
+            max="48"
+            :value="countdownBlock.labelFontSize ?? ''"
+            placeholder="12"
+            data-testid="prop-countdown-label-size"
+            @input="updateBlockField('labelFontSize', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.countdownLabelFontWeight }}</span>
+          <input
+            type="number"
+            min="100"
+            max="900"
+            step="100"
+            :value="countdownBlock.labelFontWeight ?? ''"
+            placeholder="600"
+            data-testid="prop-countdown-label-font-weight"
+            @input="updateBlockField('labelFontWeight', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>{{ messages.countdownNumberColor }}</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: countdownBrandOverrides.color }"
+            data-testid="brand-state-countdown-color"
+          >
+            {{ countdownBrandOverrides.color ? messages.overridden : messages.inherited }}
+          </span>
+          <button
+            v-if="countdownBrandOverrides.color"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-countdown-color"
+            @click="resetCountdownBrand('color')"
+          >
+            {{ messages.reset }}
+          </button>
+        </div>
+        <ColorField
+          :model-value="countdownBlock.color"
+          :label="messages.countdownNumberColor"
+          test-id="prop-countdown-color"
+          @update:model-value="updateBlockField('color', $event)"
+        />
+      </div>
+      <div class="omb-field">
+        <div class="omb-field-head">
+          <span>{{ messages.countdownLabelColor }}</span>
+          <span
+            class="omb-brand-flag"
+            :class="{ overridden: countdownBrandOverrides.labelColor }"
+            data-testid="brand-state-countdown-label-color"
+          >
+            {{ countdownBrandOverrides.labelColor ? messages.overridden : messages.inherited }}
+          </span>
+          <button
+            v-if="countdownBrandOverrides.labelColor"
+            type="button"
+            class="omb-brand-reset"
+            data-testid="brand-reset-countdown-label-color"
+            @click="resetCountdownBrand('labelColor')"
+          >
+            {{ messages.reset }}
+          </button>
+        </div>
+        <ColorField
+          :model-value="countdownBlock.labelColor ?? countdownBlock.color"
+          :label="messages.countdownLabelColor"
+          test-id="prop-countdown-label-color"
+          @update:model-value="updateBlockField('labelColor', $event)"
+        />
+      </div>
+      <div class="omb-field-grid">
+        <div class="omb-field">
+          <span>{{ messages.countdownCellBackground }}</span>
+          <ColorField
+            :model-value="countdownBlock.cellBackgroundColor ?? ''"
+            :label="messages.countdownCellBackground"
+            :placeholder="messages.none"
+            test-id="prop-countdown-cell-bg"
+            @update:model-value="updateBlockField('cellBackgroundColor', $event || undefined)"
+          />
+        </div>
+        <div class="omb-field">
+          <div class="omb-field-head">
+            <span>{{ messages.countdownCellBorder }}</span>
+            <span
+              class="omb-brand-flag"
+              :class="{ overridden: countdownBrandOverrides.border }"
+              data-testid="brand-state-countdown-border"
+            >
+              {{ countdownBrandOverrides.border ? messages.overridden : messages.inherited }}
+            </span>
+            <button
+              v-if="countdownBrandOverrides.border"
+              type="button"
+              class="omb-brand-reset"
+              data-testid="brand-reset-countdown-border"
+              @click="resetCountdownBrand('cellBorderColor')"
+            >
+              {{ messages.reset }}
+            </button>
+          </div>
+          <ColorField
+            :model-value="countdownBlock.cellBorderColor ?? ''"
+            :label="messages.countdownCellBorder"
+            :placeholder="messages.none"
+            test-id="prop-countdown-cell-border"
+            @update:model-value="updateBlockField('cellBorderColor', $event || undefined)"
+          />
+        </div>
+      </div>
+      <div class="omb-field-grid">
+        <label class="omb-field">
+          <span>{{ messages.countdownCellRadius }}</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            :value="countdownBlock.cellBorderRadius ?? 0"
+            data-testid="prop-countdown-cell-radius"
+            @input="updateBlockField('cellBorderRadius', inputOptionalNumber($event))"
+          />
+        </label>
+        <label class="omb-field">
+          <span>{{ messages.countdownCellGap }}</span>
+          <input
+            type="number"
+            min="0"
+            max="64"
+            :value="countdownBlock.cellGap ?? 8"
+            data-testid="prop-countdown-cell-gap"
+            @input="updateBlockField('cellGap', inputOptionalNumber($event))"
+          />
+        </label>
+      </div>
+      <label class="omb-field">
+        <span>{{ messages.cellPadding }}</span>
+        <input
+          type="number"
+          min="0"
+          max="64"
+          :value="countdownBlock.cellPadding ?? 10"
+          data-testid="prop-countdown-cell-padding"
+          @input="updateBlockField('cellPadding', inputOptionalNumber($event))"
+        />
+      </label>
     </InspectorSection>
   </template>
 

@@ -2135,3 +2135,194 @@ test('keeps image crop controls localized, keyboard operable and dark/RTL friend
     'hidden',
   );
 });
+
+test('adds countdown blocks with live preview, styling and HTML/text/JSON export', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-countdown').click();
+  const view = page.getByTestId('block-countdown');
+  await expect(view).toBeVisible();
+  await expect(view).toHaveAttribute('role', 'timer');
+  await expect(view).toHaveAttribute('aria-label', /^Countdown timer: /);
+  for (const unit of ['days', 'hours', 'minutes', 'seconds']) {
+    await expect(page.getByTestId(`countdown-${unit}`)).toBeVisible();
+  }
+  await expect(page.getByTestId('countdown-label')).toHaveText([
+    'Days',
+    'Hours',
+    'Minutes',
+    'Seconds',
+  ]);
+
+  const target = await page.evaluate(() => new Date(Date.now() + 65_000).toISOString());
+  await page.getByTestId('prop-countdown-target').fill(target);
+  const seconds = page.getByTestId('countdown-seconds').getByTestId('countdown-value');
+  await expect(seconds).toHaveText(/^\d{2}$/);
+  const before = await seconds.textContent();
+  await page.waitForTimeout(1100);
+  await expect(seconds).not.toHaveText(before ?? '');
+
+  await page.getByTestId('prop-countdown-unit-minutes').uncheck();
+  await page.getByTestId('prop-countdown-unit-seconds').uncheck();
+  await expect(page.getByTestId('countdown-minutes')).toHaveCount(0);
+  await expect(page.getByTestId('countdown-seconds')).toHaveCount(0);
+  await expect(page.locator('.omb-countdown-cell')).toHaveCount(2);
+
+  await page.getByTestId('prop-countdown-days-label').fill('D');
+  await page.getByTestId('prop-countdown-hours-label').fill('H');
+  await expect(
+    page.getByTestId('countdown-days').getByTestId('countdown-label'),
+  ).toHaveText('D');
+  await expect(
+    page.getByTestId('countdown-hours').getByTestId('countdown-label'),
+  ).toHaveText('H');
+
+  await page.getByTestId('prop-countdown-show-labels').uncheck();
+  await expect(page.getByTestId('countdown-label')).toHaveCount(0);
+  await page.getByTestId('prop-countdown-show-labels').check();
+  await expect(page.getByTestId('countdown-label')).toHaveCount(2);
+
+  await page.getByTestId('prop-countdown-align').selectOption('left');
+  await page.getByTestId('prop-countdown-direction').selectOption('rtl');
+  await page
+    .getByTestId('prop-countdown-font-family')
+    .selectOption({ label: 'Georgia, "Times New Roman", serif' });
+  await page.getByTestId('prop-countdown-font-size').fill('32');
+  await page.getByTestId('prop-countdown-font-weight').fill('800');
+  await page.getByTestId('prop-countdown-line-height').fill('40');
+  await page.getByTestId('prop-countdown-letter-spacing').fill('1');
+  await page.getByTestId('prop-countdown-label-size').fill('14');
+  await page.getByTestId('prop-countdown-label-font-weight').fill('700');
+  await page.getByTestId('prop-countdown-color').fill('#111111');
+  await page.getByTestId('prop-countdown-label-color').fill('#222222');
+  await page.getByTestId('prop-countdown-cell-bg').fill('#f8fafc');
+  await page.getByTestId('prop-countdown-cell-border').fill('#333333');
+  await page.getByTestId('prop-countdown-cell-radius').fill('4');
+  await page.getByTestId('prop-countdown-cell-gap').fill('12');
+  await page.getByTestId('prop-countdown-cell-padding').fill('6');
+
+  await expect(view).toHaveAttribute('dir', 'rtl');
+  await expect(view).toHaveCSS('direction', 'rtl');
+  await expect(view).toHaveCSS('text-align', 'right');
+  const cell = page.locator('.omb-countdown-cell').first();
+  await expect(cell).toHaveCSS('border-radius', '4px');
+  await expect(cell).toHaveCSS('background-color', 'rgb(248, 250, 252)');
+  await expect(cell).toHaveCSS('border-top-color', 'rgb(51, 51, 51)');
+  const value = cell.getByTestId('countdown-value');
+  await expect(value).toHaveCSS('font-size', '32px');
+  await expect(value).toHaveCSS('font-weight', '800');
+  await expect(value).toHaveCSS('color', 'rgb(17, 17, 17)');
+  const label = cell.getByTestId('countdown-label');
+  await expect(label).toHaveCSS('font-size', '14px');
+  await expect(label).toHaveCSS('color', 'rgb(34, 34, 34)');
+
+  await page.getByTestId('preview-btn').click();
+  const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
+  expect(srcdoc).toContain('role="timer"');
+  expect(srcdoc).toContain('data-omb-countdown-units="days,hours"');
+  expect(srcdoc).toContain('>D</div>');
+  expect(srcdoc).toContain('letter-spacing:1px');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).toContain('role="timer"');
+  expect(html).toContain('data-omb-countdown-state="active"');
+  expect(html).toContain('data-omb-countdown-units="days,hours"');
+  expect(html).toContain('aria-label=');
+  expect(html).toContain('>D</div>');
+  expect(html).toContain('>H</div>');
+  expect(html).toContain('font-weight:800');
+  expect(html).toContain('letter-spacing:1px');
+  expect(html).toContain('background-color:#f8fafc');
+  expect(html).toContain('border:1px solid #333333');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-text-btn').click();
+  const text = await viewerText(page, 'export-text-code');
+  expect(text).toMatch(/\d+ D, \d+ H/);
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('prop-countdown-completed').fill('Offer expired');
+  await page.getByTestId('prop-countdown-target').fill('2020-01-01T00:00:00Z');
+  await expect(page.getByTestId('countdown-completed')).toHaveText('Offer expired');
+  await expect(view).toHaveAttribute('role', 'status');
+
+  await page.getByTestId('export-html-btn').click();
+  const expiredHtml = await viewerText(page, 'export-html-code');
+  expect(expiredHtml).toContain('data-omb-countdown-state="expired"');
+  expect(expiredHtml).toContain('role="status"');
+  expect(expiredHtml).toContain('Offer expired');
+  expect(expiredHtml).not.toContain('role="timer"');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-text-btn').click();
+  const expiredText = await viewerText(page, 'export-text-code');
+  expect(expiredText).toContain('Offer expired');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-json-btn').click();
+  const json = await viewerText(page, 'export-json-code');
+  expect(json).toContain('"type": "countdown"');
+  expect(json).toContain('"targetDate": "2020-01-01T00:00:00Z"');
+  expect(json).toContain('"units": [');
+  expect(json).toContain('"daysLabel": "D"');
+  expect(json).toContain('"hoursLabel": "H"');
+  expect(json).toContain('"completedText": "Offer expired"');
+  expect(json).toContain('"cellGap": 12');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('rows-tab').click();
+  await expect(page.locator('[data-testid^="layer-block-"]').first()).toContainText(
+    'Countdown · 2020-01-01T00:00:00Z',
+  );
+});
+
+test('keeps countdown controls localized, keyboard operable and dark/RTL friendly', async ({ page }) => {
+  await page.goto('/?locale=es');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  const palette = page.getByTestId('palette-countdown');
+  await expect(palette).toContainText('Cuenta regresiva');
+  await palette.click();
+  const target = page.getByTestId('prop-countdown-target');
+  await expect(target.locator('xpath=..')).toContainText('Fecha y hora de destino');
+  await expect(page.getByTestId('prop-countdown-unit-days').locator('xpath=..')).toContainText('Días');
+  await expect(page.getByTestId('prop-countdown-completed')).toHaveAttribute(
+    'placeholder',
+    'Se muestra después de la fecha de destino',
+  );
+  await expect(page.getByTestId('properties-panel')).toContainText('Ajustes de Cuenta regresiva');
+  await expect(page.getByTestId('block-countdown')).toHaveAttribute(
+    'aria-label',
+    /^Temporizador de cuenta regresiva: /,
+  );
+
+  await page.evaluate(() => {
+    document.querySelector('.omb-shell')?.classList.replace('is-theme-light', 'is-theme-dark');
+  });
+  await expect(target).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(target).toHaveCSS('color', 'rgb(241, 245, 249)');
+
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  await page.getByTestId('palette-countdown').click();
+  const rtlView = page.getByTestId('block-countdown');
+  await expect(rtlView).toHaveCSS('direction', 'rtl');
+  const rtlTarget = page.getByTestId('prop-countdown-target');
+  await rtlTarget.focus();
+  await expect(rtlTarget).toBeFocused();
+  await rtlTarget.fill('2030-01-01T00:00:00Z');
+  const unit = page.getByTestId('prop-countdown-unit-seconds');
+  await unit.focus();
+  await expect(unit).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(unit).not.toBeChecked();
+  await expect(page.locator('.omb-countdown-cell')).toHaveCount(3);
+  const align = page.getByTestId('prop-countdown-align');
+  await align.focus();
+  await expect(align).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(align).toHaveValue('right');
+  await page.getByTestId('prop-countdown-direction').selectOption('rtl');
+  await expect(rtlView).toHaveAttribute('dir', 'rtl');
+  await expect(rtlView).toHaveCSS('direction', 'rtl');
+});

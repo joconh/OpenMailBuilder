@@ -1,5 +1,6 @@
-import { backgroundCss, backgroundImageAttr } from './backgrounds.js';
+import { backgroundCss, backgroundImageAttr, sanitizeCssColor } from './backgrounds.js';
 import { resolveButtonIcon } from './button-icons.js';
+import { countdownBlockState } from './countdown.js';
 import {
   hasCustomMobileOrder,
   sanitizeMobileWidth,
@@ -364,6 +365,81 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
   return `<div${directionAttribute(block.direction)} style="padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}">${content}</div>`;
 }
 
+function renderCountdown(
+  block: Extract<Block, { type: 'countdown' }>,
+  body: Design['body'],
+  options: RenderEmailOptions,
+): string {
+  const state = countdownBlockState(block, options.now);
+  const direction = effectiveTextDirection(block.direction, body.direction);
+  const align = textAlignValue(block.align, direction);
+  const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
+  const numberColor =
+    sanitizeCssColor(block.color) || sanitizeCssColor(body.textColor) || '#1e293b';
+  const labelColor = sanitizeCssColor(block.labelColor) || numberColor;
+  const cellBackground = sanitizeCssColor(block.cellBackgroundColor);
+  const cellBorder = sanitizeCssColor(block.cellBorderColor);
+  const radius =
+    block.cellBorderRadius !== undefined && block.cellBorderRadius > 0
+      ? block.cellBorderRadius
+      : 0;
+  const cellPadding = block.cellPadding !== undefined ? block.cellPadding : 10;
+  const gap = block.cellGap !== undefined ? block.cellGap : 8;
+  const fontWeight = block.fontWeight !== undefined ? block.fontWeight : 700;
+  const labelFontWeight =
+    block.labelFontWeight !== undefined ? block.labelFontWeight : 600;
+  const labelFontSize = block.labelFontSize !== undefined ? block.labelFontSize : 12;
+  const metadata =
+    `data-omb-countdown="${escapeAttr(block.targetDate)}" ` +
+    `data-omb-countdown-state="${state.expired ? 'expired' : 'active'}"` +
+    (state.segments.length
+      ? ` data-omb-countdown-units="${state.segments.map((segment) => segment.unit).join(',')}"`
+      : '');
+  const ariaLabel = state.expired ? state.completedText : state.text;
+  const ariaAttr = ariaLabel ? ` aria-label="${escapeAttr(ariaLabel)}"` : '';
+  const wrapperStyle =
+    `padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}` +
+    `text-align:${align};font-family:${font};${directionCss(block.direction)}` +
+    `${letterSpacingCss(block.letterSpacing)}`;
+  if (state.expired) {
+    const completedStyle =
+      `font-family:${font};font-size:${block.fontSize}px;${lineHeightCss(block.lineHeight, '')}` +
+      `font-weight:${fontWeight};color:${numberColor};`;
+    return (
+      `<div${directionAttribute(block.direction)} ${metadata} role="status"${ariaAttr} style="${wrapperStyle}">` +
+      `<div style="${completedStyle}">${escapeHtml(state.completedText)}</div></div>`
+    );
+  }
+  const showLabels = block.showLabels !== false;
+  const cells = state.segments
+    .map((segment) => {
+      const cellStyle =
+        `padding:${cellPadding}px ${cellPadding + 4}px;text-align:center;` +
+        `${cellBackground ? `background-color:${escapeAttr(cellBackground)};` : ''}` +
+        `${cellBorder ? `border:1px solid ${escapeAttr(cellBorder)};` : ''}` +
+        `${radius > 0 ? `border-radius:${radius}px;` : ''}`;
+      const bgAttr = cellBackground ? ` bgcolor="${escapeAttr(cellBackground)}"` : '';
+      const digits =
+        `<div style="font-family:${font};font-size:${block.fontSize}px;` +
+        `${lineHeightCss(block.lineHeight, '')}font-weight:${fontWeight};color:${numberColor};">` +
+        `${escapeHtml(segment.value)}</div>`;
+      const label = showLabels
+        ? `<div style="padding-top:4px;font-family:${font};font-size:${labelFontSize}px;line-height:1.2;` +
+          `font-weight:${labelFontWeight};color:${labelColor};">${escapeHtml(segment.label)}</div>`
+        : '';
+      return (
+        `<td style="padding:0 ${gap / 2}px;vertical-align:top;">` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>` +
+        `<td align="center"${bgAttr} style="${cellStyle}">${digits}${label}</td></tr></table></td>`
+      );
+    })
+    .join('');
+  const table = cells
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;border-collapse:separate;border-spacing:0;"><tr>${cells}</tr></table>`
+    : '';
+  return `<div${directionAttribute(block.direction)} ${metadata} role="timer"${ariaAttr} style="${wrapperStyle}">${table}</div>`;
+}
+
 function renderSpacer(block: Extract<Block, { type: 'spacer' }>): string {
   const width = block.width && block.width > 0 ? `width:${block.width}%;margin:0 auto;` : '';
   return `<div style="height:${block.height}px;line-height:${block.height}px;font-size:0;${width}${bg(block.backgroundColor, block)}">&nbsp;</div>`;
@@ -412,6 +488,9 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       break;
     case 'table':
       html = renderTable(block, design.body);
+      break;
+    case 'countdown':
+      html = renderCountdown(block, design.body, options);
       break;
     case 'custom':
       html = renderCustom(block, options);

@@ -69,6 +69,10 @@ function blockLabel(block: Block): string {
       return formatMessage(copy.socialLabel, { count: block.links.length });
     case 'video':
       return block.thumbnailAlt || copy.blockVideo;
+    case 'countdown':
+      return block.targetDate
+        ? formatMessage(copy.countdownLabel, { date: block.targetDate })
+        : copy.blockCountdown;
     case 'custom':
       return block.label || block.name;
   }
