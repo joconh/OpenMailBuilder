@@ -179,13 +179,12 @@ test('uses overlay drawers and a compact action menu on narrow screens', async (
   // Properties panel becomes a bottom sheet on phones.
   await page.getByTestId('toggle-properties-panel').click();
   await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
-  await page.waitForTimeout(250);
-  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { bottom: Math.round(rect.bottom), height: Math.round(rect.height) };
-  });
-  expect(sheet.bottom).toBe(844);
-  expect(sheet.height).toBeLessThanOrEqual(540);
+  // Poll rather than wait a fixed time: the slide-in is slower on a busy machine.
+  const rightSheet = page.locator('.omb-sidebar-right');
+  await expect
+    .poll(() => rightSheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+    .toBe(844);
+  expect(await rightSheet.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(540);
   await page.getByTestId('close-right-panel').click();
   await expect(page.getByTestId('drawer-scrim')).toBeHidden();
 });
@@ -2008,7 +2007,8 @@ test('localizes typography controls and keeps them accessible in dark and RTL sh
   await expect(inlineDirection).toHaveAttribute('aria-label', 'Dirección del texto');
   await inlineDirection.focus();
   await expect(inlineDirection).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('d');
   await expect(inlineDirection).toHaveValue('ltr');
   await expect(
     page.locator('[data-block-type="text"] .omb-text-content[contenteditable="true"]'),
@@ -2128,7 +2128,8 @@ test('keeps image crop controls localized, keyboard operable and dark/RTL friend
   const rtlRatio = page.getByTestId('prop-image-crop-ratio');
   await rtlRatio.focus();
   await expect(rtlRatio).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('1');
   await expect(rtlRatio).toHaveValue('1');
   await expect(page.locator('.omb-el-image.is-selected .omb-image-frame')).toHaveCSS(
     'overflow',
@@ -2320,7 +2321,8 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   const align = page.getByTestId('prop-countdown-align');
   await align.focus();
   await expect(align).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  // Type-ahead changes a closed <select> on every platform; arrows open a popup on macOS.
+  await page.keyboard.press('r');
   await expect(align).toHaveValue('right');
   await page.getByTestId('prop-countdown-direction').selectOption('rtl');
   await expect(rtlView).toHaveAttribute('dir', 'rtl');
@@ -2406,3 +2408,14 @@ test('keeps product card controls localized and keyboard operable in RTL', async
   await page.getByTestId('palette-cards').click();
   await expect(page.getByTestId('properties-panel')).toContainText('Tarjetas por fila');
 });
+
+for (const locale of ['en', 'es', 'en-XA']) {
+  test(`keeps the block palette inside the sidebar (${locale})`, async ({ page }) => {
+    await page.goto(`/?locale=${locale}`);
+    await expect(page.getByTestId('palette-countdown')).toBeVisible();
+    const overflow = await page
+      .locator('.omb-sidebar-left .omb-sidebar-body')
+      .evaluate((body) => body.scrollWidth - body.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
