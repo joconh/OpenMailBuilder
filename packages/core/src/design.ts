@@ -588,6 +588,14 @@ function assertBlock(value: unknown, path: string): void {
       assertPadding(value.padding, `${path}.padding`);
       assertOptionalString(value.caption, `${path}.caption`);
       validateImageCrop(value.crop, `${path}.crop`);
+      if (value.croppedImage !== undefined) {
+        const cropped = value.croppedImage;
+        if (!isRecord(cropped)) throw new DesignValidationError(`${path}.croppedImage must be an object`);
+        assertString(cropped.src, `${path}.croppedImage.src`);
+        assertString(cropped.key, `${path}.croppedImage.key`);
+        assertNumber(cropped.width, `${path}.croppedImage.width`);
+        assertNumber(cropped.height, `${path}.croppedImage.height`);
+      }
       break;
     case 'button':
       assertString(value.text, `${path}.text`);
@@ -766,6 +774,11 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalString(value.minutesLabel, `${path}.minutesLabel`);
       assertOptionalString(value.secondsLabel, `${path}.secondsLabel`);
       assertOptionalString(value.completedText, `${path}.completedText`);
+      assertOptionalString(value.deadlineText, `${path}.deadlineText`);
+      assertOptionalString(value.timeZone, `${path}.timeZone`);
+      if (value.emailDisplay !== undefined && value.emailDisplay !== 'text' && value.emailDisplay !== 'timer') {
+        throw new DesignValidationError(`${path}.emailDisplay must be "text" or "timer"`);
+      }
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
       assertOptionalString(value.labelColor, `${path}.labelColor`);

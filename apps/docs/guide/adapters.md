@@ -41,6 +41,10 @@ const editor = new Editor({
 });
 ```
 
+## Cropped images
+
+`createBrowserEditor` cuts cropped copies with `BrowserImageCropper` and stores them through `imageUploader`. Pass your own `imageCropper` port (`crop(src, spec) -> { blob, width, height }`) to do it elsewhere. See [Image crop](./blocks.md#image-crop).
+
 ## Logos and video thumbnails
 
 Social icons and the YouTube/Vimeo play buttons are PNG files, because Gmail and Outlook do not display SVG data URLs. They live in [`apps/demo/public/brand`](https://github.com/joconh/OpenMailBuilder/tree/main/apps/demo/public/brand) and load from this project's GitHub Pages site by default. To serve them yourself, copy the folder and set `config.assetBaseUrl` (or `assetBaseUrl` in `renderEmailHtml` options). Recipients load these images from that URL.

@@ -8,6 +8,8 @@ export type {
   SavedBlockStorePort,
   TemplateStorePort,
   ImageUploadPort,
+  ImageCropperPort,
+  ImageCropSpec,
   VideoThumbnailPort,
   UploadedImage,
   MediaAsset,

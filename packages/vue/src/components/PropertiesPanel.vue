@@ -12,6 +12,8 @@ import {
   customFieldOptions,
   customToolGroups,
   findBlock,
+  imageCropKey,
+  DEFAULT_COUNTDOWN_DEADLINE_TEXT,
   hasCustomMobileOrder,
   linkTextHtml,
   resolveCountdownUnits,
@@ -36,6 +38,7 @@ import {
 import AppIcon from './AppIcon.vue';
 import BackgroundEditor from './BackgroundEditor.vue';
 import ColorField from './ColorField.vue';
+import DateTimePicker from './DateTimePicker.vue';
 import LinkEditor from './LinkEditor.vue';
 import InspectorSection from './InspectorSection.vue';
 import MediaLibraryDialog from './MediaLibraryDialog.vue';
@@ -1153,6 +1156,54 @@ function updateVideoHref(value: string) {
   });
 }
 
+function updateCountdownTarget(change: { value: string; timeZone: string }) {
+  if (!countdownBlock.value) return;
+  props.editor.updateBlock(countdownBlock.value.id, {
+    targetDate: change.value,
+    timeZone: change.timeZone,
+  });
+}
+
+const staticCountdown = computed(
+  () => countdownBlock.value?.emailDisplay === 'timer' && !props.editor.getConfig().countdownImageUrl,
+);
+const cropSaving = ref(false);
+const cropError = ref('');
+const savedCrop = computed(() => {
+  const block = imageBlock.value;
+  if (!block?.croppedImage) return null;
+  const key = imageCropKey(props.state.design, block);
+  return block.croppedImage.key === key ? block.croppedImage : null;
+});
+const savedCropIsDataUrl = computed(() => savedCrop.value?.src.startsWith('data:') ?? false);
+const isGif = computed(() => /^data:image\/gif|\.gif($|[?#])/i.test(imageBlock.value?.src ?? ''));
+const cropStatus = computed(() => {
+  if (cropSaving.value) return messages.value.croppedImageSaving;
+  if (cropError.value) return `${messages.value.croppedImageFailed} ${cropError.value}`;
+  return savedCrop.value ? messages.value.croppedImageSaved : messages.value.croppedImageOutdated;
+});
+// An error belongs to the block and settings it happened with.
+watch(
+  () => [imageBlock.value?.id, imageBlock.value?.src, JSON.stringify(imageBlock.value?.crop)].join(),
+  () => (cropError.value = ''),
+);
+
+async function saveCrop() {
+  const block = imageBlock.value;
+  if (!block) return;
+  cropSaving.value = true;
+  cropError.value = '';
+  try {
+    await props.editor.bakeImageCrop(block.id);
+  } catch (error) {
+    if (imageBlock.value?.id === block.id) {
+      cropError.value = error instanceof Error ? error.message : String(error);
+    }
+  } finally {
+    cropSaving.value = false;
+  }
+}
+
 // The selection can change, or the block be deleted, while an upload runs.
 function setUploadedUrl(blockId: string, field: 'src' | 'thumbnailSrc', url: string) {
   if (!findBlock(props.editor.getState().design, blockId)) return;
@@ -2139,6 +2190,22 @@ async function onImageFile(event: Event) {
         >
           {{ messages.cropReset }}
         </button>
+        <template v-if="imageBlock.crop && editor.hasImageCropper()">
+          <button
+            type="button"
+            class="omb-btn omb-btn-small"
+            data-testid="prop-image-crop-save"
+            :disabled="cropSaving"
+            @click="saveCrop"
+          >
+            {{ messages.saveCroppedImage }}
+          </button>
+          <p class="omb-panel-hint" role="status" data-testid="crop-status">{{ cropStatus }}</p>
+          <p v-if="savedCropIsDataUrl" class="omb-panel-hint" data-testid="crop-data-url">
+            {{ messages.croppedImageDataUrl }}
+          </p>
+          <p v-if="isGif" class="omb-panel-hint">{{ messages.croppedImageGif }}</p>
+        </template>
       </div>
     </InspectorSection>
     <InspectorSection :title="messages.sizeAlignment" section-id="block-size">
@@ -3227,15 +3294,16 @@ async function onImageFile(event: Event) {
   <!-- Countdown block -->
   <template v-else-if="countdownBlock">
     <InspectorSection :title="messages.content" section-id="content">
-      <label class="omb-field">
-        <span>{{ messages.countdownTarget }}</span>
-        <input
-          type="text"
-          :value="countdownBlock.targetDate"
-          data-testid="prop-countdown-target"
-          @input="updateBlockField('targetDate', inputValue($event))"
-        />
-      </label>
+      <DateTimePicker
+        :key="countdownBlock.id"
+        :label="messages.countdownTarget"
+        :value="countdownBlock.targetDate"
+        :time-zone="countdownBlock.timeZone ?? 'UTC'"
+        :locale="editor.getConfig().locale"
+        :messages="messages"
+        test-id="prop-countdown"
+        @change="updateCountdownTarget"
+      />
       <p class="omb-panel-hint">{{ messages.countdownTargetHint }}</p>
       <div class="omb-field">
         <span>{{ messages.countdownUnits }}</span>
@@ -3277,6 +3345,36 @@ async function onImageFile(event: Event) {
           </div>
         </div>
       </template>
+      <label v-if="!editor.getConfig().countdownImageUrl" class="omb-field">
+        <span>{{ messages.countdownEmailShows }}</span>
+        <select
+          :value="countdownBlock.emailDisplay ?? 'text'"
+          data-testid="prop-countdown-email"
+          @change="updateBlockField('emailDisplay', inputValue($event) === 'timer' ? 'timer' : undefined)"
+        >
+          <option value="text">{{ messages.countdownEmailAsText }}</option>
+          <option value="timer">{{ messages.countdownEmailAsTimer }}</option>
+        </select>
+      </label>
+      <label v-if="!staticCountdown" class="omb-field">
+        <span>{{ messages.countdownDeadlineText }}</span>
+        <input
+          type="text"
+          :value="countdownBlock.deadlineText ?? ''"
+          :placeholder="DEFAULT_COUNTDOWN_DEADLINE_TEXT"
+          data-testid="prop-countdown-deadline"
+          @input="updateBlockField('deadlineText', inputValue($event) || undefined)"
+        />
+      </label>
+      <p class="omb-panel-hint" data-testid="countdown-email-hint">
+        {{
+          editor.getConfig().countdownImageUrl
+            ? messages.countdownEmailImage
+            : staticCountdown
+              ? messages.countdownEmailStatic
+              : messages.countdownEmailText
+        }}
+      </p>
       <label class="omb-field">
         <span>{{ messages.countdownCompletedText }}</span>
         <input

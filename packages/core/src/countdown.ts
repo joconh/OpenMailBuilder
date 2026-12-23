@@ -244,3 +244,73 @@ export function validateCountdownUnits(value: unknown, path = 'countdown.units')
     seen.add(unit);
   });
 }
+
+export const DEFAULT_COUNTDOWN_DEADLINE_TEXT = 'Ends {date}';
+
+function formatInZone(time: Date, lang: string, timeZone: string): string {
+  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone });
+  const clock = new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+    timeZoneName: 'short',
+  });
+  return `${date.format(time)}, ${clock.format(time)}`;
+}
+
+/** A target date for people, in its zone. An unknown language or zone falls back to English or UTC. */
+export function formatCountdownDate(target: string, lang = 'en', timeZone = 'UTC'): string {
+  const time = parseCountdownTarget(target);
+  if (time === null) return '';
+  for (const [language, zone] of [
+    [lang, timeZone],
+    [lang, 'UTC'],
+    ['en', timeZone],
+  ]) {
+    try {
+      return formatInZone(time, language!, zone!);
+    } catch {
+      // Try the next combination.
+    }
+  }
+  return formatInZone(time, 'en', 'UTC');
+}
+
+/** The deadline as a sentence. Unlike remaining time, it never goes out of date. */
+export function countdownDeadlineText(
+  block: Pick<CountdownBlock, 'targetDate' | 'deadlineText' | 'timeZone'>,
+  lang = 'en',
+): string {
+  const date = formatCountdownDate(block.targetDate, lang, block.timeZone || 'UTC');
+  if (!date) return '';
+  const template = block.deadlineText?.trim() || DEFAULT_COUNTDOWN_DEADLINE_TEXT;
+  return template.replaceAll('{date}', date);
+}
+
+/** Keep only https timer addresses, plus local ones for development. */
+export function resolveCountdownImageUrl(value?: string): string {
+  const url = value?.trim() ?? '';
+  return /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)[^\s"'<>]*$/i.test(url) ? url : '';
+}
+
+/** Fill the timer address for one countdown; every value is URL-encoded. */
+export function countdownImageSrc(
+  template: string,
+  block: Pick<CountdownBlock, 'targetDate' | 'units' | 'color' | 'labelColor' | 'cellBackgroundColor'>,
+  style: object = {},
+): string {
+  const time = parseCountdownTarget(block.targetDate);
+  if (time === null) return '';
+  const values: Record<string, string> = {
+    target: new Date(time).toISOString(),
+    units: resolveCountdownUnits(block.units).join(','),
+    color: block.color,
+    labelColor: block.labelColor || block.color,
+    background: block.cellBackgroundColor ?? '',
+    style: JSON.stringify(style),
+  };
+  return template.replace(/\{(target|units|color|labelColor|background|style)\}/g, (_, key: string) =>
+    encodeURIComponent(values[key]!),
+  );
+}

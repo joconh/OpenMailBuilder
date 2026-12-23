@@ -33,7 +33,7 @@ describe('countdown block UI', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
-    const { wrapper } = setup();
+    const { wrapper, editor } = setup();
 
     expect(wrapper.find('[data-testid="palette-countdown"]').exists()).toBe(true);
     await wrapper.find('[data-testid="palette-countdown"]').trigger('click');
@@ -56,7 +56,7 @@ describe('countdown block UI', () => {
       'Seconds',
     ]);
 
-    await wrapper.find('[data-testid="prop-countdown-target"]').setValue('2030-01-01T00:01:05Z');
+    editor.updateBlock(countdownBlock(editor).id, { targetDate: '2030-01-01T00:01:05Z' });
     await nextTick();
     expect(wrapper.find('[data-testid="countdown-days"]').text()).toContain('00');
     expect(wrapper.find('[data-testid="countdown-hours"]').text()).toContain('00');
@@ -70,7 +70,7 @@ describe('countdown block UI', () => {
     await nextTick();
     expect(wrapper.find('[data-testid="countdown-seconds"]').text()).toContain('04');
 
-    await wrapper.find('[data-testid="prop-countdown-target"]').setValue('2029-12-31T23:59:59Z');
+    editor.updateBlock(countdownBlock(editor).id, { targetDate: '2029-12-31T23:59:59Z' });
     await nextTick();
     view = wrapper.find('[data-testid="block-countdown"]');
     expect(view.attributes('role')).toBe('status');
@@ -199,29 +199,26 @@ describe('countdown block UI', () => {
     expect(countdownBlock(editor).color).toBe('#0f766e');
     expect(wrapper.find('[data-testid="brand-state-countdown-color"]').text()).toBe('Inherited');
 
+    // The email states the deadline; units and labels apply to the canvas and a timer image.
     const html = editor.exportHtml();
-    expect(html).toContain('role="timer"');
+    expect(html).toMatch(/Ends .+<\/div>/);
     expect(html).toContain('data-omb-countdown-units="hours,minutes"');
-    expect(html).toContain('>H</div>');
-    expect(html).toContain('>M</div>');
     expect(html).toContain('font-weight:800');
-    expect(html).toContain('letter-spacing:1px');
-    expect(html).toMatch(/\d+ H, \d+ M/);
-    expect(editor.exportText()).toMatch(/\d+ H, \d+ M/);
+    expect(editor.exportText()).toMatch(/Ends .+/);
 
     await wrapper.find('[data-testid="preview-btn"]').trigger('click');
     await nextTick();
     const srcdoc = wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc') ?? '';
-    expect(srcdoc).toContain('role="timer"');
+    expect(srcdoc).toMatch(/Ends .+<\/div>/);
     expect(srcdoc).toContain('data-omb-countdown-units="hours,minutes"');
-    expect(srcdoc).toContain('>H</div>');
     await wrapper.find('[data-testid="modal-close"]').trigger('click');
 
     await wrapper.find('[data-testid="rows-tab"]').trigger('click');
     await nextTick();
     const blockId = countdownBlock(editor).id;
-    expect(wrapper.find(`[data-testid="layer-block-${blockId}"]`).text()).toContain(
-      'Countdown · 2035-01-01T00:00:00Z',
+    expect(wrapper.find(`[data-testid="layer-block-${blockId}"]`).text()).toMatch(
+      // Written in the computer's zone, so the day can differ by one.
+      /Countdown · (Jan 1, 2035|Dec 31, 2034)/,
     );
     wrapper.unmount();
   });
