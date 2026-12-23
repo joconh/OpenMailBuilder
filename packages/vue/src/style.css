@@ -4247,3 +4247,83 @@
     min-height: 44px;
   }
 }
+
+/* Date and time picker */
+.omb-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.omb-picker-toggle,
+.omb-picker-header select,
+.omb-picker-header input,
+.omb-picker-day {
+  border: 1px solid var(--omb-border-strong);
+  border-radius: 7px;
+  background: var(--omb-surface);
+  color: var(--omb-ink);
+  font: inherit;
+}
+
+.omb-picker-toggle {
+  padding: 8px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.omb-picker-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--omb-border);
+  border-radius: 8px;
+}
+
+.omb-picker-header {
+  display: flex;
+  gap: 4px;
+}
+
+.omb-picker-header select {
+  flex: 1;
+  min-width: 0;
+}
+
+.omb-picker-header input {
+  width: 68px;
+}
+
+.omb-picker-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 12px;
+}
+
+.omb-picker-grid td {
+  padding: 1px;
+}
+
+.omb-picker-day {
+  width: 100%;
+  padding: 5px 0;
+  border-color: transparent;
+  cursor: pointer;
+}
+
+.omb-picker-day:hover {
+  border-color: var(--omb-accent);
+}
+
+.omb-picker-outside {
+  opacity: 0.45;
+}
+
+.omb-picker-day[aria-selected='true'] {
+  background: var(--omb-accent);
+  color: #fff;
+  opacity: 1;
+}

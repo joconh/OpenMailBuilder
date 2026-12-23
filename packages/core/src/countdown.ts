@@ -247,25 +247,43 @@ export function validateCountdownUnits(value: unknown, path = 'countdown.units')
 
 export const DEFAULT_COUNTDOWN_DEADLINE_TEXT = 'Ends {date}';
 
-function formatUtc(time: Date, lang: string): string {
-  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const clock = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
-  return `${date.format(time)}, ${clock.format(time)} UTC`;
+function formatInZone(time: Date, lang: string, timeZone: string): string {
+  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone });
+  const clock = new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+    timeZoneName: 'short',
+  });
+  return `${date.format(time)}, ${clock.format(time)}`;
+}
+
+/** A target date for people, in its zone. An unknown language or zone falls back to English or UTC. */
+export function formatCountdownDate(target: string, lang = 'en', timeZone = 'UTC'): string {
+  const time = parseCountdownTarget(target);
+  if (time === null) return '';
+  for (const [language, zone] of [
+    [lang, timeZone],
+    [lang, 'UTC'],
+    ['en', timeZone],
+  ]) {
+    try {
+      return formatInZone(time, language!, zone!);
+    } catch {
+      // Try the next combination.
+    }
+  }
+  return formatInZone(time, 'en', 'UTC');
 }
 
 /** The deadline as a sentence. Unlike remaining time, it never goes out of date. */
 export function countdownDeadlineText(
-  block: Pick<CountdownBlock, 'targetDate' | 'deadlineText'>,
+  block: Pick<CountdownBlock, 'targetDate' | 'deadlineText' | 'timeZone'>,
   lang = 'en',
 ): string {
-  const time = parseCountdownTarget(block.targetDate);
-  if (time === null) return '';
-  let date: string;
-  try {
-    date = formatUtc(time, lang);
-  } catch {
-    date = formatUtc(time, 'en');
-  }
+  const date = formatCountdownDate(block.targetDate, lang, block.timeZone || 'UTC');
+  if (!date) return '';
   const template = block.deadlineText?.trim() || DEFAULT_COUNTDOWN_DEADLINE_TEXT;
   return template.replaceAll('{date}', date);
 }

@@ -1,4 +1,4 @@
-import { Editor, type EditorOptions } from '@openmailbuilder/core';
+import { Editor, type EditorConfiguration, type EditorOptions } from '@openmailbuilder/core';
 import {
   BrowserImageCropper,
   BrowserVideoThumbnailResolver,
@@ -11,6 +11,19 @@ import {
   LocalStorageTemplateStore,
   LocalStorageVersionHistoryStore,
 } from '@openmailbuilder/dom';
+
+/** New countdowns start in the author's time zone; your own defaults still win. */
+function withLocalTimeZone(config: EditorConfiguration = {}): EditorConfiguration {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const blocks = config.defaults?.blocks;
+  return {
+    ...config,
+    defaults: {
+      ...config.defaults,
+      blocks: { ...blocks, countdown: { timeZone, ...blocks?.countdown } },
+    },
+  };
+}
 
 export function createBrowserEditor(options: EditorOptions = {}): Editor {
   return new Editor({
@@ -25,5 +38,6 @@ export function createBrowserEditor(options: EditorOptions = {}): Editor {
     videoThumbnails: new BrowserVideoThumbnailResolver(),
     imageCropper: new BrowserImageCropper(),
     ...options,
+    config: withLocalTimeZone(options.config),
   });
 }

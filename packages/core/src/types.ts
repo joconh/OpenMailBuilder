@@ -356,6 +356,8 @@ export interface CountdownBlock extends ConditionalElement, BoxStyle, Background
   type: 'countdown';
   /** Target date/time as an ISO 8601 string. Date-time values without an offset are treated as UTC. */
   targetDate: string;
+  /** IANA zone the deadline is written in, such as `America/Lima`. Defaults to UTC. */
+  timeZone?: string;
   /** Units to display in canonical order. Defaults to all units. */
   units?: CountdownUnit[];
   /** Show unit labels beneath the values. Defaults to true. */
@@ -1316,6 +1318,14 @@ export interface EditorMessages {
   tableCellText: string;
   countdownTarget: string;
   countdownTargetHint: string;
+  countdownTimeZone: string;
+  datePickerChoose: string;
+  datePickerPreviousMonth: string;
+  datePickerNextMonth: string;
+  datePickerMonth: string;
+  datePickerYear: string;
+  datePickerHour: string;
+  datePickerMinute: string;
   countdownUnits: string;
   countdownUnitDays: string;
   countdownUnitHours: string;

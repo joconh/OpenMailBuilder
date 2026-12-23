@@ -38,6 +38,7 @@ import {
 import AppIcon from './AppIcon.vue';
 import BackgroundEditor from './BackgroundEditor.vue';
 import ColorField from './ColorField.vue';
+import DateTimePicker from './DateTimePicker.vue';
 import LinkEditor from './LinkEditor.vue';
 import InspectorSection from './InspectorSection.vue';
 import MediaLibraryDialog from './MediaLibraryDialog.vue';
@@ -1152,6 +1153,14 @@ function updateVideoHref(value: string) {
     if (url !== fallback) {
       props.editor.updateBlock(id, { thumbnailSrc: url }, { coalesceKey: `${id}:href` });
     }
+  });
+}
+
+function updateCountdownTarget(change: { value: string; timeZone: string }) {
+  if (!countdownBlock.value) return;
+  props.editor.updateBlock(countdownBlock.value.id, {
+    targetDate: change.value,
+    timeZone: change.timeZone,
   });
 }
 
@@ -3285,15 +3294,16 @@ async function onImageFile(event: Event) {
   <!-- Countdown block -->
   <template v-else-if="countdownBlock">
     <InspectorSection :title="messages.content" section-id="content">
-      <label class="omb-field">
-        <span>{{ messages.countdownTarget }}</span>
-        <input
-          type="text"
-          :value="countdownBlock.targetDate"
-          data-testid="prop-countdown-target"
-          @input="updateBlockField('targetDate', inputValue($event))"
-        />
-      </label>
+      <DateTimePicker
+        :key="countdownBlock.id"
+        :label="messages.countdownTarget"
+        :value="countdownBlock.targetDate"
+        :time-zone="countdownBlock.timeZone ?? 'UTC'"
+        :locale="editor.getConfig().locale"
+        :messages="messages"
+        test-id="prop-countdown"
+        @change="updateCountdownTarget"
+      />
       <p class="omb-panel-hint">{{ messages.countdownTargetHint }}</p>
       <div class="omb-field">
         <span>{{ messages.countdownUnits }}</span>

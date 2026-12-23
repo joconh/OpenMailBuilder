@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
-import type { Block, Editor, EditorState } from '@openmailbuilder/core';
+import { formatCountdownDate, type Block, type Editor, type EditorState } from '@openmailbuilder/core';
 import AppIcon from './AppIcon.vue';
 import { formatMessage, useEditorMessages } from '../messages.js';
 
@@ -71,7 +71,9 @@ function blockLabel(block: Block): string {
       return block.thumbnailAlt || copy.blockVideo;
     case 'countdown':
       return block.targetDate
-        ? formatMessage(copy.countdownLabel, { date: block.targetDate })
+        ? formatMessage(copy.countdownLabel, {
+            date: formatCountdownDate(block.targetDate, undefined, block.timeZone) || block.targetDate,
+          })
         : copy.blockCountdown;
     case 'cards':
       return formatMessage(copy.cardsLabel, { count: block.items.length });

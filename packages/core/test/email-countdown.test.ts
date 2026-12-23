@@ -125,3 +125,12 @@ describe('countdown in email', () => {
     expect(html).toContain('max-width:600px');
   });
 });
+
+describe('countdown time zone', () => {
+  it('writes the deadline in the block zone, falling back to UTC', () => {
+    const block = { targetDate: '2031-01-01T04:59:00Z', timeZone: 'America/Lima' };
+    expect(countdownDeadlineText(block)).toBe('Ends Dec 31, 2030, 23:59 GMT-5');
+    expect(countdownDeadlineText({ ...block, timeZone: 'Not/AZone' })).toBe('Ends Jan 1, 2031, 04:59 UTC');
+    expect(() => parseDesign(designWith({ timeZone: 5 as never }))).toThrow('timeZone must be a string');
+  });
+});

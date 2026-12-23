@@ -8,6 +8,14 @@ async function viewerText(page: Page, testid: string): Promise<string> {
     .evaluateAll((lines) => lines.map((line) => line.textContent ?? '').join('\n'));
 }
 
+async function pickCountdownDate(page: Page, day: string) {
+  const [year, month] = day.split('-');
+  await page.getByTestId('prop-countdown-target').click();
+  await page.getByTestId('picker-year').fill(year!);
+  await page.getByTestId('picker-month').selectOption(String(Number(month)));
+  await page.getByTestId(`picker-day-${day}`).click();
+}
+
 async function newDesign(page: Page) {
   await page.getByTestId('new-btn').click();
   const accept = page.getByTestId('confirm-accept');
@@ -2221,8 +2229,9 @@ test('adds countdown blocks with live preview, styling and HTML/text/JSON export
     'Seconds',
   ]);
 
-  const target = await page.evaluate(() => new Date(Date.now() + 65_000).toISOString());
-  await page.getByTestId('prop-countdown-target').fill(target);
+  await page.getByTestId('prop-countdown-timezone').selectOption('UTC');
+  await pickCountdownDate(page, '2035-06-15');
+  await expect(page.getByTestId('prop-countdown-target')).toContainText('Jun 15, 2035');
   const seconds = page.getByTestId('countdown-seconds').getByTestId('countdown-value');
   await expect(seconds).toHaveText(/^\d{2}$/);
   const before = await seconds.textContent();
@@ -2306,7 +2315,12 @@ test('adds countdown blocks with live preview, styling and HTML/text/JSON export
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('prop-countdown-completed').fill('Offer expired');
-  await page.getByTestId('prop-countdown-target').fill('2020-01-01T00:00:00Z');
+  // The calendar is still open from the first pick.
+  await page.getByTestId('picker-year').fill('2020');
+  await page.getByTestId('picker-month').selectOption('1');
+  await page.getByTestId('picker-day-2020-01-01').click();
+  await page.getByTestId('picker-hour').selectOption('0');
+  await page.getByTestId('picker-minute').selectOption('0');
   await expect(page.getByTestId('countdown-completed')).toHaveText('Offer expired');
   await expect(view).toHaveAttribute('role', 'status');
 
@@ -2336,7 +2350,7 @@ test('adds countdown blocks with live preview, styling and HTML/text/JSON export
 
   await page.getByTestId('rows-tab').click();
   await expect(page.locator('[data-testid^="layer-block-"]').first()).toContainText(
-    'Countdown · 2020-01-01T00:00:00Z',
+    'Countdown · Jan 1, 2020, 00:00 UTC',
   );
 });
 
@@ -2348,6 +2362,11 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   await palette.click();
   const target = page.getByTestId('prop-countdown-target');
   await expect(target.locator('xpath=..')).toContainText('Fecha y hora de destino');
+  await target.click();
+  await expect(page.getByTestId('picker-hour').locator('xpath=..')).toContainText('Hora');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('picker-calendar')).toHaveCount(0);
+  await expect(target).toBeFocused();
   await expect(page.getByTestId('prop-countdown-unit-days').locator('xpath=..')).toContainText('Días');
   await expect(page.getByTestId('prop-countdown-completed')).toHaveAttribute(
     'placeholder',
@@ -2373,7 +2392,13 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   const rtlTarget = page.getByTestId('prop-countdown-target');
   await rtlTarget.focus();
   await expect(rtlTarget).toBeFocused();
-  await rtlTarget.fill('2030-01-01T00:00:00Z');
+  // The calendar works from the keyboard alone.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.omb-picker-day:focus')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(rtlTarget).toBeFocused();
   const unit = page.getByTestId('prop-countdown-unit-seconds');
   await unit.focus();
   await expect(unit).toBeFocused();

@@ -4,7 +4,7 @@ Mail apps run no scripts, so numbers written into an email stay as they were whe
 
 | Setting | What the email shows | After sending |
 | --- | --- | --- |
-| **Text line** (default) | A sentence with the deadline, such as `Ends Dec 31, 2030, 23:59 UTC` | Stays correct; does not change |
+| **Text line** (default) | A sentence with the deadline, such as `Ends Dec 31, 2030, 23:59 GMT-5` | Stays correct; does not change |
 | **Static timer** (`emailDisplay: 'timer'`) | Your boxes with the time left at export | Numbers are frozen, so they become wrong |
 | **Live timer** (`countdownImageUrl` set) | An image drawn by your server in the block's style | Updates on each open, then shows the completed message |
 
@@ -13,6 +13,12 @@ Choose between the first two under **Email shows** in the block settings. With a
 **Deadline text** is the sentence for the text line: `Offer ends {date}` reads `Offer ends Dec 31, 2030, 23:59 UTC`, in the email's language. With a live timer it is the image's alt text, seen when images are blocked.
 
 The **completed message** replaces the countdown if the deadline has passed at export. Only a live timer can show it later, in an email that has already been sent.
+
+## Set the deadline
+
+The block settings have a calendar, hour and minute lists and a time zone list. `targetDate` stores the instant in ISO 8601, and `timeZone` (such as `America/Lima`) sets the zone the deadline is written in; without it, UTC is used. Changing the zone keeps the clock time you picked.
+
+With `createBrowserEditor`, new countdowns start in the computer's time zone. To choose another, set `config.defaults.blocks.countdown.timeZone`.
 
 ## Set the timer address
 
