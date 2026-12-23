@@ -9,6 +9,7 @@
     "test": "node --test test/handler.test.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "gifenc": "1.0.3"
   },
   "engines": {

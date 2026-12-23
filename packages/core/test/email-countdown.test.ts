@@ -71,4 +71,57 @@ describe('countdown in email', () => {
     expect(countdownDeadlineText({ targetDate: 'soon' })).toBe('');
     expect(() => parseDesign(designWith({ deadlineText: 4 as never }))).toThrow('deadlineText must be a string');
   });
+
+  it('can show a static timer in the block style instead of the line', () => {
+    const design = designWith({
+      emailDisplay: 'timer',
+      units: ['days', 'hours'],
+      daysLabel: 'Días',
+      completedText: 'Over',
+    });
+    const html = renderEmailHtml(design, { now: NOW });
+    expect(html).toContain('role="timer"');
+    expect(html).toContain('>364</div>');
+    expect(html).toContain('>Días</div>');
+    expect(html).toContain('background-color:#f1f5f9');
+    expect(html).not.toContain('Ends ');
+    expect(renderEmailText(design, { now: NOW })).toBe('364 Días, 23 Hours');
+    expect(renderEmailHtml(design, { now: '2031-01-01T00:00:00Z' })).toContain('Over');
+    expect(() => parseDesign(designWith({ emailDisplay: 'gif' as never }))).toThrow('emailDisplay');
+  });
+
+  it('sends the whole block style, labels and messages to the timer', () => {
+    const design = designWith({
+      emailDisplay: 'timer',
+      daysLabel: 'Días',
+      completedText: 'Se acabó & "fin"',
+      cellBorderRadius: 12,
+      fontSize: 34,
+      padding: { top: 0, right: 20, bottom: 0, left: 20 },
+    });
+    design.rows[0]!.padding = { top: 0, right: 0, bottom: 0, left: 0 };
+    design.rows[0]!.columns[0]!.padding = { top: 0, right: 0, bottom: 0, left: 0 };
+    design.rows[0]!.backgroundColor = '#fef3c7';
+    const html = renderEmailHtml(design, { now: NOW, countdownImageUrl: 'https://t.test/c.gif?s={style}' });
+    const style = JSON.parse(decodeURIComponent(/c\.gif\?s=([^"]+)/.exec(html)![1]!));
+    expect(style).toMatchObject({
+      width: 600,
+      align: 'center',
+      backdrop: '#fef3c7',
+      labels: ['Días', 'Hours', 'Minutes', 'Seconds'],
+      showLabels: true,
+      completedText: 'Se acabó & "fin"',
+      color: '#0f766e',
+      cellBorderRadius: 12,
+      fontSize: 34,
+      cellPadding: 10,
+      cellGap: 8,
+      fontWeight: 700,
+      labelFontSize: 12,
+    });
+    expect(style.fontFamily).toContain('Arial');
+    // The image is as wide as the block, and shrinks on phones.
+    expect(html).toContain('width="600"');
+    expect(html).toContain('max-width:600px');
+  });
 });

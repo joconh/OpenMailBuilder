@@ -1,5 +1,5 @@
 import { cardText } from './cards.js';
-import { countdownBlockState, countdownDeadlineText } from './countdown.js';
+import { countdownBlockState, countdownDeadlineText, resolveCountdownImageUrl } from './countdown.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { socialLinkText } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
@@ -58,7 +58,8 @@ function blockText(block: Block, options: RenderEmailOptions, lang: string): str
     case 'countdown': {
       // Plain text is read later too, so it states the deadline rather than the time left.
       const state = countdownBlockState(block, options.now);
-      return state.expired ? state.text : countdownDeadlineText(block, lang);
+      const fixed = block.emailDisplay === 'timer' && !resolveCountdownImageUrl(options.countdownImageUrl);
+      return state.expired || fixed ? state.text : countdownDeadlineText(block, lang);
     }
     case 'cards':
       return block.items.map(cardText).filter(Boolean).join('\n\n');

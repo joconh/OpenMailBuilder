@@ -405,22 +405,37 @@ function renderTable(block: Extract<Block, { type: 'table' }>, body: Design['bod
 
 function renderCountdown(
   block: Extract<Block, { type: 'countdown' }>,
-  body: Design['body'],
+  design: Design,
   options: RenderEmailOptions,
 ): string {
+  const body = design.body;
   const state = countdownBlockState(block, options.now);
   const direction = effectiveTextDirection(block.direction, body.direction);
   const align = textAlignValue(block.align, direction);
   const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
   const numberColor =
     sanitizeCssColor(block.color) || sanitizeCssColor(body.textColor) || '#1e293b';
+  const labelColor = sanitizeCssColor(block.labelColor) || numberColor;
+  const cellBackground = sanitizeCssColor(block.cellBackgroundColor);
+  const cellBorder = sanitizeCssColor(block.cellBorderColor);
+  const radius =
+    block.cellBorderRadius !== undefined && block.cellBorderRadius > 0
+      ? block.cellBorderRadius
+      : 0;
+  const cellPadding = block.cellPadding !== undefined ? block.cellPadding : 10;
+  const gap = block.cellGap !== undefined ? block.cellGap : 8;
   const fontWeight = block.fontWeight !== undefined ? block.fontWeight : 700;
+  const labelFontWeight =
+    block.labelFontWeight !== undefined ? block.labelFontWeight : 600;
+  const labelFontSize = block.labelFontSize !== undefined ? block.labelFontSize : 12;
   const metadata =
     `data-omb-countdown="${escapeAttr(block.targetDate)}" ` +
     `data-omb-countdown-state="${state.expired ? 'expired' : 'active'}"` +
     (state.segments.length
       ? ` data-omb-countdown-units="${state.segments.map((segment) => segment.unit).join(',')}"`
       : '');
+  const ariaLabel = state.expired ? state.completedText : state.text;
+  const ariaAttr = ariaLabel ? ` aria-label="${escapeAttr(ariaLabel)}"` : '';
   const wrapperStyle =
     `padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}` +
     `text-align:${align};font-family:${font};${directionCss(block.direction)}` +
@@ -430,19 +445,88 @@ function renderCountdown(
       `font-family:${font};font-size:${block.fontSize}px;${lineHeightCss(block.lineHeight, '')}` +
       `font-weight:${fontWeight};color:${numberColor};`;
     return (
-      `<div${directionAttribute(block.direction)} ${metadata} role="status" aria-label="${escapeAttr(state.completedText)}" style="${wrapperStyle}">` +
+      `<div${directionAttribute(block.direction)} ${metadata} role="status"${ariaAttr} style="${wrapperStyle}">` +
       `<div style="${completedStyle}">${escapeHtml(state.completedText)}</div></div>`
     );
   }
-  const deadline = countdownDeadlineText(block, options.lang?.trim() || body.lang?.trim() || 'en');
+  const showLabels = block.showLabels !== false;
   const template = resolveCountdownImageUrl(options.countdownImageUrl);
-  const timer = template ? countdownImageSrc(template, block) : '';
-  // Remaining time would be frozen at export, so show a live image or the date.
-  const content = timer
-    ? `<img src="${escapeAttr(timer)}" alt="${escapeAttr(deadline)}" style="display:inline-block;border:0;outline:none;max-width:100%;height:auto;" />`
-    : `<div style="font-family:${font};font-size:${Math.max(14, Math.round(block.fontSize * 0.6))}px;` +
+  const deadline = countdownDeadlineText(block, options.lang?.trim() || body.lang?.trim() || 'en');
+  if (template) {
+    const width = imagePixelWidth(design, block);
+    const src = countdownImageSrc(template, block, {
+      width,
+      align: align === 'right' || align === 'left' || align === 'center' ? align : 'center',
+      direction,
+      backdrop: backdropColor(design, block),
+      fontFamily: font,
+      fontSize: block.fontSize,
+      lineHeight: block.lineHeight ?? 0,
+      letterSpacing: block.letterSpacing ?? 0,
+      fontWeight,
+      labelFontSize,
+      labelFontWeight,
+      color: numberColor,
+      labelColor,
+      showLabels,
+      labels: state.segments.map((segment) => segment.label),
+      completedText: state.completedText,
+      cellBackgroundColor: cellBackground,
+      cellBorderColor: cellBorder,
+      cellBorderRadius: radius,
+      cellPadding,
+      cellGap: gap,
+    });
+    const image =
+      `<img src="${escapeAttr(src)}" width="${width}" alt="${escapeAttr(deadline)}" ` +
+      `style="display:inline-block;border:0;outline:none;width:100%;max-width:${width}px;height:auto;" />`;
+    return `<div${directionAttribute(block.direction)} ${metadata} style="${wrapperStyle}">${image}</div>`;
+  }
+  if (block.emailDisplay !== 'timer') {
+    const line =
+      `<div style="font-family:${font};font-size:${Math.max(14, Math.round(block.fontSize * 0.6))}px;` +
       `${lineHeightCss(block.lineHeight, '')}font-weight:${fontWeight};color:${numberColor};">${escapeHtml(deadline)}</div>`;
-  return `<div${directionAttribute(block.direction)} ${metadata} style="${wrapperStyle}">${content}</div>`;
+    return `<div${directionAttribute(block.direction)} ${metadata} style="${wrapperStyle}">${line}</div>`;
+  }
+  const cells = state.segments
+    .map((segment) => {
+      const cellStyle =
+        `padding:${cellPadding}px ${cellPadding + 4}px;text-align:center;` +
+        `${cellBackground ? `background-color:${escapeAttr(cellBackground)};` : ''}` +
+        `${cellBorder ? `border:1px solid ${escapeAttr(cellBorder)};` : ''}` +
+        `${radius > 0 ? `border-radius:${radius}px;` : ''}`;
+      const bgAttr = cellBackground ? ` bgcolor="${escapeAttr(cellBackground)}"` : '';
+      const digits =
+        `<div style="font-family:${font};font-size:${block.fontSize}px;` +
+        `${lineHeightCss(block.lineHeight, '')}font-weight:${fontWeight};color:${numberColor};">` +
+        `${escapeHtml(segment.value)}</div>`;
+      const label = showLabels
+        ? `<div style="padding-top:4px;font-family:${font};font-size:${labelFontSize}px;line-height:1.2;` +
+          `font-weight:${labelFontWeight};color:${labelColor};">${escapeHtml(segment.label)}</div>`
+        : '';
+      return (
+        `<td style="padding:0 ${gap / 2}px;vertical-align:top;">` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>` +
+        `<td align="center"${bgAttr} style="${cellStyle}">${digits}${label}</td></tr></table></td>`
+      );
+    })
+    .join('');
+  const table = cells
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;border-collapse:separate;border-spacing:0;"><tr>${cells}</tr></table>`
+    : '';
+  return `<div${directionAttribute(block.direction)} ${metadata} role="timer"${ariaAttr} style="${wrapperStyle}">${table}</div>`;
+}
+
+/** The solid color behind a block, which a timer image blends its edges into. */
+function backdropColor(design: Design, block: Block): string {
+  const row = design.rows.find((candidate) =>
+    candidate.columns.some((column) => column.blocks.some((item) => item.id === block.id)),
+  );
+  const column = row?.columns.find((candidate) => candidate.blocks.some((item) => item.id === block.id));
+  const colors = ['backgroundColor' in block ? block.backgroundColor : '', column?.backgroundColor, row?.backgroundColor];
+  return (
+    colors.map((color) => sanitizeCssColor(color)).find((color) => color && color !== 'transparent') || '#ffffff'
+  );
 }
 
 function renderCard(
@@ -626,7 +710,7 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       html = renderTable(block, design.body);
       break;
     case 'countdown':
-      html = renderCountdown(block, design.body, options);
+      html = renderCountdown(block, design, options);
       break;
     case 'cards':
       html = renderCards(block, design.body);

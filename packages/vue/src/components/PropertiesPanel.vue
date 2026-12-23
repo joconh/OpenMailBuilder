@@ -1155,6 +1155,9 @@ function updateVideoHref(value: string) {
   });
 }
 
+const staticCountdown = computed(
+  () => countdownBlock.value?.emailDisplay === 'timer' && !props.editor.getConfig().countdownImageUrl,
+);
 const cropSaving = ref(false);
 const cropError = ref('');
 const savedCrop = computed(() => {
@@ -3332,7 +3335,18 @@ async function onImageFile(event: Event) {
           </div>
         </div>
       </template>
-      <label class="omb-field">
+      <label v-if="!editor.getConfig().countdownImageUrl" class="omb-field">
+        <span>{{ messages.countdownEmailShows }}</span>
+        <select
+          :value="countdownBlock.emailDisplay ?? 'text'"
+          data-testid="prop-countdown-email"
+          @change="updateBlockField('emailDisplay', inputValue($event) === 'timer' ? 'timer' : undefined)"
+        >
+          <option value="text">{{ messages.countdownEmailAsText }}</option>
+          <option value="timer">{{ messages.countdownEmailAsTimer }}</option>
+        </select>
+      </label>
+      <label v-if="!staticCountdown" class="omb-field">
         <span>{{ messages.countdownDeadlineText }}</span>
         <input
           type="text"
@@ -3343,7 +3357,13 @@ async function onImageFile(event: Event) {
         />
       </label>
       <p class="omb-panel-hint" data-testid="countdown-email-hint">
-        {{ editor.getConfig().countdownImageUrl ? messages.countdownEmailImage : messages.countdownEmailText }}
+        {{
+          editor.getConfig().countdownImageUrl
+            ? messages.countdownEmailImage
+            : staticCountdown
+              ? messages.countdownEmailStatic
+              : messages.countdownEmailText
+        }}
       </p>
       <label class="omb-field">
         <span>{{ messages.countdownCompletedText }}</span>

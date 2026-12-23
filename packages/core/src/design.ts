@@ -775,6 +775,9 @@ function assertBlock(value: unknown, path: string): void {
       assertOptionalString(value.secondsLabel, `${path}.secondsLabel`);
       assertOptionalString(value.completedText, `${path}.completedText`);
       assertOptionalString(value.deadlineText, `${path}.deadlineText`);
+      if (value.emailDisplay !== undefined && value.emailDisplay !== 'text' && value.emailDisplay !== 'timer') {
+        throw new DesignValidationError(`${path}.emailDisplay must be "text" or "timer"`);
+      }
       assertAlign(value.align, `${path}.align`);
       assertString(value.color, `${path}.color`);
       assertOptionalString(value.labelColor, `${path}.labelColor`);

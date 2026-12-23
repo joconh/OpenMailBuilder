@@ -80,10 +80,22 @@ describe('countdown settings', () => {
     expect(editor.exportHtml()).toContain('Closes Dec 31, 2099');
   });
 
+  it('lets the user choose a static timer or the text line', async () => {
+    const { editor, wrapper } = await setup(countdown);
+    expect(editor.exportHtml()).not.toContain('role="timer"');
+    await find(wrapper, 'prop-countdown-email').setValue('timer');
+    expect(editor.exportHtml()).toContain('role="timer"');
+    expect(find(wrapper, 'countdown-email-hint').text()).toContain('fixed when you export');
+    expect(find(wrapper, 'prop-countdown-deadline').exists()).toBe(false);
+    await find(wrapper, 'prop-countdown-email').setValue('text');
+    expect(editor.exportHtml()).toContain('Ends ');
+  });
+
   it('mentions the live image when a timer is configured', async () => {
     const { wrapper } = await setup(countdown, {
       config: { countdownImageUrl: 'https://timer.test/c.gif?t={target}' },
     });
     expect(find(wrapper, 'countdown-email-hint').text()).toContain('live timer image');
+    expect(find(wrapper, 'prop-countdown-email').exists()).toBe(false);
   });
 });

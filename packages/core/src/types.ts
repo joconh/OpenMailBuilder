@@ -366,6 +366,11 @@ export interface CountdownBlock extends ConditionalElement, BoxStyle, Background
   secondsLabel?: string;
   /** Message shown once the target date/time has passed. */
   completedText?: string;
+  /**
+   * What the email shows without a live timer address: a sentence with the deadline
+   * (default), or a static timer with the time left at export.
+   */
+  emailDisplay?: 'text' | 'timer';
   /** Line shown in the email in place of a timer. `{date}` is the target in UTC. */
   deadlineText?: string;
   align: Align;
@@ -1326,6 +1331,10 @@ export interface EditorMessages {
   countdownDeadlineText: string;
   countdownEmailText: string;
   countdownEmailImage: string;
+  countdownEmailShows: string;
+  countdownEmailAsText: string;
+  countdownEmailAsTimer: string;
+  countdownEmailStatic: string;
   saveCroppedImage: string;
   croppedImageSaving: string;
   croppedImageSaved: string;

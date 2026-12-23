@@ -280,6 +280,7 @@ export function resolveCountdownImageUrl(value?: string): string {
 export function countdownImageSrc(
   template: string,
   block: Pick<CountdownBlock, 'targetDate' | 'units' | 'color' | 'labelColor' | 'cellBackgroundColor'>,
+  style: object = {},
 ): string {
   const time = parseCountdownTarget(block.targetDate);
   if (time === null) return '';
@@ -289,8 +290,9 @@ export function countdownImageSrc(
     color: block.color,
     labelColor: block.labelColor || block.color,
     background: block.cellBackgroundColor ?? '',
+    style: JSON.stringify(style),
   };
-  return template.replace(/\{(target|units|color|labelColor|background)\}/g, (_, key: string) =>
+  return template.replace(/\{(target|units|color|labelColor|background|style)\}/g, (_, key: string) =>
     encodeURIComponent(values[key]!),
   );
 }
