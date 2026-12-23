@@ -1,5 +1,5 @@
 import { cardText } from './cards.js';
-import { countdownBlockState } from './countdown.js';
+import { countdownBlockState, countdownDeadlineText } from './countdown.js';
 import { isBlockAllowedInDisplayMode } from './custom-tools.js';
 import { socialLinkText } from './feature-blocks.js';
 import { htmlToPlainText } from './html.js';
@@ -17,7 +17,7 @@ function customHtml(block: CustomBlock, options: RenderEmailOptions): string {
   }
 }
 
-function blockText(block: Block, options: RenderEmailOptions): string {
+function blockText(block: Block, options: RenderEmailOptions, lang: string): string {
   switch (block.type) {
     case 'text':
       return htmlToPlainText(sanitizeRichHtml(block.content));
@@ -55,8 +55,11 @@ function blockText(block: Block, options: RenderEmailOptions): string {
       for (const row of block.rows) lines.push(row.join(' | '));
       return lines.join('\n');
     }
-    case 'countdown':
-      return countdownBlockState(block, options.now).text;
+    case 'countdown': {
+      // Plain text is read later too, so it states the deadline rather than the time left.
+      const state = countdownBlockState(block, options.now);
+      return state.expired ? state.text : countdownDeadlineText(block, lang);
+    }
     case 'cards':
       return block.items.map(cardText).filter(Boolean).join('\n\n');
     case 'custom':
@@ -73,7 +76,7 @@ export function renderEmailText(design: Design, options: RenderEmailOptions = {}
     for (const column of row.columns) {
       const blocks = column.blocks
         .filter((block) => isBlockAllowedInDisplayMode(block, options))
-        .map((block) => blockText(block, options))
+        .map((block) => blockText(block, options, options.lang?.trim() || design.body.lang?.trim() || 'en'))
         .map((text) => text.trim())
         .filter(Boolean);
       if (blocks.length) columnTexts.push(blocks.join('\n\n'));

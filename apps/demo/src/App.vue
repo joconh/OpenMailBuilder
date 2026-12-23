@@ -18,6 +18,8 @@ const assetBaseUrl = import.meta.env.DEV
 const editor = createBrowserEditor({
   config: {
     assetBaseUrl,
+    // Optional: see the countdown guide for the example timer server.
+    countdownImageUrl: import.meta.env.VITE_COUNTDOWN_IMAGE_URL,
     ...(requestedLocale ? { localization: { locale: requestedLocale } } : {}),
   },
 });

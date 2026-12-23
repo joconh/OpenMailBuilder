@@ -10,6 +10,7 @@ const guide = [
   ['Merge tags and conditions', '/guide/personalization'],
   ['Export, import and sending', '/guide/export-import'],
   ['Block behaviour', '/guide/blocks'],
+  ['Countdown in email', '/guide/countdown'],
   ['Localization and RTL', '/guide/localization'],
 ] as const;
 

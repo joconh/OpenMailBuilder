@@ -199,22 +199,18 @@ describe('countdown block UI', () => {
     expect(countdownBlock(editor).color).toBe('#0f766e');
     expect(wrapper.find('[data-testid="brand-state-countdown-color"]').text()).toBe('Inherited');
 
+    // The email states the deadline; units and labels apply to the canvas and a timer image.
     const html = editor.exportHtml();
-    expect(html).toContain('role="timer"');
+    expect(html).toMatch(/Ends .+ UTC<\/div>/);
     expect(html).toContain('data-omb-countdown-units="hours,minutes"');
-    expect(html).toContain('>H</div>');
-    expect(html).toContain('>M</div>');
     expect(html).toContain('font-weight:800');
-    expect(html).toContain('letter-spacing:1px');
-    expect(html).toMatch(/\d+ H, \d+ M/);
-    expect(editor.exportText()).toMatch(/\d+ H, \d+ M/);
+    expect(editor.exportText()).toMatch(/Ends .+ UTC/);
 
     await wrapper.find('[data-testid="preview-btn"]').trigger('click');
     await nextTick();
     const srcdoc = wrapper.find('[data-testid="preview-frame"]').attributes('srcdoc') ?? '';
-    expect(srcdoc).toContain('role="timer"');
+    expect(srcdoc).toMatch(/Ends .+ UTC<\/div>/);
     expect(srcdoc).toContain('data-omb-countdown-units="hours,minutes"');
-    expect(srcdoc).toContain('>H</div>');
     await wrapper.find('[data-testid="modal-close"]').trigger('click');
 
     await wrapper.find('[data-testid="rows-tab"]').trigger('click');

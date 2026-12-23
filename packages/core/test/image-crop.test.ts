@@ -190,7 +190,8 @@ describe('image crop rendering', () => {
     expect(html).toContain(
       'style="display:inline-block;vertical-align:top;max-width:100%;width:80%;overflow:hidden;aspect-ratio:1.7778;border-radius:12px;"',
     );
-    expect(html).toContain('width="80"');
+    // A pixel width for Outlook, not the 80 percent.
+    expect(html).toMatch(/<img [^>]*width="[3-5]\d\d"/);
     expect(html).toContain('height:100%;');
     expect(html).toContain('object-fit:cover;object-position:20% 80%;');
     expect(html).toContain('transform:scale(2);transform-origin:20% 80%;');
@@ -244,7 +245,7 @@ describe('image crop audit', () => {
       auditDesign(valid)
         .map((issue) => issue.code)
         .filter((code) => code.includes('image-crop')),
-    ).toEqual([]);
+    ).toEqual(['image-crop-not-saved']);
 
     const invalid = designWithImage({
       crop: {

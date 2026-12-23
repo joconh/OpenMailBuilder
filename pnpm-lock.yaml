@@ -85,6 +85,12 @@ importers:
         specifier: 1.6.4
         version: 1.6.4(@algolia/client-search@5.68.0)(@types/node@26.6.12)(lightningcss@1.33.0)(postcss@8.5.35)(search-insights@2.17.3)(typescript@6.0.3)
 
+  examples/countdown-server:
+    dependencies:
+      gifenc:
+        specifier: 1.0.3
+        version: 1.0.3
+
   packages/core:
     devDependencies:
       '@vitest/coverage-v8':
@@ -1431,6 +1437,9 @@ packages:
 
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
+
+  gifenc@1.0.3:
+    resolution: {integrity: sha512-xdr6AdrfGBcfzncONUOlXMBuc5wJDtOueE3c5rdG0oNgtINLD+f2iFZltrBRZYzACRbKr+mSVU/x98zv2u3jmw==}
 
   glob-parent@6.0.2:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
@@ -3605,6 +3614,8 @@ snapshots:
     optional: true
 
   function-bind@1.1.2: {}
+
+  gifenc@1.0.3: {}
 
   glob-parent@6.0.2:
     dependencies:

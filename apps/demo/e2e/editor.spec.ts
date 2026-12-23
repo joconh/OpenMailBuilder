@@ -2113,6 +2113,56 @@ test('edits image crop, focal point and zoom in canvas, preview and export', asy
   await page.getByTestId('modal-close').click();
 });
 
+test('saves a real cropped copy and uses it in the email', async ({ page }) => {
+  await newDesign(page);
+  await page.getByTestId('palette-image').click();
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2000;
+    canvas.height = 1000;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#dc2626';
+    context.fillRect(0, 0, 1000, 1000);
+    context.fillStyle = '#2563eb';
+    context.fillRect(1000, 0, 1000, 1000);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await page.getByTestId('prop-image-file').setInputFiles({
+    name: 'two-colors.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  });
+  await page.getByTestId('prop-image-crop-ratio').selectOption('1');
+  await page.getByTestId('prop-image-crop-focal-x').evaluate((element) => {
+    (element as HTMLInputElement).value = '100';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.getByTestId('crop-status')).toContainText('Not saved');
+  await page.getByTestId('prop-image-crop-save').click();
+  await expect(page.getByTestId('crop-status')).toContainText('Cropped image saved');
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).not.toContain('object-fit');
+  const src = /<img src="(data:image\/png;base64,[^"]+)"/.exec(html)![1]!;
+  // The right-hand (blue) half, cut square.
+  const cut = await page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return {
+      square: image.width === image.height,
+      left: Array.from(context.getImageData(2, 2, 1, 1).data.slice(0, 3)),
+    };
+  }, src);
+  expect(cut).toEqual({ square: true, left: [37, 99, 235] });
+});
+
 test('keeps image crop controls localized, keyboard operable and dark/RTL friendly', async ({ page }) => {
   await page.goto('/?locale=es');
   await expect(page.getByTestId('email-editor')).toBeVisible();
@@ -2235,29 +2285,24 @@ test('adds countdown blocks with live preview, styling and HTML/text/JSON export
 
   await page.getByTestId('preview-btn').click();
   const srcdoc = await page.getByTestId('preview-frame').getAttribute('srcdoc');
-  expect(srcdoc).toContain('role="timer"');
+  // Mail apps cannot tick, so the email states the deadline.
+  expect(srcdoc).toMatch(/Ends .+ UTC<\/div>/);
   expect(srcdoc).toContain('data-omb-countdown-units="days,hours"');
-  expect(srcdoc).toContain('>D</div>');
   expect(srcdoc).toContain('letter-spacing:1px');
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('export-html-btn').click();
   const html = await viewerText(page, 'export-html-code');
-  expect(html).toContain('role="timer"');
+  expect(html).toMatch(/Ends .+ UTC<\/div>/);
   expect(html).toContain('data-omb-countdown-state="active"');
   expect(html).toContain('data-omb-countdown-units="days,hours"');
-  expect(html).toContain('aria-label=');
-  expect(html).toContain('>D</div>');
-  expect(html).toContain('>H</div>');
   expect(html).toContain('font-weight:800');
   expect(html).toContain('letter-spacing:1px');
-  expect(html).toContain('background-color:#f8fafc');
-  expect(html).toContain('border:1px solid #333333');
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('export-text-btn').click();
   const text = await viewerText(page, 'export-text-code');
-  expect(text).toMatch(/\d+ D, \d+ H/);
+  expect(text).toMatch(/Ends .+ UTC/);
   await page.getByTestId('modal-close').click();
 
   await page.getByTestId('prop-countdown-completed').fill('Offer expired');

@@ -244,3 +244,53 @@ export function validateCountdownUnits(value: unknown, path = 'countdown.units')
     seen.add(unit);
   });
 }
+
+export const DEFAULT_COUNTDOWN_DEADLINE_TEXT = 'Ends {date}';
+
+function formatUtc(time: Date, lang: string): string {
+  const date = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const clock = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  return `${date.format(time)}, ${clock.format(time)} UTC`;
+}
+
+/** The deadline as a sentence. Unlike remaining time, it never goes out of date. */
+export function countdownDeadlineText(
+  block: Pick<CountdownBlock, 'targetDate' | 'deadlineText'>,
+  lang = 'en',
+): string {
+  const time = parseCountdownTarget(block.targetDate);
+  if (time === null) return '';
+  let date: string;
+  try {
+    date = formatUtc(time, lang);
+  } catch {
+    date = formatUtc(time, 'en');
+  }
+  const template = block.deadlineText?.trim() || DEFAULT_COUNTDOWN_DEADLINE_TEXT;
+  return template.replaceAll('{date}', date);
+}
+
+/** Keep only https timer addresses, plus local ones for development. */
+export function resolveCountdownImageUrl(value?: string): string {
+  const url = value?.trim() ?? '';
+  return /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)[^\s"'<>]*$/i.test(url) ? url : '';
+}
+
+/** Fill the timer address for one countdown; every value is URL-encoded. */
+export function countdownImageSrc(
+  template: string,
+  block: Pick<CountdownBlock, 'targetDate' | 'units' | 'color' | 'labelColor' | 'cellBackgroundColor'>,
+): string {
+  const time = parseCountdownTarget(block.targetDate);
+  if (time === null) return '';
+  const values: Record<string, string> = {
+    target: new Date(time).toISOString(),
+    units: resolveCountdownUnits(block.units).join(','),
+    color: block.color,
+    labelColor: block.labelColor || block.color,
+    background: block.cellBackgroundColor ?? '',
+  };
+  return template.replace(/\{(target|units|color|labelColor|background)\}/g, (_, key: string) =>
+    encodeURIComponent(values[key]!),
+  );
+}

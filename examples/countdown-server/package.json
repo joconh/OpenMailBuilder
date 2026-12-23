@@ -1,0 +1,17 @@
+{
+  "name": "@openmailbuilder/example-countdown-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example server that draws the live countdown image used in emails",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/handler.test.mjs"
+  },
+  "dependencies": {
+    "gifenc": "1.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

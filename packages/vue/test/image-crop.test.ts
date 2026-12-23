@@ -75,7 +75,7 @@ describe('image crop and focal point controls', () => {
     expect(html).toContain('object-fit:contain;object-position:25% 75%;');
     expect(html).toContain('transform:scale(2);transform-origin:25% 75%;');
     expect(editor.audit().map((issue) => issue.code).filter((code) => code.includes('image-crop'))).toEqual(
-      [],
+      ['image-crop-not-saved'],
     );
 
     const roundTrip = parseDesignJson(editor.exportJson());

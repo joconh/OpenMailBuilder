@@ -365,17 +365,10 @@ describe('countdown rendering, plain text and audit', () => {
     expect(html).toContain(`data-omb-countdown="${FUTURE}"`);
     expect(html).toContain('data-omb-countdown-state="active"');
     expect(html).toContain('data-omb-countdown-units="days,hours,minutes,seconds"');
-    expect(html).toContain('role="timer"');
-    expect(html).toContain('aria-label="01 Tage &lt;b&gt;, 01 Stunden, 02 Minuten, 03 Sekunden"');
-    expect(html).toContain('>01</div>');
-    expect(html).toContain('>02</div>');
-    expect(html).toContain('>03</div>');
-    expect(html).toContain('>Tage &lt;b&gt;</div>');
-    expect(html).toContain('background-color:#f1f5f9');
-    expect(html).toContain('bgcolor="#f1f5f9"');
-    expect(html).toContain('border:1px solid #cbd5e1');
-    expect(html).toContain('border-radius:8px');
-    expect(html).toContain('padding:10px 14px');
+    expect(html).toContain('Ends ');
+    expect(html).toContain(' UTC</div>');
+    expect(html).not.toContain('Tage &lt;b&gt;');
+    expect(html).not.toContain('>03</div>');
   });
 
   it('renders countdown styles, direction, hidden labels and sanitized inputs', () => {
@@ -408,18 +401,12 @@ describe('countdown rendering, plain text and audit', () => {
     expect(html).toContain('direction:rtl;');
     expect(html).toContain('letter-spacing:1.5px');
     expect(html).toContain('background-color:#f8fafc');
-    expect(html).toContain('background-color:#333333');
-    expect(html).toContain('border:1px solid #444444');
-    expect(html).toContain('padding:6px 10px');
-    expect(html).toContain('padding:0 6px');
-    expect(html).toContain('font-size:20px');
+    expect(html).toContain('font-size:14px');
     expect(html).toContain('font-weight:800');
     expect(html).toContain('line-height:28px');
     expect(html).toContain('font-family:Georgia, serif');
-    expect(html).toContain('aria-label="01 Days, 03 Seconds"');
-    expect(html).not.toContain('>Days</div>');
-    expect(html).not.toContain('padding-top:4px');
-    expect(html).not.toContain('border-radius:8px');
+    // Cell styles belong to the timer; the deadline line has no cells.
+    expect(html).not.toContain('#333333');
 
     const unsafe = renderEmailHtml(
       designWithBlock({
@@ -476,7 +463,7 @@ describe('countdown rendering, plain text and audit', () => {
       daysLabel: 'Tage',
       completedText: 'Expired!',
     });
-    expect(renderEmailText(design, { now: NOW })).toBe('01 Tage, 03 Seconds');
+    expect(renderEmailText(design, { now: NOW })).toMatch(/^Ends .+ UTC$/);
     expect(renderEmailText(design, { now: '2030-02-01T00:00:00Z' })).toBe('Expired!');
 
     const editor = new Editor({ idGenerator: (prefix) => `${prefix}-1` });
@@ -488,11 +475,10 @@ describe('countdown rendering, plain text and audit', () => {
       daysLabel: 'Tage',
       completedText: 'Expired!',
     });
-    expect(editor.exportHtml({ now: NOW })).toContain('role="timer"');
-    expect(editor.exportHtml({ now: NOW })).toContain('aria-label="01 Tage, 03 Seconds"');
+    expect(editor.exportHtml({ now: NOW })).toMatch(/Ends .+ UTC<\/div>/);
     expect(editor.exportHtml({ now: NOW })).toContain('data-omb-countdown-state="active"');
     expect(editor.exportHtml({ now: FUTURE })).toContain('role="status"');
-    expect(editor.exportText({ now: NOW })).toBe('01 Tage, 03 Seconds');
+    expect(editor.exportText({ now: NOW })).toMatch(/^Ends .+ UTC$/);
     expect(editor.exportText({ now: FUTURE })).toBe('Expired!');
 
     const json = editor.exportJson();

@@ -1,3 +1,4 @@
+import { imageCropKey, imagePixelWidth } from './image-crop.js';
 import { safeImageUrl } from './entities.js';
 import { resolveVideoThumbnailForHref } from './video.js';
 import { auditDesign } from './audit.js';
@@ -739,6 +740,7 @@ export class Editor {
       customRenderers: this.customRenderers(),
       customTools: this.listTools(),
       assetBaseUrl: this.config.assetBaseUrl,
+      countdownImageUrl: this.config.countdownImageUrl,
       ...options,
       displayMode: options.displayMode ?? this.getDisplayMode(),
     });
@@ -1251,6 +1253,41 @@ export class Editor {
 
   async deleteTemplate(templateId: string): Promise<void> {
     await this.requireTemplateStore().remove(templateId);
+  }
+
+  hasImageCropper(): boolean {
+    return Boolean(
+      this.options.imageCropper &&
+        this.options.imageUploader &&
+        this.config.restrictions.allowImageUpload !== false,
+    );
+  }
+
+  /**
+   * Cut a real copy of a cropped image, upload it and remember it on the block.
+   * Returns `false` if there is nothing to cut or the block changed meanwhile.
+   */
+  async bakeImageCrop(blockId: string): Promise<boolean> {
+    const cropper = this.options.imageCropper;
+    if (!cropper || !this.hasImageCropper()) throw new Error('No image cropper configured');
+    const current = () => {
+      const block = findBlock(this.state.design, blockId)?.block;
+      if (block?.type !== 'image') return null;
+      const key = imageCropKey(this.state.design, block);
+      return key ? { block, key } : null;
+    };
+    const before = current();
+    if (!before) return false;
+    const { block, key } = before;
+    const { blob, width, height } = await cropper.crop(block.src, {
+      frameWidth: imagePixelWidth(this.state.design, block),
+      ...(block.height && block.height > 0 ? { frameHeight: block.height } : {}),
+      crop: block.crop!,
+    });
+    const { url } = await this.uploadImage(blob);
+    if (current()?.key !== key) return false;
+    this.updateBlock(blockId, { croppedImage: { src: url, key, width, height } });
+    return true;
   }
 
   /** The provider's thumbnail for a video link, falling back to the offline default. */

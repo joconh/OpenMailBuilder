@@ -1,3 +1,4 @@
+import { resolveCountdownImageUrl } from './countdown.js';
 import { resolveAssetBaseUrl } from './social-icons.js';
 import { applyBrandToBlock, applyBrandToDesign, applyBrandToRow, DEFAULT_BRAND_KIT, resolveBrandKit } from './brand.js';
 import type {
@@ -452,6 +453,16 @@ export const EDITOR_MESSAGES_EN: EditorMessages = {
   countdownMinutesLabel: "Minutes label",
   countdownSecondsLabel: "Seconds label",
   countdownCompletedText: "Completed message",
+  countdownDeadlineText: "Deadline text",
+  countdownEmailText: "Emails show the date, because remaining time would not update.",
+  countdownEmailImage: "Emails show a live timer image, with the date as its text.",
+  saveCroppedImage: "Save cropped image",
+  croppedImageSaving: "Saving…",
+  croppedImageSaved: "Cropped image saved.",
+  croppedImageOutdated: "Not saved: Outlook would show a different crop.",
+  croppedImageFailed: "Could not save the cropped image.",
+  croppedImageDataUrl: "This copy is stored inside the email, which Gmail does not show. Use an image uploader that returns a web address.",
+  croppedImageGif: "A cropped copy of a GIF does not animate.",
   countdownCompletedPlaceholder: "Shown after the target date passes",
   countdownNumberColor: "Number color",
   countdownLabelColor: "Label color",
@@ -1236,6 +1247,16 @@ export const EDITOR_MESSAGES_ES: EditorMessages = {
   countdownMinutesLabel: "Etiqueta de minutos",
   countdownSecondsLabel: "Etiqueta de segundos",
   countdownCompletedText: "Mensaje al finalizar",
+  countdownDeadlineText: "Texto de la fecha límite",
+  countdownEmailText: "El correo muestra la fecha, porque el tiempo restante no se actualizaría.",
+  countdownEmailImage: "El correo muestra una imagen de cuenta atrás en vivo, con la fecha como texto.",
+  saveCroppedImage: "Guardar imagen recortada",
+  croppedImageSaving: "Guardando…",
+  croppedImageSaved: "Imagen recortada guardada.",
+  croppedImageOutdated: "Sin guardar: Outlook mostraría otro recorte.",
+  croppedImageFailed: "No se pudo guardar la imagen recortada.",
+  croppedImageDataUrl: "Esta copia se guarda dentro del correo y Gmail no la muestra. Usa un cargador de imágenes que devuelva una dirección web.",
+  croppedImageGif: "La copia recortada de un GIF no se anima.",
   countdownCompletedPlaceholder: "Se muestra después de la fecha de destino",
   countdownNumberColor: "Color de los números",
   countdownLabelColor: "Color de las etiquetas",
@@ -1690,6 +1711,7 @@ export function resolveEditorConfiguration(config: EditorConfiguration = {}): Re
   return {
     theme,
     assetBaseUrl: resolveAssetBaseUrl(config.assetBaseUrl),
+    countdownImageUrl: resolveCountdownImageUrl(config.countdownImageUrl),
     branding: clone(config.branding ?? {}),
     fonts: normalizeFonts(config.fonts),
     colorGroups: clone(config.colorGroups ?? []).map((group) => ({

@@ -1,5 +1,5 @@
 import { DesignValidationError } from './errors.js';
-import type { ImageCrop, ImageCropFit } from './types.js';
+import type { Block, Design, ImageBlock, ImageCrop, ImageCropFit, ImageCropSpec } from './types.js';
 
 export const IMAGE_CROP_FITS: ReadonlyArray<ImageCropFit> = ['cover', 'contain'];
 
@@ -152,4 +152,92 @@ export function imageCropImageCss(crop: unknown): string {
     css += `transform:scale(${cropCssNumber(resolved.zoom)});transform-origin:${focal};`;
   }
   return css;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Work out which part of an image the CSS crop shows, and where it lands in a
+ * copy at twice the display size (less if the image is too small for that).
+ */
+export function planImageCrop(
+  natural: { width: number; height: number },
+  spec: ImageCropSpec,
+): { width: number; height: number; source: Rect; target: Rect } {
+  const crop = resolveImageCrop(spec.crop) ?? {
+    fit: DEFAULT_IMAGE_CROP_FIT,
+    focalX: DEFAULT_IMAGE_FOCAL_X,
+    focalY: DEFAULT_IMAGE_FOCAL_Y,
+    zoom: DEFAULT_IMAGE_CROP_ZOOM,
+    aspectRatio: undefined,
+  };
+  const frameWidth = spec.frameWidth;
+  const frameHeight =
+    spec.frameHeight ?? frameWidth / (crop.aspectRatio ?? natural.width / natural.height);
+  const scale = (crop.fit === 'cover' ? Math.max : Math.min)(
+    frameWidth / natural.width,
+    frameHeight / natural.height,
+  );
+  // Position and size of the whole image relative to the frame, as object-fit,
+  // object-position and a transform around the focal point would draw it.
+  const place = (frame: number, size: number, focal: number) => {
+    const origin = frame * (focal / 100);
+    const offset = (frame - size * scale) * (focal / 100);
+    const start = origin + crop.zoom * (offset - origin);
+    const length = size * scale * crop.zoom;
+    const from = Math.max(0, start);
+    const visible = Math.min(frame, start + length) - from;
+    const perPixel = length / size;
+    return { from, visible, source: (from - start) / perPixel, sourceSize: visible / perPixel };
+  };
+  const x = place(frameWidth, natural.width, crop.focalX);
+  const y = place(frameHeight, natural.height, crop.focalY);
+  const output = Math.min(2, x.sourceSize / x.visible);
+  const round = Math.round;
+  return {
+    width: round(frameWidth * output),
+    height: round(frameHeight * output),
+    source: { x: round(x.source), y: round(y.source), width: round(x.sourceSize), height: round(y.sourceSize) },
+    target: { x: round(x.from * output), y: round(y.from * output), width: round(x.visible * output), height: round(y.visible * output) },
+  };
+}
+
+/** Width in pixels at which an image or video is shown on a wide screen. */
+export function imagePixelWidth(design: Design, block: Block): number {
+  const percent = ('width' in block ? block.width : undefined) ?? 100;
+  const padding = 'padding' in block ? block.padding : undefined;
+  let available = design.body.contentWidth;
+  for (const row of design.rows) {
+    const column = row.columns.find((candidate) => candidate.blocks.some((item) => item.id === block.id));
+    if (!column) continue;
+    available =
+      ((available - row.padding.left - row.padding.right) * column.width) / 100 -
+      column.padding.left -
+      column.padding.right;
+    break;
+  }
+  if (padding) available -= padding.left + padding.right;
+  return Math.max(1, Math.floor((available * percent) / 100));
+}
+
+/** Short stand-in for an address, which may be a data URL megabytes long (FNV-1a). */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
+}
+
+/** Changes whenever a saved crop would no longer match the block; `null` without a crop. */
+export function imageCropKey(design: Design, block: ImageBlock): string | null {
+  const crop = resolveImageCrop(block.crop);
+  if (!crop) return null;
+  const fixed = block.height && block.height > 0 ? [block.height, imagePixelWidth(design, block)] : 0;
+  return JSON.stringify([fingerprint(block.src), crop.aspectRatio ?? 0, crop.fit, crop.focalX, crop.focalY, crop.zoom, fixed]);
 }

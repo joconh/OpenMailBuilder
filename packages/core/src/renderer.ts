@@ -1,3 +1,5 @@
+import { countdownDeadlineText, countdownImageSrc, resolveCountdownImageUrl } from './countdown.js';
+import { imageCropKey, imagePixelWidth } from './image-crop.js';
 import { backgroundCss, backgroundImageAttr, sanitizeCssColor } from './backgrounds.js';
 import { resolveButtonIcon } from './button-icons.js';
 import { countdownBlockState } from './countdown.js';
@@ -104,12 +106,26 @@ function renderText(block: Extract<Block, { type: 'text' }>, body: Design['body'
   );
 }
 
-function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['body']): string {
+function renderImage(block: Extract<Block, { type: 'image' }>, design: Design): string {
+  const body = design.body;
   const src = escapeAttr(block.src);
+  const pixelWidth = imagePixelWidth(design, block);
+  const saved = block.croppedImage;
+  const savedSrc = saved && saved.key === imageCropKey(design, block) ? safeImageUrl(saved.src) : '';
   const href = safeLinkUrl(block.href);
   const crop = resolveImageCrop(block.crop);
   let content: string;
-  if (crop) {
+  if (savedSrc && savedSrc !== '#') {
+    // Already cut to shape, so no CSS that a mail app could ignore.
+    const fixed = block.height && block.height > 0 ? ` height="${Math.round(block.height)}"` : '';
+    const img =
+      `<img src="${escapeAttr(savedSrc)}" alt="${escapeAttr(block.alt)}" width="${pixelWidth}"${fixed} ` +
+      `style="display:inline-block;border:0;outline:none;text-decoration:none;max-width:100%;height:auto;` +
+      `width:${block.width}%;${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
+    content = href
+      ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="text-decoration:none;">${img}</a>`
+      : img;
+  } else if (crop) {
     const explicitHeight = Boolean(block.height && block.height > 0);
     const imgHeight = explicitHeight
       ? `height:${block.height}px;`
@@ -118,7 +134,7 @@ function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['bod
         : 'height:auto;';
     const radius = block.borderRadius ? `border-radius:${block.borderRadius}px;` : '';
     const img =
-      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
+      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${pixelWidth}" ` +
       `style="display:block;border:0;outline:none;text-decoration:none;max-width:100%;width:100%;` +
       `${imgHeight}${imageCropImageCss(block.crop)}${radius}" />`;
     const frame =
@@ -130,7 +146,7 @@ function renderImage(block: Extract<Block, { type: 'image' }>, body: Design['bod
   } else {
     const imgHeight = block.height && block.height > 0 ? `height:${block.height}px;object-fit:cover;` : 'height:auto;';
     const img =
-      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${Math.round(block.width)}" ` +
+      `<img src="${src}" alt="${escapeAttr(block.alt)}" width="${pixelWidth}" ` +
       `style="display:inline-block;border:0;outline:none;text-decoration:none;max-width:100%;${imgHeight}` +
       `width:${block.width}%;${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
     content = href
@@ -249,6 +265,7 @@ function renderSocial(
 function renderVideo(
   block: Extract<Block, { type: 'video' }>,
   { assetBaseUrl, inlineStyles }: RenderEmailOptions,
+  pixelWidth: number,
 ): string {
   const thumb = resolveVideoThumbnail(block);
   const href = safeLinkUrl(block.href);
@@ -262,7 +279,7 @@ function renderVideo(
   const ratioStyle = block.aspectRatio && block.aspectRatio !== 'auto' ? `aspect-ratio:${block.aspectRatio};object-fit:cover;` : '';
   const img =
     `<img src="${escapeAttr(thumb)}" alt="${escapeAttr(block.thumbnailAlt)}" ` +
-    `width="${Math.round(block.width)}" style="display:block;border:0;outline:none;text-decoration:none;` +
+    `width="${pixelWidth}" style="display:block;border:0;outline:none;text-decoration:none;` +
     `max-width:100%;${heightStyle ? heightStyle : `height:auto;`}width:100%;${ratioStyle}` +
     `${block.borderRadius ? `border-radius:${block.borderRadius}px;` : ''}" />`;
   const image = href
@@ -397,27 +414,13 @@ function renderCountdown(
   const font = resolvedFontFamily(block.fontFamily, body.fontFamily);
   const numberColor =
     sanitizeCssColor(block.color) || sanitizeCssColor(body.textColor) || '#1e293b';
-  const labelColor = sanitizeCssColor(block.labelColor) || numberColor;
-  const cellBackground = sanitizeCssColor(block.cellBackgroundColor);
-  const cellBorder = sanitizeCssColor(block.cellBorderColor);
-  const radius =
-    block.cellBorderRadius !== undefined && block.cellBorderRadius > 0
-      ? block.cellBorderRadius
-      : 0;
-  const cellPadding = block.cellPadding !== undefined ? block.cellPadding : 10;
-  const gap = block.cellGap !== undefined ? block.cellGap : 8;
   const fontWeight = block.fontWeight !== undefined ? block.fontWeight : 700;
-  const labelFontWeight =
-    block.labelFontWeight !== undefined ? block.labelFontWeight : 600;
-  const labelFontSize = block.labelFontSize !== undefined ? block.labelFontSize : 12;
   const metadata =
     `data-omb-countdown="${escapeAttr(block.targetDate)}" ` +
     `data-omb-countdown-state="${state.expired ? 'expired' : 'active'}"` +
     (state.segments.length
       ? ` data-omb-countdown-units="${state.segments.map((segment) => segment.unit).join(',')}"`
       : '');
-  const ariaLabel = state.expired ? state.completedText : state.text;
-  const ariaAttr = ariaLabel ? ` aria-label="${escapeAttr(ariaLabel)}"` : '';
   const wrapperStyle =
     `padding:${pad(block.padding)};${bg(block.backgroundColor, block)}${borderCss(block)}` +
     `text-align:${align};font-family:${font};${directionCss(block.direction)}` +
@@ -427,38 +430,19 @@ function renderCountdown(
       `font-family:${font};font-size:${block.fontSize}px;${lineHeightCss(block.lineHeight, '')}` +
       `font-weight:${fontWeight};color:${numberColor};`;
     return (
-      `<div${directionAttribute(block.direction)} ${metadata} role="status"${ariaAttr} style="${wrapperStyle}">` +
+      `<div${directionAttribute(block.direction)} ${metadata} role="status" aria-label="${escapeAttr(state.completedText)}" style="${wrapperStyle}">` +
       `<div style="${completedStyle}">${escapeHtml(state.completedText)}</div></div>`
     );
   }
-  const showLabels = block.showLabels !== false;
-  const cells = state.segments
-    .map((segment) => {
-      const cellStyle =
-        `padding:${cellPadding}px ${cellPadding + 4}px;text-align:center;` +
-        `${cellBackground ? `background-color:${escapeAttr(cellBackground)};` : ''}` +
-        `${cellBorder ? `border:1px solid ${escapeAttr(cellBorder)};` : ''}` +
-        `${radius > 0 ? `border-radius:${radius}px;` : ''}`;
-      const bgAttr = cellBackground ? ` bgcolor="${escapeAttr(cellBackground)}"` : '';
-      const digits =
-        `<div style="font-family:${font};font-size:${block.fontSize}px;` +
-        `${lineHeightCss(block.lineHeight, '')}font-weight:${fontWeight};color:${numberColor};">` +
-        `${escapeHtml(segment.value)}</div>`;
-      const label = showLabels
-        ? `<div style="padding-top:4px;font-family:${font};font-size:${labelFontSize}px;line-height:1.2;` +
-          `font-weight:${labelFontWeight};color:${labelColor};">${escapeHtml(segment.label)}</div>`
-        : '';
-      return (
-        `<td style="padding:0 ${gap / 2}px;vertical-align:top;">` +
-        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>` +
-        `<td align="center"${bgAttr} style="${cellStyle}">${digits}${label}</td></tr></table></td>`
-      );
-    })
-    .join('');
-  const table = cells
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;border-collapse:separate;border-spacing:0;"><tr>${cells}</tr></table>`
-    : '';
-  return `<div${directionAttribute(block.direction)} ${metadata} role="timer"${ariaAttr} style="${wrapperStyle}">${table}</div>`;
+  const deadline = countdownDeadlineText(block, options.lang?.trim() || body.lang?.trim() || 'en');
+  const template = resolveCountdownImageUrl(options.countdownImageUrl);
+  const timer = template ? countdownImageSrc(template, block) : '';
+  // Remaining time would be frozen at export, so show a live image or the date.
+  const content = timer
+    ? `<img src="${escapeAttr(timer)}" alt="${escapeAttr(deadline)}" style="display:inline-block;border:0;outline:none;max-width:100%;height:auto;" />`
+    : `<div style="font-family:${font};font-size:${Math.max(14, Math.round(block.fontSize * 0.6))}px;` +
+      `${lineHeightCss(block.lineHeight, '')}font-weight:${fontWeight};color:${numberColor};">${escapeHtml(deadline)}</div>`;
+  return `<div${directionAttribute(block.direction)} ${metadata} style="${wrapperStyle}">${content}</div>`;
 }
 
 function renderCard(
@@ -615,7 +599,7 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       html = renderText(block, design.body);
       break;
     case 'image':
-      html = renderImage(block, design.body);
+      html = renderImage(block, design);
       break;
     case 'button':
       html = renderButton(block, design.body);
@@ -633,7 +617,7 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       html = renderSocial(block, design.body, options.assetBaseUrl);
       break;
     case 'video':
-      html = renderVideo(block, options);
+      html = renderVideo(block, options, imagePixelWidth(design, block));
       break;
     case 'menu':
       html = renderMenu(block, design.body);

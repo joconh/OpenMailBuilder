@@ -20,6 +20,7 @@ import {
   isImageCropFit,
   isImageCropFocalPoint,
   isImageCropZoom,
+  imageCropKey,
 } from './image-crop.js';
 import { htmlToPlainText } from './html.js';
 import { sanitizeRichHtml } from './sanitize.js';
@@ -492,7 +493,7 @@ function cardsIssues(
   return issues;
 }
 
-function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[] {
+function blockIssues(block: Block, rowId: string, columnId: string, design: Design): AuditIssue[] {
   const issues: AuditIssue[] = [];
   const add = (issue: Omit<AuditIssue, 'rowId' | 'columnId' | 'blockId'>) => {
     issues.push({ ...issue, rowId, columnId, blockId: block.id });
@@ -516,7 +517,19 @@ function blockIssues(block: Block, rowId: string, columnId: string): AuditIssue[
       if (isUnsafeUrl(block.href)) {
         add({ code: 'unsafe-link', severity: 'error', message: 'Image link uses an unsafe URL' });
       }
-      for (const issue of imageCropIssues(block.crop)) add(issue);
+      {
+        const cropIssues = imageCropIssues(block.crop);
+        for (const issue of cropIssues) add(issue);
+        // An invalid crop is reported on its own.
+        const key = cropIssues.length ? null : imageCropKey(design, block);
+        if (key && block.croppedImage?.key !== key) {
+          add({
+            code: 'image-crop-not-saved',
+            severity: 'warning',
+            message: 'Save the cropped image so Outlook shows the same crop',
+          });
+        }
+      }
       break;
     case 'button':
       if (isMissingLink(block.href)) {
@@ -653,7 +666,7 @@ export function auditDesign(design: Design, options: AuditOptions = {}): AuditIs
             blockId: block.id,
           }),
         );
-        issues.push(...blockIssues(block, row.id, column.id));
+        issues.push(...blockIssues(block, row.id, column.id, design));
         if (block.type === 'custom') {
           const tool = tools.get(block.name);
           if (tool) {

@@ -7,6 +7,7 @@ import {
   validateDesignName,
   validateMediaFile,
   parseVideoUrl,
+  planImageCrop,
   type Design,
   type DesignLibraryItem,
   type DesignLibraryPort,
@@ -14,6 +15,8 @@ import {
   type DesignStorePort,
   type DesignVersion,
   type ImageUploadPort,
+  type ImageCropperPort,
+  type ImageCropSpec,
   type MediaAsset,
   type MediaDimensionLimits,
   type MediaLibraryPort,
@@ -694,5 +697,49 @@ export class BrowserVideoThumbnailResolver implements VideoThumbnailPort {
     } catch {
       return null;
     }
+  }
+}
+
+export interface BrowserImageCropperOptions {
+  loadImage?: (src: string) => Promise<HTMLImageElement>;
+  createCanvas?: () => HTMLCanvasElement;
+}
+
+function loadCopyableImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    // Without CORS permission the canvas could not be read back.
+    image.crossOrigin = 'anonymous';
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Image failed to load'));
+    image.src = src;
+  });
+}
+
+/** Cuts cropped copies of images on a canvas. */
+export class BrowserImageCropper implements ImageCropperPort {
+  constructor(private readonly options: BrowserImageCropperOptions = {}) {}
+
+  async crop(src: string, spec: ImageCropSpec): Promise<{ blob: Blob; width: number; height: number }> {
+    const blocked = 'This image does not allow copying. Upload it first, then crop it.';
+    let image: HTMLImageElement;
+    try {
+      image = await (this.options.loadImage ?? loadCopyableImage)(src);
+    } catch {
+      throw new Error(blocked);
+    }
+    const plan = planImageCrop({ width: image.naturalWidth, height: image.naturalHeight }, spec);
+    const canvas = this.options.createCanvas?.() ?? document.createElement('canvas');
+    canvas.width = plan.width;
+    canvas.height = plan.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Images cannot be cropped in this browser');
+    const { source: from, target: to } = plan;
+    context.drawImage(image, from.x, from.y, from.width, from.height, to.x, to.y, to.width, to.height);
+    // JPEG has no transparency, so it is only used for images that had none.
+    const type = /^data:image\/jpe?g|\.jpe?g($|[?#])/i.test(src) && spec.crop.fit !== 'contain' ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+    if (!blob) throw new Error(blocked);
+    return { blob, width: plan.width, height: plan.height };
   }
 }

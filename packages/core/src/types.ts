@@ -135,6 +135,29 @@ export interface ImageBlock extends ConditionalElement, BoxStyle, LinkBehavior, 
   padding: Padding;
   caption?: string;
   crop?: ImageCrop;
+  /** A real cropped copy for mail apps that ignore CSS cropping. */
+  croppedImage?: CroppedImage;
+}
+
+export interface CroppedImage {
+  src: string;
+  /** Identifies the source and crop settings the copy was cut from. */
+  key: string;
+  width: number;
+  height: number;
+}
+
+/** What to cut from an image. Sizes are the displayed size in the email, in pixels. */
+export interface ImageCropSpec {
+  frameWidth: number;
+  /** Omit to use the crop's aspect ratio, or else the image's own. */
+  frameHeight?: number;
+  crop: ImageCrop;
+}
+
+export interface ImageCropperPort {
+  /** Cut the image at `src` and return the new file with its size. */
+  crop(src: string, spec: ImageCropSpec): Promise<{ blob: Blob; width: number; height: number }>;
 }
 
 export type ButtonIconName =
@@ -343,6 +366,8 @@ export interface CountdownBlock extends ConditionalElement, BoxStyle, Background
   secondsLabel?: string;
   /** Message shown once the target date/time has passed. */
   completedText?: string;
+  /** Line shown in the email in place of a timer. `{date}` is the target in UTC. */
+  deadlineText?: string;
   align: Align;
   color: string;
   labelColor?: string;
@@ -783,6 +808,8 @@ export interface RenderEmailOptions extends ExportOptions {
   now?: number | string | Date;
   /** Folder URL of the logo PNGs used by social and video blocks. */
   assetBaseUrl?: string;
+  /** Address of a live timer image, with `{target}` and color placeholders. */
+  countdownImageUrl?: string;
   /** Preview-only color translation. Exported emails default to `light`. */
   colorScheme?: 'light' | 'dark';
 }
@@ -1296,6 +1323,16 @@ export interface EditorMessages {
   countdownMinutesLabel: string;
   countdownSecondsLabel: string;
   countdownCompletedText: string;
+  countdownDeadlineText: string;
+  countdownEmailText: string;
+  countdownEmailImage: string;
+  saveCroppedImage: string;
+  croppedImageSaving: string;
+  croppedImageSaved: string;
+  croppedImageOutdated: string;
+  croppedImageFailed: string;
+  croppedImageDataUrl: string;
+  croppedImageGif: string;
   countdownCompletedPlaceholder: string;
   countdownNumberColor: string;
   countdownLabelColor: string;
@@ -1702,6 +1739,8 @@ export interface EditorConfiguration {
   brandKit?: Partial<BrandKit>;
   /** Folder URL of the logo PNGs used by social and video blocks. */
   assetBaseUrl?: string;
+  /** Address of a live timer image used by countdown blocks in exported emails. */
+  countdownImageUrl?: string;
 }
 
 export interface ResolvedEditorConfiguration {
@@ -1717,6 +1756,7 @@ export interface ResolvedEditorConfiguration {
   /** Read-only resolved brand defaults from configuration. */
   brandKit: ResolvedBrandKit;
   assetBaseUrl: string;
+  countdownImageUrl: string;
 }
 
 /** Options for `new Editor()`. Every port is optional. */
@@ -1732,6 +1772,8 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
+  /** Cuts cropped copies of images. Needs `imageUploader` to store them. */
+  imageCropper?: ImageCropperPort;
   /** Looks up YouTube and Vimeo thumbnails. */
   videoThumbnails?: VideoThumbnailPort;
   mediaLibrary?: MediaLibraryPort;
