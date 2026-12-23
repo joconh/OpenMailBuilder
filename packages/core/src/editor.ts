@@ -1,3 +1,5 @@
+import { safeImageUrl } from './entities.js';
+import { resolveVideoThumbnailForHref } from './video.js';
 import { auditDesign } from './audit.js';
 import {
   BRAND_KIT_KEYS,
@@ -732,6 +734,7 @@ export class Editor {
     return renderEmailHtml(this.state.design, {
       customRenderers: this.customRenderers(),
       customTools: this.listTools(),
+      assetBaseUrl: this.config.assetBaseUrl,
       ...options,
       displayMode: options.displayMode ?? this.getDisplayMode(),
     });
@@ -1244,6 +1247,18 @@ export class Editor {
 
   async deleteTemplate(templateId: string): Promise<void> {
     await this.requireTemplateStore().remove(templateId);
+  }
+
+  /** The provider's thumbnail for a video link, falling back to the offline default. */
+  async resolveVideoThumbnail(href: string): Promise<string> {
+    const fallback = resolveVideoThumbnailForHref(href);
+    if (!fallback) return '';
+    try {
+      const url = safeImageUrl((await this.options.videoThumbnails?.resolve(href)) ?? '');
+      return url && url !== '#' ? url : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   async uploadImage(file: Blob): Promise<UploadedImage> {

@@ -1100,6 +1100,12 @@ test('formats extended selections without nesting duplicate strong tags', async 
 });
 
 test('supports Unlayer-style link options, built-in social logos and video provider controls', async ({ page }) => {
+  // The logos are served from the deployed demo, so answer those requests from the build.
+  await page.route('https://joconh.github.io/OpenMailBuilder/brand/*', async (route) => {
+    const file = route.request().url().split('/').pop()!;
+    const local = await page.request.get(`/OpenMailBuilder/brand/${file}`);
+    await route.fulfill({ response: local });
+  });
   await newDesign(page);
   await page.getByTestId('palette-button').click();
   await page.getByTestId('prop-button-href').fill('https://example.com/demo');
@@ -1119,21 +1125,32 @@ test('supports Unlayer-style link options, built-in social logos and video provi
   await newDesign(page);
   await page.getByTestId('palette-social').click();
   const social = page.locator('[data-block-type="social"]');
-  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+  await expect(social.locator('img').first()).toHaveAttribute('src', /\/brand\/website\.png$/);
   await page.getByTestId('prop-social-link-network-0').selectOption('email');
   await page.getByTestId('prop-social-icon-only').check();
   await expect(social.locator('a').first()).not.toContainText('Website');
-  await expect(social.locator('img').first()).toHaveAttribute('src', /data:image\/svg\+xml/);
+  await expect(social.locator('img').first()).toHaveAttribute('src', /\/brand\/email\.png$/);
 
   await newDesign(page);
+  await page.route('https://vimeo.com/api/oembed.json?*', (route) =>
+    route.fulfill({
+      json: { thumbnail_url: 'https://i.vimeocdn.com/video/76979871_1280' },
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
   await page.getByTestId('palette-video').click();
   await page.getByTestId('prop-video-href').fill('https://vimeo.com/76979871');
-  await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue('https://vumbnail.com/76979871.jpg');
+  await expect(page.getByTestId('prop-video-thumbnail-src')).toHaveValue(
+    'https://i.vimeocdn.com/video/76979871_1280',
+  );
   await page.getByTestId('prop-video-aspect-ratio').selectOption('16:9');
   await page.getByTestId('prop-video-provider-badge').check();
   await expect(page.locator('[data-block-type="video"] .omb-video-provider-badge')).toBeVisible();
   await page.getByTestId('prop-video-play-size').fill('64');
-  await expect(page.locator('[data-block-type="video"] .omb-video-play')).toHaveCSS('width', '64px');
+  await expect(page.locator('[data-block-type="video"] .omb-video-play-brand')).toHaveCSS(
+    'height',
+    '64px',
+  );
 });
 
 test('manages multiple design drafts with save, rename, duplicate and delete', async ({ page }) => {

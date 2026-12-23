@@ -15,7 +15,8 @@ import {
   safeLinkUrl,
   sanitizeFontFamily,
   sanitizeRichHtml,
-  socialIconDataUrl,
+  socialIconUrl,
+  videoPlayButtonUrl,
   textAlignValue,
   type Block,
   type CustomBlock,
@@ -404,7 +405,7 @@ const socialLinks = computed(() => {
   return block.links
     .map((link, index) => {
       const customIcon = link.iconSrc?.trim() ? safeImageUrl(link.iconSrc) : '';
-      const iconSrc = customIcon && customIcon !== '#' ? customIcon : socialIconDataUrl(link.network);
+      const iconSrc = customIcon && customIcon !== '#' ? customIcon : socialIconUrl(link.network, props.editor.getConfig().assetBaseUrl);
       return {
         key: `${link.network}-${index}`,
         href: safeLinkUrl(link.url),
@@ -488,16 +489,22 @@ const videoProvider = computed(() => {
 const videoBadge = computed(() => {
   const block = videoBlock.value;
   if (!block?.showProviderBadge || videoProvider.value === 'unknown') return '';
-  return socialIconDataUrl(videoProvider.value);
+  return socialIconUrl(videoProvider.value, props.editor.getConfig().assetBaseUrl);
 });
+const videoPlayButton = computed(() =>
+  videoProvider.value === 'unknown'
+    ? ''
+    : videoPlayButtonUrl(videoProvider.value, props.editor.getConfig().assetBaseUrl),
+);
 
 const videoPlayStyle = computed<CSSProperties>(() => {
   const block = videoBlock.value;
   const size = block?.playIconSize && block.playIconSize > 0 ? block.playIconSize : 48;
+  const width = videoPlayButton.value ? Math.round((size * 68) / 48) : size;
   return {
-    width: `${size}px`,
+    width: `${width}px`,
     height: `${size}px`,
-    margin: `-${size / 2}px 0 0 -${size / 2}px`,
+    margin: `-${size / 2}px 0 0 -${width / 2}px`,
     color: block?.playIconColor ?? '#ffffff',
     fontSize: `${Math.max(12, Math.round(size * 0.375))}px`,
     lineHeight: `${size}px`,
@@ -1340,7 +1347,10 @@ onBeforeUnmount(() => {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <template v-if="videoBlock.showPlayIcon !== false">
+          <img v-if="videoPlayButton" :src="videoPlayButton" alt="" class="omb-video-play-brand" :style="videoPlayStyle" draggable="false" />
+          <span v-else class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        </template>
         <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </a>
       <template v-else>
@@ -1350,7 +1360,10 @@ onBeforeUnmount(() => {
           :style="videoImageStyle"
           draggable="false"
         />
-        <span v-if="videoBlock.showPlayIcon !== false" class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        <template v-if="videoBlock.showPlayIcon !== false">
+          <img v-if="videoPlayButton" :src="videoPlayButton" alt="" class="omb-video-play-brand" :style="videoPlayStyle" draggable="false" />
+          <span v-else class="omb-video-play" :style="videoPlayStyle" aria-hidden="true">▶</span>
+        </template>
         <img v-if="videoBadge" :src="videoBadge" alt="" class="omb-video-provider-badge" />
       </template>
     </div>

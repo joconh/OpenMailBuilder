@@ -1,3 +1,4 @@
+import { resolveAssetBaseUrl } from './social-icons.js';
 import { applyBrandToBlock, applyBrandToDesign, applyBrandToRow, DEFAULT_BRAND_KIT, resolveBrandKit } from './brand.js';
 import type {
   Block,
@@ -1686,6 +1687,7 @@ export function resolveEditorConfiguration(config: EditorConfiguration = {}): Re
   const theme = config.theme && THEMES.includes(config.theme) ? config.theme : 'light';
   return {
     theme,
+    assetBaseUrl: resolveAssetBaseUrl(config.assetBaseUrl),
     branding: clone(config.branding ?? {}),
     fonts: normalizeFonts(config.fonts),
     colorGroups: clone(config.colorGroups ?? []).map((group) => ({

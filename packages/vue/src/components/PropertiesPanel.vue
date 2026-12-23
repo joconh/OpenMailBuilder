@@ -1131,18 +1131,26 @@ const cardsNumbers = computed(() => [
   { key: 'buttonBorderRadius' as const, label: messages.value.buttonCornerRadius, min: 0, required: false },
 ]);
 
+// Placeholder and provider images follow the link; anything else was chosen by the user.
+const AUTO_THUMBNAIL = /^https:\/\/(placehold\.co|img\.youtube\.com|i\.ytimg\.com|vumbnail\.com|i\.vimeocdn\.com)\//;
+
 function updateVideoHref(value: string) {
   const current = videoBlock.value;
   if (!current) return;
+  const { id, thumbnailSrc } = current;
   const patch: Record<string, unknown> = { href: value };
-  const autoThumbnail = current.provider === 'custom' ? '' : resolveVideoThumbnailForHref(value);
-  if (
-    autoThumbnail &&
-    (!current.thumbnailSrc.trim() || current.thumbnailSrc.startsWith('https://placehold.co/'))
-  ) {
-    patch.thumbnailSrc = autoThumbnail;
-  }
-  props.editor.updateBlock(current.id, patch, { coalesceKey: `${current.id}:href` });
+  const fallback = current.provider === 'custom' ? '' : resolveVideoThumbnailForHref(value);
+  const replace = !!fallback && (!thumbnailSrc.trim() || AUTO_THUMBNAIL.test(thumbnailSrc));
+  if (replace) patch.thumbnailSrc = fallback;
+  props.editor.updateBlock(id, patch, { coalesceKey: `${id}:href` });
+  if (!replace) return;
+  void props.editor.resolveVideoThumbnail(value).then((url) => {
+    const latest = findBlock(props.editor.getState().design, id)?.block;
+    if (latest?.type !== 'video' || latest.href !== value || latest.thumbnailSrc !== fallback) return;
+    if (url !== fallback) {
+      props.editor.updateBlock(id, { thumbnailSrc: url }, { coalesceKey: `${id}:href` });
+    }
+  });
 }
 
 // The selection can change, or the block be deleted, while an upload runs.

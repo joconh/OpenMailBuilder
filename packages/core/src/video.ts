@@ -31,7 +31,7 @@ export function parseVideoUrl(url: string): ParsedVideoUrl {
     return {
       provider: 'youtube',
       id,
-      thumbnailUrl: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
+      thumbnailUrl: `https://img.youtube.com/vi/${id}/mqdefault.jpg`,
       embedUrl: `https://www.youtube.com/embed/${id}`,
     };
   }

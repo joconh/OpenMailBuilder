@@ -101,7 +101,7 @@ describe('social logos and expanded networks', () => {
     );
     const preview = wrapper.find('[data-block-type="social"]');
     expect(preview.findAll('img').length).toBeGreaterThan(0);
-    expect(preview.find('img').attributes('src')).toContain('data:image/svg+xml');
+    expect(preview.find('img').attributes('src')).toContain('/brand/website.png');
     expect(preview.text()).toContain('Website');
 
     await wrapper.find('[data-testid="prop-social-link-network-0"]').setValue('email');
@@ -122,7 +122,7 @@ describe('social logos and expanded networks', () => {
       ]),
     });
     expect(preview.find('a').text()).not.toContain('Website');
-    expect(preview.find('img').attributes('src')).toContain('data:image/svg+xml;charset=utf-8');
+    expect(preview.find('img').attributes('src')).toContain('/brand/email.png');
 
     await wrapper.find('[data-testid="prop-social-link-icon-0"]').setValue('https://cdn.test/custom.svg');
     await nextTick();

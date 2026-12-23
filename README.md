@@ -28,7 +28,7 @@ A fast, open-source, framework-agnostic email builder with a first-class **Vue 3
 - **Undo / redo** — command history with coalescing for rapid typing; shortcuts for undo, redo, duplicate, delete and save.
 - **Responsive preview** — desktop/mobile canvas widths with automatic mobile switching on narrow windows, plus a sandboxed iframe preview with manual desktop/mobile switching, merge-tag sample data and a dark-mode preview toggle backed by preview-only color translation (`exportHtml({ colorScheme: 'dark' })`; regular exports stay light unless requested).
 - **Email settings & link tools** — preheader text, configurable HTML language, page title priority (export option → body setting → email name); pure link helpers for web/email/phone/SMS/file/special links, validation and UTM parameter building.
-- **Video & social polish** — automatic YouTube/Vimeo URL parsing (auto-fills YouTube thumbnails), email-safe play overlay toggle, link-only video fallback and optional per-network social icon URLs with safe URL handling.
+- **Video & social polish** — automatic YouTube/Vimeo URL parsing, 16:9 provider thumbnails with the provider's play button (shown where the email client supports positioning), link-only video fallback and optional per-network social icon URLs with safe URL handling.
 - **Personalization** — display conditions on rows, columns and blocks (equals, contains, prefixes, numeric comparisons, exists checks), merge-tag modifiers (`uppercase`, `lowercase`, `capitalize`, `trim`, `default`, `before`, `after`), `{{#if}}`/`{{#unless}}`/`{{#each}}` rules in HTML and plain text, and preview sample data for conditions, nested values and JSON arrays/objects.
 - **Clean email export** — table-based HTML with inline styles, a fluid `max-width` container, long-word wrapping, advanced typography and `dir`/alignment attributes when a direction is set, and mobile stacking/side-by-side/order media queries, sanitized with an allowlist-based HTML sanitizer. Optional export options minify output, omit inline `style` attributes, and wrap HTML plus the plain-text alternative in a `multipart/alternative` MIME message; defaults preserve existing output. Merge tags are preserved.
 - **Formatted export viewer** — read-only code viewer with line numbers, highlighted search with previous/next navigation, wrap toggle and exact UTF-8 byte size for HTML, plain text and JSON. Copy and download actions reflect the active export options, including `.eml` download for multipart output.
@@ -51,6 +51,12 @@ See [docs/parity-matrix.md](docs/parity-matrix.md) for the Unlayer/Stripo capabi
 ### Out of scope for v1
 
 AI features, realtime multi-user collaboration, and hosted accounts/backends. All three can be added later behind ports without changing the core.
+
+### Logos and video thumbnails
+
+Social icons and the YouTube/Vimeo play buttons are PNG files, because Gmail and Outlook do not display SVG data URLs. They live in [`apps/demo/public/brand`](apps/demo/public/brand) and load from this project's GitHub Pages site by default. To serve them yourself, copy the folder and set `config.assetBaseUrl` (or `assetBaseUrl` in `renderEmailHtml` options). Recipients load these images from that URL.
+
+`createBrowserEditor` looks up each video's thumbnail through `BrowserVideoThumbnailResolver` (YouTube image host and Vimeo oEmbed). Pass your own `videoThumbnails` port to change that. Without one, `new Editor()` makes no network request.
 
 ## Monorepo layout
 

@@ -770,6 +770,8 @@ export interface RenderEmailOptions extends ExportOptions {
   mergeData?: Record<string, unknown>;
   /** Timestamp used to render countdown blocks. Defaults to the current time. */
   now?: number | string | Date;
+  /** Folder URL of the logo PNGs used by social and video blocks. */
+  assetBaseUrl?: string;
   /** Preview-only color translation. Exported emails default to `light`. */
   colorScheme?: 'light' | 'dark';
 }
@@ -1671,6 +1673,11 @@ export interface EditorRestrictions {
   allowImageUpload?: boolean;
 }
 
+export interface VideoThumbnailPort {
+  /** Resolve the provider's thumbnail for a video link, or `null` when there is none. */
+  resolve(url: string): Promise<string | null>;
+}
+
 export interface EditorConfiguration {
   theme?: EditorTheme;
   branding?: EditorBranding;
@@ -1681,6 +1688,8 @@ export interface EditorConfiguration {
   defaults?: EditorDefaults;
   /** Global brand defaults inherited by new designs, rows and blocks. */
   brandKit?: Partial<BrandKit>;
+  /** Folder URL of the logo PNGs used by social and video blocks. */
+  assetBaseUrl?: string;
 }
 
 export interface ResolvedEditorConfiguration {
@@ -1695,6 +1704,7 @@ export interface ResolvedEditorConfiguration {
   defaults: EditorDefaults;
   /** Read-only resolved brand defaults from configuration. */
   brandKit: ResolvedBrandKit;
+  assetBaseUrl: string;
 }
 
 export interface EditorOptions {
@@ -1707,6 +1717,7 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
+  videoThumbnails?: VideoThumbnailPort;
   mediaLibrary?: MediaLibraryPort;
   sendTestPort?: SendTestPort;
   initialDesign?: Design;

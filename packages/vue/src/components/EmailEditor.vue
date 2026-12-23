@@ -376,6 +376,7 @@ const previewHtml = computed(() => {
 const versionPreviewHtml = computed(() => {
   if (modal.value?.type !== 'version-preview') return '';
   return renderEmailHtml(modal.value.version.design, {
+    assetBaseUrl: editor.getConfig().assetBaseUrl,
     customTools: editor.listTools(),
     displayMode: editor.getDisplayMode(),
   });
@@ -410,6 +411,7 @@ function renderPreviewHtml(target: Design, title: string): string {
       if (tool.render) customRenderers[tool.name] = tool.render;
     }
     return renderEmailHtml(target, {
+      assetBaseUrl: editor.getConfig().assetBaseUrl,
       customTools: tools,
       customRenderers,
       displayMode: editor.getDisplayMode(),

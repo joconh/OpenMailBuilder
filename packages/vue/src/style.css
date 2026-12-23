@@ -1312,6 +1312,13 @@
   border: 0;
 }
 
+.omb-video-play-brand {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+
 .omb-video-play {
   position: absolute;
   top: 50%;

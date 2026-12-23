@@ -11,9 +11,16 @@ const requestedLocale =
   typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search).get('locale')?.trim()
     : '';
-const editor = createBrowserEditor(
-  requestedLocale ? { config: { localization: { locale: requestedLocale } } } : {},
-);
+// The dev server has no deployed logos to point at, so it serves its own.
+const assetBaseUrl = import.meta.env.DEV
+  ? new URL(`${import.meta.env.BASE_URL}brand/`, window.location.origin).href
+  : undefined;
+const editor = createBrowserEditor({
+  config: {
+    assetBaseUrl,
+    ...(requestedLocale ? { localization: { locale: requestedLocale } } : {}),
+  },
+});
 
 const customTools: CustomToolDefinition[] = [
   {

@@ -37,7 +37,7 @@ import { renderEmailText } from './plain-text.js';
 import { applyDisplayConditions } from './personalization.js';
 import { parseVideoUrl, resolveVideoThumbnail } from './video.js';
 import { sanitizeRichHtml } from './sanitize.js';
-import { socialIconDataUrl } from './social-icons.js';
+import { socialIconUrl, videoPlayButtonUrl } from './social-icons.js';
 import { linkHtmlAttributes } from './rich-text.js';
 import {
   ZERO_PADDING,
@@ -201,7 +201,11 @@ function renderDivider(block: Extract<Block, { type: 'divider' }>): string {
   );
 }
 
-function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['body']): string {
+function renderSocial(
+  block: Extract<Block, { type: 'social' }>,
+  body: Design['body'],
+  assetBaseUrl?: string,
+): string {
   const iconSize = block.iconSize && block.iconSize > 0 ? block.iconSize : 16;
   const spacing = block.iconSpacing !== undefined && block.iconSpacing >= 0 ? block.iconSpacing : 4;
   const radius = block.iconRadius !== undefined && block.iconRadius >= 0 ? block.iconRadius : 999;
@@ -217,7 +221,7 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
       if (!url) return '';
       const label = escapeHtml(socialNetworkLabel(link.network));
       const customIcon = link.iconSrc?.trim() ? safeImageUrl(link.iconSrc) : '';
-      const iconUrl = customIcon && customIcon !== '#' ? customIcon : socialIconDataUrl(link.network);
+      const iconUrl = customIcon && customIcon !== '#' ? customIcon : socialIconUrl(link.network, assetBaseUrl);
       const icon =
         `<img src="${escapeAttr(iconUrl)}" alt="${block.iconOnly ? label : ''}" width="${Math.round(iconSize)}" height="${Math.round(iconSize)}" ` +
         `style="display:inline-block;vertical-align:middle;${block.iconOnly ? '' : 'margin-right:6px;'}border:0;outline:none;text-decoration:none;" />`;
@@ -242,7 +246,10 @@ function renderSocial(block: Extract<Block, { type: 'social' }>, body: Design['b
   );
 }
 
-function renderVideo(block: Extract<Block, { type: 'video' }>): string {
+function renderVideo(
+  block: Extract<Block, { type: 'video' }>,
+  { assetBaseUrl, inlineStyles }: RenderEmailOptions,
+): string {
   const thumb = resolveVideoThumbnail(block);
   const href = safeLinkUrl(block.href);
   if (!thumb) {
@@ -262,16 +269,23 @@ function renderVideo(block: Extract<Block, { type: 'video' }>): string {
     ? `<a href="${escapeAttr(href)}" ${linkAttrs(block)} style="display:block;text-decoration:none;line-height:0;">${img}</a>`
     : img;
   const size = block.playIconSize && block.playIconSize > 0 ? block.playIconSize : 48;
-  const play =
-    block.showPlayIcon === false
-      ? ''
-      : `<span aria-hidden="true" style="position:absolute;top:50%;left:50%;width:${size}px;height:${size}px;` +
-        `margin:-${size / 2}px 0 0 -${size / 2}px;border-radius:50%;background-color:#0f172a;color:${escapeAttr(block.playIconColor ?? '#ffffff')};` +
-        `font-family:Arial, Helvetica, sans-serif;font-size:${Math.max(12, Math.round(size * 0.375))}px;line-height:${size}px;text-align:center;">▶</span>`;
   const provider = parseVideoProvider(block);
+  // Provider buttons are 68x48. Outlook ignores positioning, so they stay hidden unless
+  // the `@supports` rule in the document head can overlay them on the thumbnail.
+  const width = Math.round((size * 68) / 48);
+  // Without inline styles the button could not be positioned or hidden.
+  const play =
+    block.showPlayIcon === false || (provider !== 'unknown' && inlineStyles === false)
+      ? ''
+      : provider !== 'unknown'
+        ? `<img class="omb-video-play-brand" src="${escapeAttr(videoPlayButtonUrl(provider, assetBaseUrl))}" alt="" width="${width}" height="${size}" ` +
+          `style="display:none;position:absolute;top:50%;left:50%;width:${width}px;height:${size}px;margin:-${size / 2}px 0 0 -${width / 2}px;border:0;" />`
+        : `<span aria-hidden="true" style="position:absolute;top:50%;left:50%;width:${size}px;height:${size}px;` +
+          `margin:-${size / 2}px 0 0 -${size / 2}px;border-radius:50%;background-color:#0f172a;color:${escapeAttr(block.playIconColor ?? '#ffffff')};` +
+          `font-family:Arial, Helvetica, sans-serif;font-size:${Math.max(12, Math.round(size * 0.375))}px;line-height:${size}px;text-align:center;">▶</span>`;
   const badge =
     block.showProviderBadge && provider !== 'unknown'
-      ? `<img src="${escapeAttr(socialIconDataUrl(provider))}" alt="${escapeAttr(provider === 'vimeo' ? 'Vimeo' : 'YouTube')}" width="24" height="24" ` +
+      ? `<img src="${escapeAttr(socialIconUrl(provider, assetBaseUrl))}" alt="${escapeAttr(provider === 'vimeo' ? 'Vimeo' : 'YouTube')}" width="24" height="24" ` +
         `style="position:absolute;left:8px;top:8px;border:0;border-radius:6px;outline:none;text-decoration:none;" />`
       : '';
   return (
@@ -616,10 +630,10 @@ export function renderBlockHtml(block: Block, design: Design, options: RenderEma
       html = renderHtml(block, design.body);
       break;
     case 'social':
-      html = renderSocial(block, design.body);
+      html = renderSocial(block, design.body, options.assetBaseUrl);
       break;
     case 'video':
-      html = renderVideo(block);
+      html = renderVideo(block, options);
       break;
     case 'menu':
       html = renderMenu(block, design.body);
@@ -886,6 +900,9 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
       '.omb-cards-stack .omb-card-gap{display:block!important;width:100%!important;}' +
       '.omb-cards-stack .omb-card-filler,.omb-cards-stack .omb-card-hidden{display:none!important;}}\n'
     : '';
+  const videoRules = rows.includes('class="omb-video-play-brand"')
+    ? '@supports (position:absolute){.omb-video-play-brand{display:block!important;}}\n'
+    : '';
   const mobileRules = mobileCss.length
     ? `@media (max-width: 600px){${mobileCss.join('')}}\n`
     : '';
@@ -920,7 +937,7 @@ img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none;}
 @media (max-width: 600px){.omb-col{display:block!important;width:100%!important;}}
 @media (min-width: 601px){.omb-col-hide-desktop,.omb-hide-desktop{display:none!important;}}
 @media (max-width: 600px){.omb-col-hide-mobile,.omb-hide-mobile{display:none!important;}}
-${mobileBaseRules}${cardRules}${mobileRules}</style>
+${mobileBaseRules}${cardRules}${videoRules}${mobileRules}</style>
 </head>
 <body style="margin:0;padding:0;${bodyBackground}${directionCss(bodyDirection)}word-break:break-word;"${bodyBackgroundAttr}${directionAttribute(bodyDirection)}>
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">
