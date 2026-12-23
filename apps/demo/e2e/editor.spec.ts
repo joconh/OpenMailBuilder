@@ -1862,3 +1862,159 @@ test('edits brand styles, propagates defaults, preserves overrides and resets th
   await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
   await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
 });
+
+test('edits advanced typography and RTL text direction in canvas, preview and export', async ({ page }) => {
+  await newDesign(page);
+  const bodyDirection = page.getByTestId('prop-body-direction');
+  await bodyDirection.focus();
+  await expect(bodyDirection).toBeFocused();
+  await bodyDirection.selectOption('rtl');
+  const canvas = page.getByTestId('email-canvas');
+  await expect(canvas).toHaveAttribute('dir', 'rtl');
+  await expect(canvas).toHaveCSS('direction', 'rtl');
+
+  await page.getByTestId('palette-text').click();
+  const textContent = page.locator('[data-block-type="text"] .omb-text-content');
+  const inlineDirection = page.getByTestId('inline-direction');
+  await expect(inlineDirection).toBeVisible();
+  await inlineDirection.selectOption('auto');
+  await expect(textContent).toHaveAttribute('dir', 'auto');
+  await expect(textContent).toHaveCSS('text-align', 'start');
+  await inlineDirection.selectOption('rtl');
+  await expect(textContent).toHaveAttribute('dir', 'rtl');
+  await expect(textContent).toHaveCSS('text-align', 'right');
+
+  await page.getByTestId('prop-content').fill('<p>مرحبا</p>');
+  await page.getByTestId('prop-text-font').selectOption('Georgia, "Times New Roman", serif');
+  await page.getByTestId('prop-text-font-weight').fill('600');
+  await page.getByTestId('prop-text-font-style').selectOption('italic');
+  await page.getByTestId('prop-text-text-transform').selectOption('uppercase');
+  await expect(textContent).toHaveCSS('font-weight', '600');
+  await expect(textContent).toHaveCSS('font-style', 'italic');
+  await expect(textContent).toHaveCSS('text-transform', 'uppercase');
+  await expect(textContent).toHaveCSS('text-align', 'right');
+
+  await page.getByTestId('palette-button').click();
+  await page.getByTestId('prop-button-text').fill('Shop now');
+  await page.getByTestId('prop-button-font-family').selectOption('Verdana, Geneva, sans-serif');
+  await page.getByTestId('prop-button-line-height').fill('22');
+  await page.getByTestId('prop-button-font-style').selectOption('italic');
+  await page.getByTestId('prop-button-direction').selectOption('rtl');
+  const buttonLink = page.locator('[data-block-type="button"] a');
+  await expect(buttonLink).toHaveCSS('font-family', /Verdana/);
+  await expect(buttonLink).toHaveCSS('line-height', '22px');
+  await expect(buttonLink).toHaveCSS('font-style', 'italic');
+  await expect(buttonLink).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('[data-block-type="button"] .omb-el-button')).toHaveAttribute('dir', 'rtl');
+
+  await page.getByTestId('palette-menu').click();
+  await page.getByTestId('prop-menu-line-height').fill('30');
+  await page.getByTestId('prop-menu-text-transform').selectOption('uppercase');
+  await page.getByTestId('prop-menu-font-style').selectOption('italic');
+  await page.getByTestId('prop-menu-direction').selectOption('rtl');
+  const menu = page.locator('[data-block-type="menu"] nav');
+  await expect(menu).toHaveCSS('line-height', '30px');
+  await expect(menu).toHaveCSS('font-style', 'italic');
+  await expect(menu).toHaveCSS('text-transform', 'uppercase');
+  await expect(menu).toHaveCSS('direction', 'rtl');
+
+  await page.getByTestId('palette-table').click();
+  await page.getByTestId('prop-table-line-height').fill('21');
+  await page.getByTestId('prop-table-font-weight').fill('500');
+  await page.getByTestId('prop-table-header-font-weight').fill('800');
+  await page.getByTestId('prop-table-letter-spacing').fill('0.75');
+  await page.getByTestId('prop-table-text-transform').selectOption('uppercase');
+  await page.getByTestId('prop-table-direction').selectOption('rtl');
+  const table = page.locator('[data-block-type="table"] table');
+  await expect(table).toHaveCSS('line-height', '21px');
+  await expect(table).toHaveCSS('letter-spacing', '0.75px');
+  await expect(table).toHaveCSS('text-transform', 'uppercase');
+  await expect(table).toHaveCSS('direction', 'rtl');
+  await expect(page.locator('[data-block-type="table"] th').first()).toHaveCSS('font-weight', '800');
+  await expect(page.locator('[data-block-type="table"] th').first()).toHaveCSS('text-align', 'right');
+  await expect(page.locator('[data-block-type="table"] td').first()).toHaveCSS('font-weight', '500');
+
+  await page.getByTestId('palette-social').click();
+  await page.getByTestId('prop-social-font-family').selectOption('Tahoma, Verdana, Segoe UI, sans-serif');
+  await page.getByTestId('prop-social-line-height').fill('20');
+  await page.getByTestId('prop-social-font-weight').fill('500');
+  await page.getByTestId('prop-social-letter-spacing').fill('1');
+  await page.getByTestId('prop-social-text-transform').selectOption('lowercase');
+  await page.getByTestId('prop-social-direction').selectOption('rtl');
+  const socialLink = page.locator('[data-block-type="social"] a').first();
+  await expect(socialLink).toHaveCSS('line-height', '20px');
+  await expect(socialLink).toHaveCSS('font-weight', '500');
+  await expect(socialLink).toHaveCSS('letter-spacing', '1px');
+  await expect(socialLink).toHaveCSS('text-transform', 'lowercase');
+  await expect(socialLink).toHaveCSS('direction', 'rtl');
+
+  await page.getByTestId('preview-btn').click();
+  const preview = page.frameLocator('[data-testid="preview-frame"]');
+  await expect(preview.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(preview.locator('body')).toHaveAttribute('dir', 'rtl');
+  await expect(preview.locator('[data-block-type="text"] .omb-text-content')).toHaveCount(0);
+  await expect(preview.locator('div').filter({ hasText: 'مرحبا' }).first()).toHaveCSS(
+    'direction',
+    'rtl',
+  );
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-html-btn').click();
+  const html = await viewerText(page, 'export-html-code');
+  expect(html).toContain('<html lang="en" xmlns="http://www.w3.org/1999/xhtml" dir="rtl">');
+  expect(html).toContain('direction:rtl;word-break:break-word;"');
+  expect(html).toContain('dir="rtl"');
+  expect(html).toContain('font-weight:600;');
+  expect(html).toContain('font-style:italic;');
+  expect(html).toContain('text-transform:uppercase;');
+  expect(html).toContain('text-align:right;');
+  expect(html).toContain('font-family:Verdana, Geneva, sans-serif;');
+  expect(html).toContain('line-height:22px;');
+  expect(html).toContain('line-height:30px;');
+  expect(html).toContain('font-weight:800;');
+  expect(html).toContain('letter-spacing:0.75px;');
+  expect(html).toContain('line-height:20px;');
+  expect(html).toContain('text-transform:lowercase;');
+  await page.getByTestId('modal-close').click();
+
+  await page.getByTestId('export-json-btn').click();
+  const json = await viewerText(page, 'export-json-code');
+  expect(json).toContain('"direction": "rtl"');
+  expect(json).toContain('"headerFontWeight": 800');
+  await page.getByTestId('modal-close').click();
+});
+
+test('localizes typography controls and keeps them accessible in dark and RTL shells', async ({ page }) => {
+  await page.goto('/?locale=es');
+  await expect(page.getByTestId('email-editor')).toBeVisible();
+  const direction = page.getByTestId('prop-body-direction');
+  await expect(direction.locator('label')).toHaveCount(0);
+  await expect(direction.locator('xpath=..')).toContainText('Dirección del texto');
+  await expect(direction.locator('option')).toHaveText([
+    'Predeterminado',
+    'De izquierda a derecha',
+    'De derecha a izquierda',
+    'Automático',
+  ]);
+
+  await page.evaluate(() => {
+    document.querySelector('.omb-shell')?.classList.replace('is-theme-light', 'is-theme-dark');
+  });
+  await expect(direction).toHaveCSS('background-color', 'rgb(17, 24, 39)');
+  await expect(direction).toHaveCSS('color', 'rgb(241, 245, 249)');
+
+  await page.getByTestId('palette-text').click();
+  const inlineDirection = page.getByTestId('inline-direction');
+  await expect(inlineDirection).toHaveAttribute('aria-label', 'Dirección del texto');
+  await inlineDirection.focus();
+  await expect(inlineDirection).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(inlineDirection).toHaveValue('ltr');
+  await expect(
+    page.locator('[data-block-type="text"] .omb-text-content[contenteditable="true"]'),
+  ).toHaveAttribute('dir', 'ltr');
+
+  await page.goto('/?locale=ar');
+  await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByTestId('prop-body-direction')).toBeVisible();
+});

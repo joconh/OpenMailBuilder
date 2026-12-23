@@ -208,6 +208,12 @@ function sanitizeAttributes(tag: string, source: string): [string, string][] {
       if (style) safe.push([name, style]);
       continue;
     }
+    if (name === 'dir') {
+      const direction = rawValue.trim().toLowerCase();
+      if (direction !== 'ltr' && direction !== 'rtl' && direction !== 'auto') continue;
+      safe.push([name, direction]);
+      continue;
+    }
     if (name === 'target') {
       if (tag !== 'a' || (rawValue !== '_blank' && rawValue !== '_self')) continue;
       target = rawValue;
