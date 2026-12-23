@@ -87,5 +87,6 @@ planned for the library.
 2. **PAR-2**, **PAR-3**, **PAR-4**, **PAR-5**, **PAR-7**, **I18N-1** — library
    features and release usability (all shipped).
 3. **PAR-6 slices** — block/control parity in the order above; slices 1 (background images and gradients), 2 (button icons), 3 (mobile column stacking/order), 4 (advanced typography/RTL text direction), 5 (image crop/focal point), 6 (countdown block) and 7 (product/content card block) shipped, completing PAR-6.
-4. **QLT-1 / QLT-2 / DOC-1** — quality gates, explicit budget review, and public
-   documentation/playground before the versioned release.
+4. **DOC-1** — public documentation, API reference and playground (shipped).
+5. **QLT-1 / QLT-2** — quality gates and explicit budget review before the
+   versioned release.

@@ -17,6 +17,7 @@
     "lint": "eslint . && node scripts/check-i18n.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",
     "size": "node scripts/check-size.mjs",
+    "site": "node scripts/build-site.mjs && node scripts/check-site.mjs",
     "benchmark": "pnpm --filter @openmailbuilder/core build && node scripts/benchmark.mjs"
   },
   "devDependencies": {

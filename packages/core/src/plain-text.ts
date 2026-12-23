@@ -64,6 +64,7 @@ function blockText(block: Block, options: RenderEmailOptions): string {
   }
 }
 
+/** Render the plain-text alternative of a design. */
 export function renderEmailText(design: Design, options: RenderEmailOptions = {}): string {
   const conditioned = applyDisplayConditions(design, options.mergeData);
   const rowTexts: string[] = [];

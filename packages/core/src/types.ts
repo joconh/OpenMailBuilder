@@ -634,6 +634,7 @@ export interface UploadedImage {
   alt?: string;
 }
 
+/** Stores an uploaded image and returns its URL. */
 export interface ImageUploadPort {
   upload(file: Blob): Promise<UploadedImage>;
 }
@@ -674,6 +675,7 @@ export interface MediaLibraryStatus {
   warning?: string;
 }
 
+/** Lists, uploads and removes the files offered by the media picker. */
 export interface MediaLibraryPort {
   list(query?: MediaLibraryQuery): Promise<MediaAsset[]>;
   upload(file: Blob, options?: MediaUploadOptions): Promise<MediaAsset>;
@@ -681,6 +683,7 @@ export interface MediaLibraryPort {
   status?(): Promise<MediaLibraryStatus>;
 }
 
+/** Saves and loads the current design. */
 export interface DesignStorePort {
   save(design: Design): Promise<void>;
   load(): Promise<Design | null>;
@@ -703,6 +706,7 @@ export interface DesignLibraryQuery {
   offset?: number;
 }
 
+/** Manages multiple named drafts. */
 export interface DesignLibraryPort {
   list(query?: DesignLibraryQuery): Promise<DesignLibraryItem[]>;
   create(name: string, design: Design): Promise<DesignLibraryItem>;
@@ -717,24 +721,28 @@ export interface VersionHistoryQuery {
   search?: string;
 }
 
+/** Stores rows saved for reuse. */
 export interface SavedRowStorePort {
   list(): Promise<SavedRow[]>;
   save(row: SavedRow): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
+/** Stores blocks saved for reuse. */
 export interface SavedBlockStorePort {
   list(): Promise<SavedBlock[]>;
   save(block: SavedBlock): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
+/** Stores user templates. */
 export interface TemplateStorePort {
   list(): Promise<Template[]>;
   save(template: Template): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
+/** Stores named snapshots of a design. */
 export interface VersionHistoryStorePort {
   list(): Promise<DesignVersion[]>;
   save(version: DesignVersion): Promise<void>;
@@ -749,6 +757,7 @@ export interface TestEmailMessage {
   design: Design;
 }
 
+/** Sends a test email. The "Send test" action appears only when this is provided. */
 export interface SendTestPort {
   send(message: TestEmailMessage): Promise<void>;
 }
@@ -1710,8 +1719,11 @@ export interface ResolvedEditorConfiguration {
   assetBaseUrl: string;
 }
 
+/** Options for `new Editor()`. Every port is optional. */
 export interface EditorOptions {
+  /** Creates ids for new rows, columns and blocks. */
   idGenerator?: (prefix: string) => string;
+  /** Clock, in epoch milliseconds. */
   now?: () => number;
   designStore?: DesignStorePort;
   designLibrary?: DesignLibraryPort;
@@ -1720,11 +1732,17 @@ export interface EditorOptions {
   templateStore?: TemplateStorePort;
   versionStore?: VersionHistoryStorePort;
   imageUploader?: ImageUploadPort;
+  /** Looks up YouTube and Vimeo thumbnails. */
   videoThumbnails?: VideoThumbnailPort;
   mediaLibrary?: MediaLibraryPort;
+  /** Enables sending test emails. */
   sendTestPort?: SendTestPort;
+  /** Design to open with. */
   initialDesign?: Design;
+  /** Extra checks run by `audit()`. */
   auditValidators?: AuditValidator[];
+  /** Hides custom tools that do not support this mode. */
   displayMode?: DisplayMode;
+  /** Theme, branding, language, restrictions and brand defaults. */
   config?: EditorConfiguration;
 }

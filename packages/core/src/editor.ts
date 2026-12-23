@@ -100,6 +100,10 @@ interface HistoryEntry {
   activeDesignId?: string | null;
 }
 
+/**
+ * The framework-agnostic editor: holds the design, selection and undo history,
+ * and talks to storage, uploads and sending through ports.
+ */
 export class Editor {
   private readonly idGenerator: (prefix: string) => string;
   private readonly now: () => number;

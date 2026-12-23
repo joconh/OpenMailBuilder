@@ -7,3 +7,9 @@ playwright-report/
 test-results/
 .vite/
 apps/demo/dist/
+
+# Generated documentation
+apps/docs/api/
+apps/docs/.vitepress/cache/
+apps/docs/.vitepress/dist/
+site/
