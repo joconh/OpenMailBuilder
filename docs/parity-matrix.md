@@ -90,4 +90,5 @@ planned for the library.
 4. **DOC-1** — public documentation, API reference and playground (shipped).
 5. **QLT-1** — quality gates: accessibility, Firefox and WebKit runs, and
    coverage minimums for every package (shipped).
-6. **QLT-2** — explicit budget review before the versioned release.
+6. **QLT-2** — budget review: packages declare `sideEffects` so apps ship only
+   what they import, and budgets measure that (shipped).

@@ -13,6 +13,9 @@
     "url": "https://github.com/joconh/OpenMailBuilder/issues"
   },
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/openmailbuilder-vue.js",
   "module": "./dist/openmailbuilder-vue.js",
   "types": "./dist/index.d.ts",
