@@ -25,9 +25,57 @@ export function jsonErrorLocation(
     return { line: Number(explicit[1]), column: Number(explicit[2]) };
   }
   const positionMatch = /position\s+(\d+)/i.exec(message);
-  if (!positionMatch) return {};
-  const location = positionToLineColumn(source, Number(positionMatch[1]));
-  return { line: location.line, column: location.column };
+  const position = positionMatch ? Number(positionMatch[1]) : syntaxErrorPosition(source);
+  return position === null ? {} : positionToLineColumn(source, position);
+}
+
+// JSON strings may not hold raw control characters.
+/* eslint-disable no-control-regex */
+const JSON_SCALAR =
+  /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+const JSON_KEY = /"(?:[^"\\\u0000-\u001f]|\\.)*"/y;
+/* eslint-enable no-control-regex */
+
+/** Where the source stops being JSON. Safari's error messages do not say. */
+function syntaxErrorPosition(source: string): number | null {
+  let pos = 0;
+  const peek = () => {
+    while (' \t\n\r'.includes(source[pos] || '~')) pos += 1;
+    return source[pos];
+  };
+  const eat = (pattern: RegExp) => {
+    peek();
+    pattern.lastIndex = pos;
+    if (!pattern.test(source)) throw pos;
+    pos = pattern.lastIndex;
+  };
+  const value = (depth: number) => {
+    const open = peek();
+    if (open !== '{' && open !== '[') return eat(JSON_SCALAR);
+    if (depth > 200) throw null;
+    const close = open === '{' ? '}' : ']';
+    pos += 1;
+    if (peek() === close) {
+      pos += 1;
+      return;
+    }
+    for (;;) {
+      if (open === '{') {
+        eat(JSON_KEY);
+        eat(/:/y);
+      }
+      value(depth + 1);
+      if (peek() !== ',') break;
+      pos += 1;
+    }
+    eat(open === '{' ? /\}/y : /\]/y);
+  };
+  try {
+    value(0);
+    return peek() === undefined ? null : pos;
+  } catch (error) {
+    return typeof error === 'number' ? error : null;
+  }
 }
 
 interface JsonCursor {

@@ -2386,6 +2386,8 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
 
   await page.goto('/?locale=ar');
   await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  // The first countdown may have been autosaved.
+  await newDesign(page);
   await page.getByTestId('palette-countdown').click();
   const rtlView = page.getByTestId('block-countdown');
   await expect(rtlView).toHaveCSS('direction', 'rtl');
@@ -2394,7 +2396,7 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   await expect(rtlTarget).toBeFocused();
   // The calendar works from the keyboard alone.
   await page.keyboard.press('Enter');
-  await expect(page.locator('.omb-picker-day:focus')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.omb-picker-day:focus')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');

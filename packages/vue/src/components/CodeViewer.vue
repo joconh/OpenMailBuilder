@@ -282,7 +282,7 @@ watch(
       <span class="omb-code-size" :data-testid="`${testid}-bytes`">{{ sizeLabel }}</span>
     </div>
 
-    <div class="omb-code-viewer-scroll" :class="{ 'is-wrap': wrap }">
+    <div class="omb-code-viewer-scroll" :class="{ 'is-wrap': wrap }" tabindex="0" role="region" :aria-label="label">
       <p v-if="!normalizedContent" class="omb-code-empty">{{ resolved.emptyLabel }}</p>
       <ol v-else class="omb-code-lines">
         <li

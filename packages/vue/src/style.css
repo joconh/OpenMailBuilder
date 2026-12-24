@@ -70,6 +70,11 @@
   color: inherit;
 }
 
+/* The reset above outranks .omb-btn-primary, which left its text unreadable. */
+.omb-shell .omb-btn-primary {
+  color: var(--omb-accent-ink);
+}
+
 .omb-shell button {
   cursor: pointer;
 }
@@ -705,7 +710,7 @@
   align-items: center;
   text-align: center;
   padding: 68px 32px;
-  color: var(--omb-muted);
+  color: #475569;
 }
 
 .omb-empty-art {
@@ -721,7 +726,7 @@
 
 .omb-empty h2 {
   margin: 0 0 6px;
-  color: var(--omb-ink);
+  color: #0f172a;
   font-size: 18px;
   letter-spacing: -0.02em;
 }
@@ -1460,6 +1465,13 @@
   resize: vertical;
   min-height: 72px;
   line-height: 1.5;
+}
+
+/* Safari draws native selects 23px tall, under the 24px minimum target size,
+   and only lets the menulist-button style take a height. */
+.omb-field select {
+  -webkit-appearance: menulist-button;
+  height: 30px;
 }
 
 .omb-field input:focus,
@@ -3759,6 +3771,11 @@
     min-height: 44px;
   }
 
+  /* Safari ignores min-height on selects. */
+  .omb-shell .omb-field select {
+    height: 44px;
+  }
+
   .omb-shell .omb-bg-url-row input[type='text'],
   .omb-shell .omb-gradient-stop-row > input[type='number'] {
     min-height: 44px;
@@ -3904,7 +3921,7 @@
 .omb-code-line-number {
   min-width: 42px;
   padding-inline: 10px 8px;
-  color: #64748b;
+  color: #94a3b8;
   font-variant-numeric: tabular-nums;
   text-align: end;
   user-select: none;
@@ -4319,11 +4336,23 @@
 }
 
 .omb-picker-outside {
-  opacity: 0.45;
+  color: var(--omb-muted);
 }
 
-.omb-picker-day[aria-selected='true'] {
-  background: var(--omb-accent);
-  color: #fff;
-  opacity: 1;
+.omb-shell .omb-picker-day[aria-pressed='true'] {
+  background: var(--omb-accent-solid);
+  color: var(--omb-accent-ink);
+}
+
+/* Drawn by CSS so the glyph is not text that the button's name must repeat. */
+.omb-glyph-superscript::before {
+  content: 'x\00B2';
+}
+
+.omb-glyph-subscript::before {
+  content: 'x\2082';
+}
+
+.omb-empty .omb-btn:not(.omb-btn-primary) {
+  color: var(--omb-ink);
 }

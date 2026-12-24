@@ -17,7 +17,7 @@ const budgets = [
   // icons, mobile column layout, advanced typography/direction, image
   // crop/focal point, countdown and product cards shipped; keep headroom for small
   // copy fixes.
-  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 83 },
+  { name: '@openmailbuilder/core (ESM, all files)', dir: 'packages/core/dist', ext: '.js', maxKb: 84 },
   // Vue grew with the reusable background image/gradient editor, crop/focal
   // point, countdown and product card inspector controls and shared inspector wiring.
   { name: '@openmailbuilder/vue (JS)', file: 'packages/vue/dist/openmailbuilder-vue.js', maxKb: 91 },

@@ -118,13 +118,13 @@ SOLID in practice: each use case module has one reason to change, new block rend
 
 ## Performance
 
-Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`. The core budget rose to 83 KB with the complete localization catalogs, background layers, button icons, mobile layout, advanced typography/direction, image crop/focal-point, countdown (including its static and live email output) and product card helpers; Vue JS rises to 91 KB with the matching inspector and canvas controls, including the date and time picker.
+Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`. The core budget rose to 84 KB with the complete localization catalogs, background layers, button icons, mobile layout, advanced typography/direction, image crop/focal-point, countdown (including its static and live email output) and product card helpers; Vue JS rises to 91 KB with the matching inspector and canvas controls, including the date and time picker.
 
 | Target | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 83 KB | 82.53 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 91 KB | 89.47 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 11.31 KB |
+| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 84 KB | 83.02 KB |
+| `@openmailbuilder/vue` JS (gzip) | ≤ 91 KB | 89.57 KB |
+| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 11.41 KB |
 | Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
 | Coalesced block update | < 2 ms | ~0.008 ms mean |
 

@@ -3955,6 +3955,7 @@ async function onImageFile(event: Event) {
             <select
               :value="link.network"
               :data-testid="`prop-social-link-network-${index}`"
+              :aria-label="messages.socialNetwork"
               @change="updateSocialLink(index, { network: inputValue($event) as SocialNetwork })"
             >
               <option v-for="network in SOCIAL_NETWORKS" :key="network.id" :value="network.id">

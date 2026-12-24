@@ -1319,6 +1319,7 @@ export interface EditorMessages {
   countdownTarget: string;
   countdownTargetHint: string;
   countdownTimeZone: string;
+  socialNetwork: string;
   datePickerChoose: string;
   datePickerPreviousMonth: string;
   datePickerNextMonth: string;
