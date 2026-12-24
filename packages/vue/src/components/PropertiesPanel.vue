@@ -12,6 +12,7 @@ import {
   customFieldOptions,
   customToolGroups,
   findBlock,
+  DesignValidationError,
   imageCropKey,
   DEFAULT_COUNTDOWN_DEADLINE_TEXT,
   hasCustomMobileOrder,
@@ -314,6 +315,25 @@ const mediaOverlayTarget = computed<string | HTMLElement>(
   () => panelRoot.value?.closest('.omb-shell') ?? 'body',
 );
 
+type FieldWrites = Pick<Editor, 'updateBlock' | 'updateRow' | 'updateColumn' | 'updateBody' | 'updateBrandKit'>;
+
+/** A value out of range, often mid-typing, is not applied. */
+function attempt(write: () => void): void {
+  try {
+    write();
+  } catch (error) {
+    if (!(error instanceof DesignValidationError)) throw error;
+  }
+}
+
+const writer: FieldWrites = {
+  updateBlock: (...args) => attempt(() => props.editor.updateBlock(...args)),
+  updateRow: (...args) => attempt(() => props.editor.updateRow(...args)),
+  updateColumn: (...args) => attempt(() => props.editor.updateColumn(...args)),
+  updateBody: (...args) => attempt(() => props.editor.updateBody(...args)),
+  updateBrandKit: (...args) => attempt(() => props.editor.updateBrandKit(...args)),
+};
+
 function inputValue(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
 }
@@ -372,7 +392,7 @@ function rowPaddingOverridden(): boolean {
 function resetRowPadding(): void {
   const current = row.value;
   if (!current) return;
-  props.editor.updateRow(
+  writer.updateRow(
     current.id,
     { padding: uniformPadding(brand.value.rowPadding) },
     { coalesceKey: `${current.id}:padding:brand` },
@@ -387,7 +407,7 @@ function columnPaddingOverridden(): boolean {
 function resetColumnPadding(): void {
   const current = selectedColumn.value;
   if (!current) return;
-  props.editor.updateColumn(
+  writer.updateColumn(
     current.row.id,
     current.column.id,
     { padding: uniformPadding(brand.value.columnPadding) },
@@ -465,7 +485,7 @@ function resetCountdownBrand(field: 'color' | 'labelColor' | 'cellBorderColor' |
 }
 
 function updateBrandField(field: keyof BrandKit, value: unknown): void {
-  props.editor.updateBrandKit(
+  writer.updateBrandKit(
     { [field]: value } as Partial<BrandKit>,
     { coalesceKey: `brand:${field}` },
   );
@@ -484,19 +504,19 @@ function brandFieldOverridden(field: keyof BrandKit): boolean {
 }
 
 function updateBodyField(field: string, value: unknown) {
-  props.editor.updateBody({ [field]: value }, { coalesceKey: `body:${field}` });
+  writer.updateBody({ [field]: value }, { coalesceKey: `body:${field}` });
 }
 
 function updateRowField(field: string, value: unknown) {
   const current = row.value;
   if (!current) return;
-  props.editor.updateRow(current.id, { [field]: value }, { coalesceKey: `${current.id}:${field}` });
+  writer.updateRow(current.id, { [field]: value }, { coalesceKey: `${current.id}:${field}` });
 }
 
 function updateRowPadding(side: keyof Padding, value: number) {
   const current = row.value;
   if (!current) return;
-  props.editor.updateRow(
+  writer.updateRow(
     current.id,
     { padding: { ...current.padding, [side]: value } },
     { coalesceKey: `${current.id}:padding:${side}` },
@@ -506,7 +526,7 @@ function updateRowPadding(side: keyof Padding, value: number) {
 function updateColumnField(field: string, value: unknown) {
   const current = selectedColumn.value;
   if (!current) return;
-  props.editor.updateColumn(
+  writer.updateColumn(
     current.row.id,
     current.column.id,
     { [field]: value },
@@ -517,7 +537,7 @@ function updateColumnField(field: string, value: unknown) {
 function updateColumnPadding(side: keyof Padding, value: number) {
   const current = selectedColumn.value;
   if (!current) return;
-  props.editor.updateColumn(
+  writer.updateColumn(
     current.row.id,
     current.column.id,
     { padding: { ...current.column.padding, [side]: value } },
@@ -610,7 +630,7 @@ async function resetMobileColumnOrder() {
 function updateBlockField(field: string, value: unknown) {
   const current = block.value;
   if (!current) return;
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { [field]: value },
     { coalesceKey: `${current.id}:${field}` },
@@ -702,7 +722,7 @@ function setButtonIconMode(mode: string) {
   if (mode === 'custom') {
     const next = { ...existing, src: existing.src ?? '' };
     delete next.name;
-    props.editor.updateBlock(
+    writer.updateBlock(
       current.id,
       { icon: next },
       { coalesceKey: `${current.id}:icon.mode` },
@@ -711,7 +731,7 @@ function setButtonIconMode(mode: string) {
   }
   const next = { ...existing, name: mode };
   delete next.src;
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { icon: next },
     { coalesceKey: `${current.id}:icon.mode` },
@@ -723,7 +743,7 @@ function updateButtonIconField(field: string, value: unknown) {
   if (!current?.icon) return;
   const next: Record<string, unknown> = { ...current.icon, [field]: value };
   if (value === undefined) delete next[field];
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { icon: next },
     { coalesceKey: `${current.id}:icon.${field}` },
@@ -761,7 +781,7 @@ function chooseBackgroundImage() {
 function updateCondition(next: DisplayCondition | undefined) {
   const currentRow = row.value;
   if (currentRow) {
-    props.editor.updateRow(
+    writer.updateRow(
       currentRow.id,
       { condition: next },
       { coalesceKey: `${currentRow.id}:condition` },
@@ -770,7 +790,7 @@ function updateCondition(next: DisplayCondition | undefined) {
   }
   const currentColumn = selectedColumn.value;
   if (currentColumn) {
-    props.editor.updateColumn(
+    writer.updateColumn(
       currentColumn.row.id,
       currentColumn.column.id,
       { condition: next },
@@ -780,7 +800,7 @@ function updateCondition(next: DisplayCondition | undefined) {
   }
   const currentBlock = block.value;
   if (currentBlock) {
-    props.editor.updateBlock(
+    writer.updateBlock(
       currentBlock.id,
       { condition: next },
       { coalesceKey: `${currentBlock.id}:condition` },
@@ -822,7 +842,7 @@ function updateConditionValue(value: string) {
 function updateBlockPadding(side: keyof Padding, value: number) {
   const current = block.value;
   if (!current || !('padding' in current) || !current.padding) return;
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { padding: { ...current.padding, [side]: value } },
     { coalesceKey: `${current.id}:padding:${side}` },
@@ -832,7 +852,7 @@ function updateBlockPadding(side: keyof Padding, value: number) {
 function updateCustomData(key: string, value: unknown) {
   const current = customBlock.value;
   if (!current) return;
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { data: { ...current.data, [key]: value } },
     { coalesceKey: `${current.id}:data:${key}` },
@@ -843,7 +863,7 @@ function updateSocialLink(index: number, patch: Partial<SocialLink>) {
   const current = socialBlock.value;
   if (!current) return;
   const links = current.links.map((link, i) => (i === index ? { ...link, ...patch } : link));
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { links },
     { coalesceKey: `${current.id}:links:${index}` },
@@ -855,7 +875,7 @@ function addSocialLink() {
   if (!current) return;
   const used = new Set(current.links.map((link) => link.network));
   const network = SOCIAL_NETWORKS.find((item) => !used.has(item.id))?.id ?? 'website';
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     links: [...current.links, { network, url: 'https://' }],
   });
 }
@@ -863,7 +883,7 @@ function addSocialLink() {
 function removeSocialLink(index: number) {
   const current = socialBlock.value;
   if (!current) return;
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     links: current.links.filter((_, i) => i !== index),
   });
 }
@@ -872,13 +892,13 @@ function updateMenuItem(index: number, patch: Partial<MenuItem>) {
   const current = menuBlock.value;
   if (!current) return;
   const items = current.items.map((item, i) => (i === index ? { ...item, ...patch } : item));
-  props.editor.updateBlock(current.id, { items }, { coalesceKey: `${current.id}:items:${index}` });
+  writer.updateBlock(current.id, { items }, { coalesceKey: `${current.id}:items:${index}` });
 }
 
 function addMenuItem() {
   const current = menuBlock.value;
   if (!current) return;
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     items: [...current.items, { label: messages.value.menuItemDefault, href: 'https://' }],
   });
 }
@@ -886,7 +906,7 @@ function addMenuItem() {
 function removeMenuItem(index: number) {
   const current = menuBlock.value;
   if (!current) return;
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     items: current.items.filter((_, i) => i !== index),
   });
 }
@@ -895,7 +915,7 @@ function updateTableHeader(index: number, value: string) {
   const current = tableBlock.value;
   if (!current) return;
   const headers = current.headers.map((header, i) => (i === index ? value : header));
-  props.editor.updateBlock(current.id, { headers }, { coalesceKey: `${current.id}:headers:${index}` });
+  writer.updateBlock(current.id, { headers }, { coalesceKey: `${current.id}:headers:${index}` });
 }
 
 function updateTableCell(rowIndex: number, colIndex: number, value: string) {
@@ -904,7 +924,7 @@ function updateTableCell(rowIndex: number, colIndex: number, value: string) {
   const rows = current.rows.map((row, r) =>
     r === rowIndex ? row.map((cell, c) => (c === colIndex ? value : cell)) : row,
   );
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { rows },
     { coalesceKey: `${current.id}:cell:${rowIndex}:${colIndex}` },
@@ -919,7 +939,7 @@ function addTableRow() {
   const current = tableBlock.value;
   if (!current) return;
   const columns = tableColumnCount(current);
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     rows: [...current.rows, Array.from({ length: columns }, () => '')],
   });
 }
@@ -927,7 +947,7 @@ function addTableRow() {
 function removeTableRow(rowIndex: number) {
   const current = tableBlock.value;
   if (!current) return;
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     rows: current.rows.filter((_, index) => index !== rowIndex),
   });
 }
@@ -937,7 +957,7 @@ function addTableColumn() {
   if (!current) return;
   const nextHeaderCount = current.headers.length + 1;
   const columns = Math.max(nextHeaderCount, ...current.rows.map((row) => row.length));
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     headers: [...current.headers, formatMessage(messages.value.columnLabel, { index: current.headers.length + 1 })],
     rows: current.rows.map((row) => {
       const next = [...row];
@@ -952,7 +972,7 @@ function removeTableColumn(colIndex: number) {
   if (!current) return;
   const columns = tableColumnCount(current);
   if (columns <= 1) return;
-  props.editor.updateBlock(current.id, {
+  writer.updateBlock(current.id, {
     headers: current.headers.filter((_, index) => index !== colIndex),
     rows: current.rows.map((row) => row.filter((_, index) => index !== colIndex)),
   });
@@ -996,7 +1016,7 @@ function findCards(blockId: string) {
 function patchCard(blockId: string, index: number, patch: Partial<CardItem>, coalesceKey?: string) {
   const current = findCards(blockId);
   if (!current) return;
-  props.editor.updateBlock(
+  writer.updateBlock(
     blockId,
     { items: current.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) },
     coalesceKey ? { coalesceKey } : undefined,
@@ -1011,7 +1031,7 @@ function updateCardField(index: number, field: keyof CardItem, value: unknown) {
 
 function setCards(items: CardItem[]) {
   const current = cardsBlock.value;
-  if (current) props.editor.updateBlock(current.id, { items });
+  if (current) writer.updateBlock(current.id, { items });
 }
 
 function addCard() {
@@ -1145,20 +1165,20 @@ function updateVideoHref(value: string) {
   const fallback = current.provider === 'custom' ? '' : resolveVideoThumbnailForHref(value);
   const replace = !!fallback && (!thumbnailSrc.trim() || AUTO_THUMBNAIL.test(thumbnailSrc));
   if (replace) patch.thumbnailSrc = fallback;
-  props.editor.updateBlock(id, patch, { coalesceKey: `${id}:href` });
+  writer.updateBlock(id, patch, { coalesceKey: `${id}:href` });
   if (!replace) return;
   void props.editor.resolveVideoThumbnail(value).then((url) => {
     const latest = findBlock(props.editor.getState().design, id)?.block;
     if (latest?.type !== 'video' || latest.href !== value || latest.thumbnailSrc !== fallback) return;
     if (url !== fallback) {
-      props.editor.updateBlock(id, { thumbnailSrc: url }, { coalesceKey: `${id}:href` });
+      writer.updateBlock(id, { thumbnailSrc: url }, { coalesceKey: `${id}:href` });
     }
   });
 }
 
 function updateCountdownTarget(change: { value: string; timeZone: string }) {
   if (!countdownBlock.value) return;
-  props.editor.updateBlock(countdownBlock.value.id, {
+  writer.updateBlock(countdownBlock.value.id, {
     targetDate: change.value,
     timeZone: change.timeZone,
   });
@@ -1207,7 +1227,7 @@ async function saveCrop() {
 // The selection can change, or the block be deleted, while an upload runs.
 function setUploadedUrl(blockId: string, field: 'src' | 'thumbnailSrc', url: string) {
   if (!findBlock(props.editor.getState().design, blockId)) return;
-  props.editor.updateBlock(blockId, { [field]: url }, { coalesceKey: `${blockId}:${field}` });
+  writer.updateBlock(blockId, { [field]: url }, { coalesceKey: `${blockId}:${field}` });
 }
 
 async function onVideoThumbnailFile(event: Event) {
@@ -1256,7 +1276,7 @@ function appendMergeTag(tag: string) {
   ) {
     return;
   }
-  props.editor.updateBlock(current.id, { content: `${current.content}${snippet}` });
+  writer.updateBlock(current.id, { content: `${current.content}${snippet}` });
 }
 
 function updateTextColor(value: string) {
@@ -1282,7 +1302,7 @@ function applyTextLink(payload: { url: string; target: LinkTarget; noFollow: boo
     noFollow: payload.noFollow,
   });
   if (next === current.content) return;
-  props.editor.updateBlock(
+  writer.updateBlock(
     current.id,
     { content: next },
     { coalesceKey: `${current.id}:content` },
@@ -1315,12 +1335,12 @@ function onMediaSelect(payload: { asset: MediaAsset; alt: string }) {
   } else if (dialog.context === 'image') {
     const current = imageBlock.value;
     if (current) {
-      props.editor.updateBlock(current.id, { src: payload.asset.url, alt: payload.alt });
+      writer.updateBlock(current.id, { src: payload.asset.url, alt: payload.alt });
     }
   } else {
     const current = videoBlock.value;
     if (current) {
-      props.editor.updateBlock(current.id, {
+      writer.updateBlock(current.id, {
         thumbnailSrc: payload.asset.url,
         thumbnailAlt: payload.alt,
       });
