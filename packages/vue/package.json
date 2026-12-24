@@ -41,6 +41,7 @@
   "devDependencies": {
     "@microsoft/api-extractor": "^7.61.0",
     "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "@vue/test-utils": "^2.4.6",
     "happy-dom": "^21.0.4",
     "vite": "^8.4.2",
