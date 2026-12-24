@@ -92,6 +92,11 @@ const blockTypeOptions = computed<Array<{ value: TextBlockFormat; label: string 
   ];
 });
 
+// Safari does not focus clicked buttons, so the text would blur and close the toolbar first.
+function keepFocus(event: MouseEvent) {
+  if ((event.target as Element).closest('button')) event.preventDefault();
+}
+
 function guard(): boolean {
   return activeTextBlockId.value === props.blockId;
 }
@@ -177,6 +182,7 @@ function clearFormatting() {
     role="toolbar"
     :aria-label="messages.inlineTextFormatting"
     data-testid="inline-text-toolbar"
+    @mousedown="keepFocus"
   >
     <select
       class="omb-inline-select"
@@ -276,7 +282,7 @@ function clearFormatting() {
       @mousedown.prevent
       @click="runFormat('superscript')"
     >
-      x²
+      <span class="omb-glyph-superscript" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -289,7 +295,7 @@ function clearFormatting() {
       @mousedown.prevent
       @click="runFormat('subscript')"
     >
-      x₂
+      <span class="omb-glyph-subscript" aria-hidden="true" />
     </button>
     <span class="omb-inline-sep" />
     <button

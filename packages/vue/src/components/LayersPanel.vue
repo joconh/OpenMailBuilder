@@ -286,7 +286,7 @@ function onTreeKeydown(event: KeyboardEvent, item: LayerItem) {
         </button>
         <span v-else class="omb-tree-spacer" aria-hidden="true" />
         <AppIcon :name="item.icon" :size="14" />
-        <span class="omb-tree-label">{{ item.label }}</span>
+        <span class="omb-tree-label">{{ item.label }}</span>{{ ' ' }}
         <span class="omb-tree-meta">{{ item.meta }}</span>
         <span v-if="item.type === 'row'" class="omb-tree-actions">
           <button

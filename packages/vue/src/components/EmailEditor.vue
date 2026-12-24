@@ -2855,8 +2855,8 @@ onBeforeUnmount(() => {
                 @click="selectAuditIssue(issue)"
               >
                 <span class="omb-audit-main">
-                  <span class="omb-audit-severity">{{ issue.severity }}</span>
-                  <strong>{{ issue.message }}</strong>
+                  <span class="omb-audit-severity">{{ auditSeverityLabel(issue.severity) }}</span>{{ ' ' }}
+                  <strong>{{ issue.message }}</strong>{{ ' ' }}
                   <span>{{ issue.code }} · {{ messages.selectToEditShort }}</span>
                 </span>
               </button>

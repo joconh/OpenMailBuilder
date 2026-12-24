@@ -83,13 +83,15 @@ test('localizes the editor in Spanish, pseudo-locale and RTL', async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('toggle-properties-panel').click();
   await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
-  await page.waitForTimeout(250);
-  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
-  });
-  expect(sheet.bottom).toBe(844);
-  expect(sheet.width).toBe(390);
+  // Polled: the sheet slides in, and a slow machine may not have moved it yet.
+  await expect
+    .poll(() =>
+      page.locator('.omb-sidebar-right').evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return { bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
+      }),
+    )
+    .toEqual({ bottom: 844, width: 390 });
   await page.getByTestId('close-right-panel').click();
 });
 
@@ -2386,6 +2388,8 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
 
   await page.goto('/?locale=ar');
   await expect(page.getByTestId('email-editor')).toHaveAttribute('dir', 'rtl');
+  // The first countdown may have been autosaved.
+  await newDesign(page);
   await page.getByTestId('palette-countdown').click();
   const rtlView = page.getByTestId('block-countdown');
   await expect(rtlView).toHaveCSS('direction', 'rtl');
@@ -2394,7 +2398,7 @@ test('keeps countdown controls localized, keyboard operable and dark/RTL friendl
   await expect(rtlTarget).toBeFocused();
   // The calendar works from the keyboard alone.
   await page.keyboard.press('Enter');
-  await expect(page.locator('.omb-picker-day:focus')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.omb-picker-day:focus')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');

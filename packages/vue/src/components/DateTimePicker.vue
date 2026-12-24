@@ -214,7 +214,7 @@ function onDayKey(event: KeyboardEvent) {
                 :data-testid="`picker-day-${day.iso}`"
                 :tabindex="day.iso === isoDay(cursor) ? 0 : -1"
                 :aria-label="day.label"
-                :aria-selected="day.iso === selectedDay"
+                :aria-pressed="day.iso === selectedDay"
                 @click="pickDay(day.date)"
                 @keydown="onDayKey"
               >

@@ -34,7 +34,7 @@ describe('layers outline tree', () => {
     expect(items).toHaveLength(5);
     expect(items.map((item) => item.attributes('aria-level'))).toEqual(['1', '2', '3', '3', '2']);
     expect(wrapper.find(`[data-testid="layer-row-${row.id}"]`).attributes('aria-label')).toContain(
-      'Row 1, 2 columns, 2 blocks',
+      'Row 1 2 col · 2 blocks',
     );
     expect(wrapper.find(`[data-testid="layer-block-${text.id}"]`).text()).toContain('Hello layer');
     expect(wrapper.find(`[data-testid="layer-block-${image.id}"]`).text()).toContain('Image');

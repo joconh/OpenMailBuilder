@@ -290,6 +290,12 @@ export class Editor {
     return findBlock(design, selection.id) ? selection : null;
   }
 
+  /** Commit a field edit, refusing one that would leave a design that cannot be opened again. */
+  private commitEdit(next: Design, opts?: DetailsPatchOptions): void {
+    parseDesign(next);
+    this.commit(next, { coalesceKey: opts?.coalesceKey });
+  }
+
   private commit(
     nextDesign: Design,
     opts: { selected?: Selection | null; coalesceKey?: string } = {},
@@ -411,7 +417,7 @@ export class Editor {
   }
 
   updateRow(rowId: string, patch: Partial<Omit<Row, 'id' | 'columns'>>, opts?: DetailsPatchOptions): void {
-    this.commit(updateRowInDesign(this.state.design, rowId, patch), { coalesceKey: opts?.coalesceKey });
+    this.commitEdit(updateRowInDesign(this.state.design, rowId, patch), opts);
   }
 
   updateColumn(
@@ -423,7 +429,7 @@ export class Editor {
     const design = deepClone(this.state.design);
     const column = design.rows.find((r) => r.id === rowId)?.columns.find((c) => c.id === columnId);
     if (column) Object.assign(column, deepClone(patch));
-    this.commit(design, { coalesceKey: opts?.coalesceKey });
+    this.commitEdit(design, opts);
   }
 
   /** Set the order columns stack on mobile (desktop column order is unchanged). */
@@ -566,7 +572,7 @@ export class Editor {
   updateBlock(blockId: string, patch: Partial<Block> | Record<string, unknown>, opts?: DetailsPatchOptions): void {
     const next = updateBlockInDesign(this.state.design, blockId, patch);
     this.assertDesignRestrictions(next);
-    this.commit(next, { coalesceKey: opts?.coalesceKey });
+    this.commitEdit(next, opts);
   }
 
   removeBlock(blockId: string): void {
@@ -593,7 +599,7 @@ export class Editor {
   // --- Design-level --------------------------------------------------------
 
   updateBody(patch: Partial<BodySettings>, opts?: DetailsPatchOptions): void {
-    this.commit(updateBodyInDesign(this.state.design, patch), { coalesceKey: opts?.coalesceKey });
+    this.commitEdit(updateBodyInDesign(this.state.design, patch), opts);
   }
 
   setDesignName(name: string, opts?: DetailsPatchOptions): void {

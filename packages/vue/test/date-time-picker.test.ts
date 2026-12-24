@@ -41,7 +41,7 @@ describe('countdown date picker', () => {
     await find('prop-countdown-target').trigger('click');
     expect((find('picker-month').element as HTMLSelectElement).value).toBe('12');
     expect((find('picker-year').element as HTMLInputElement).value).toBe('2030');
-    expect(find('picker-day-2030-12-31').attributes('aria-selected')).toBe('true');
+    expect(find('picker-day-2030-12-31').attributes('aria-pressed')).toBe('true');
     wrapper.unmount();
   });
 

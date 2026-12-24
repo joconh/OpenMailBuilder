@@ -11,7 +11,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r --if-present test",
     "test:e2e": "pnpm --filter @openmailbuilder/demo test:e2e",
-    "coverage": "pnpm --filter @openmailbuilder/core coverage",
+    "coverage": "pnpm --filter \"./packages/*\" coverage",
     "pack:check": "node scripts/check-pack.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && node scripts/check-i18n.mjs",
