@@ -40,7 +40,7 @@ const props = withDefaults(
     modelValue: '',
     targetValue: '_blank',
     noFollow: false,
-    linkType: 'web',
+    linkType: undefined,
     testIdPrefix: 'prop-link',
     typeTestId: undefined,
     urlTestId: undefined,

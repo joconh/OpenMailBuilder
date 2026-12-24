@@ -52,7 +52,7 @@ planned for the library.
 | Templates & designs | Version history | Named snapshots with preview, search, rename, delete, undo-safe restore and automatic pre-restore snapshots | Version preview/restore | **Shipped** via PAR-3 |
 | Preview & testing | Preview and test sending | Sandboxed preview with desktop/mobile, dark preview translation, sample merge data, JSON/HTML/plain-text export; send-test action only with `sendTestPort` | Hosted preview links, test sends, share preview, notes | **Partial** → UX-7 delivered port/preview; share/notes remain **Host/Out of scope** unless requested |
 | Export | Email HTML + plain text + JSON | Formatted read-only viewer with line numbers/search/wrap/byte size, export options (minify, inline styles, include plain text, JSON minify), sanitized table-based HTML with inline styles and mobile media query, plain text and multipart MIME output, JSON import preview/validation with schema guidance and line/path errors, versioned JSON import/export | HTML/AMP/PDF/plain text, integrations | **Shipped** via PAR-7 (viewer/options/import preview); HTML/AMP/PDF and service integrations **Host** |
-| Accessibility | Keyboard, ARIA, touch, contrast | Keyboard layers tree, inline editing shortcuts, focus-visible, labels, live regions, contrast tokens, 44px coarse targets | Varies by product | **Shipped** for editor shell; CI automation in QLT-1 |
+| Accessibility | Keyboard, ARIA, touch, contrast | Keyboard layers tree, inline editing shortcuts, focus-visible, labels, live regions, contrast tokens, 44px coarse targets | Varies by product | **Shipped**; CI fails on serious or critical WCAG 2.1 AA findings (QLT-1) |
 | Localization | UI strings and RTL | Typed complete English/Spanish `EditorMessages` catalogs (780 keys), generated expanded `en-XA` pseudo-locale, locale/direction resolution with RTL shell and mirrored drawers while phone inspect remains a bottom sheet, host dictionaries/per-key overrides, all editor copy localized, and `pnpm lint` catalog/reference gate | Multiple locales | **Shipped** via I18N-1 (hosts add more locales through dictionaries) |
 | Extensibility | Host-owned chrome/actions, ports | Exported canvas/panels/chrome primitives, topbar/sidebar scoped slots, `confirmAction`, stores, uploader, send-test port, custom tools | Integrations/SDK | **Shipped** foundation; docs in DOC-1 |
 | Collaboration | Comments/review/approval, realtime co-editing | None | Team workflows | **Out of scope** for v1 (explicit in README) |
@@ -88,5 +88,6 @@ planned for the library.
    features and release usability (all shipped).
 3. **PAR-6 slices** — block/control parity in the order above; slices 1 (background images and gradients), 2 (button icons), 3 (mobile column stacking/order), 4 (advanced typography/RTL text direction), 5 (image crop/focal point), 6 (countdown block) and 7 (product/content card block) shipped, completing PAR-6.
 4. **DOC-1** — public documentation, API reference and playground (shipped).
-5. **QLT-1 / QLT-2** — quality gates and explicit budget review before the
-   versioned release.
+5. **QLT-1** — quality gates: accessibility, Firefox and WebKit runs, and
+   coverage minimums for every package (shipped).
+6. **QLT-2** — explicit budget review before the versioned release.

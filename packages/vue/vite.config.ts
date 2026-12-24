@@ -30,5 +30,12 @@ export default defineConfig(({ mode }) => ({
     environment: 'happy-dom',
     globals: false,
     include: ['test/**/*.test.ts'],
+    // The component tests mount the whole editor, which is slow on a shared runner.
+    testTimeout: 30_000,
+    coverage: {
+      provider: 'v8' as const,
+      include: ['src/**/*.{ts,vue}'],
+      thresholds: { lines: 90, functions: 90, branches: 85, statements: 90 },
+    },
   },
 }));

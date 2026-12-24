@@ -7,7 +7,7 @@ import {
   createRow,
   parseDesign,
   type Block,
-  type BlockType,
+  type BuiltInBlockType,
 } from '@openmailbuilder/core';
 import { EmailEditor } from '../src/index.js';
 
@@ -20,6 +20,7 @@ afterEach(() => {
 });
 
 const IMAGE = 'https://cdn.test/a.png';
+type BlockType = BuiltInBlockType;
 const CUSTOMIZED: Partial<Record<BlockType, object>> = {
   image: { src: IMAGE, href: 'https://a.test', crop: { aspectRatio: 1.5 }, height: 120, caption: 'Hi' },
   button: { href: 'https://a.test', icon: { name: 'cart' }, hoverBackgroundColor: '#000000' },
@@ -55,7 +56,7 @@ async function open(selection: 'body' | 'row' | 'column' | BlockType) {
   return { editor, wrapper };
 }
 
-type Field = HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement;
+type Field = HTMLInputElement & { options: HTMLSelectElement['options'] };
 const panel = () => document.querySelector<HTMLElement>('[data-testid="properties-panel"]')!;
 const fields = () =>
   Array.from(panel().querySelectorAll<Field>('input, select, textarea')).filter(
