@@ -2,7 +2,12 @@
 
 ## Install
 
-The packages are **not published to npm yet**. To use them, work from a clone of the repository (Node 22+ and pnpm 9):
+```bash
+npm install @openmailbuilder/vue vue   # the editor
+npm install @openmailbuilder/core      # or only the model and renderer
+```
+
+To work on the library itself, clone the repository (Node 22+ and pnpm 9):
 
 ```bash
 git clone https://github.com/joconh/OpenMailBuilder.git
