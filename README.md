@@ -119,15 +119,18 @@ SOLID in practice: each use case module has one reason to change, new block rend
 
 ## Performance
 
-Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`. The core budget rose to 84 KB with the complete localization catalogs, background layers, button icons, mobile layout, advanced typography/direction, image crop/focal-point, countdown (including its static and live email output) and product card helpers; Vue JS rises to 91 KB with the matching inspector and canvas controls, including the date and time picker.
+Budgets are enforced in CI by `pnpm size`; benchmarks run with `pnpm benchmark`.
+"In an app" sizes are bundled, minified and gzipped, without Vue itself. All
+three packages are tree-shakeable, so you only ship what you import. Limits are
+the size at the first release plus about 5%.
 
-| Target | Budget | Current |
+| What you ship | Budget | Current |
 | --- | --- | --- |
-| `@openmailbuilder/core` (ESM, all files, gzip) | ≤ 84 KB | 83.09 KB |
-| `@openmailbuilder/vue` JS (gzip) | ≤ 91 KB | 89.71 KB |
-| `@openmailbuilder/vue` CSS (gzip) | ≤ 12 KB | 11.41 KB |
-| Render 120-block email (`renderEmailHtml`) | < 5 ms | ~0.077 ms mean |
-| Coalesced block update | < 2 ms | ~0.008 ms mean |
+| Core, only `renderEmailHtml` | ≤ 19 KB | 17.5 KB |
+| Core, everything | ≤ 63 KB | 60.2 KB |
+| Vue `EmailEditor` with core | ≤ 143 KB | 136.3 KB |
+| Vue package JS, as published | ≤ 94 KB | 89.7 KB |
+| Vue package CSS | ≤ 12 KB | 11.4 KB |
 
 The editor renders in the same document for instant drag/drop and editing; only the preview modal uses a sandboxed iframe.
 
