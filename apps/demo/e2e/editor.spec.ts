@@ -83,13 +83,15 @@ test('localizes the editor in Spanish, pseudo-locale and RTL', async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('toggle-properties-panel').click();
   await expect(page.locator('.omb-sidebar-right')).toHaveClass(/is-open/);
-  await page.waitForTimeout(250);
-  const sheet = await page.locator('.omb-sidebar-right').evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
-  });
-  expect(sheet.bottom).toBe(844);
-  expect(sheet.width).toBe(390);
+  // Polled: the sheet slides in, and a slow machine may not have moved it yet.
+  await expect
+    .poll(() =>
+      page.locator('.omb-sidebar-right').evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return { bottom: Math.round(rect.bottom), width: Math.round(rect.width) };
+      }),
+    )
+    .toEqual({ bottom: 844, width: 390 });
   await page.getByTestId('close-right-panel').click();
 });
 
