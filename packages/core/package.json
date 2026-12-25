@@ -1,6 +1,6 @@
 {
   "name": "@openmailbuilder/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Framework-agnostic email builder core: domain, use cases, ports and HTML renderer.",
   "license": "MIT",
   "repository": {

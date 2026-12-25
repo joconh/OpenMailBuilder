@@ -64,11 +64,12 @@ describe('component backgrounds and transparent canvas', () => {
     await wrapper.find('[data-testid="palette-text"]').trigger('click');
     const row = wrapper.find('.omb-row');
     expect(row.attributes('style')).toContain('transparent');
+    expect(row.attributes('style')).toContain('padding: 12px');
     const block = wrapper.find('[data-block-type="text"] .omb-text-content');
     expect(block.attributes('style') ?? '').not.toContain('background-color');
 
     const html = editor.exportHtml();
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;border-collapse:separate;border-spacing:0;"');
     expect(html).not.toContain('background-color:#ffffff');
     expect(html).not.toContain('background-color:transparent');
     wrapper.unmount();

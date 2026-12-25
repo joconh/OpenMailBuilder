@@ -1,6 +1,6 @@
 {
   "name": "@openmailbuilder/dom",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Browser adapters for OpenMailBuilder ports (localStorage, image upload, downloads).",
   "license": "MIT",
   "repository": {

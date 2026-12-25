@@ -56,6 +56,7 @@ function paddingCss(padding: Row['padding'] | Column['padding'] | undefined): st
 
 function rowStyle(row: Row) {
   return {
+    padding: paddingCss(row.padding),
     ...withBackground(row.backgroundColor, row),
     ...(row.borderWidth && row.borderWidth > 0
       ? {

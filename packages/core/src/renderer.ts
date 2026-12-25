@@ -780,8 +780,7 @@ function renderRow(
     ? ` class="omb-row-mobile-order omb-row-mobile-order-${rowIndex}"`
     : '';
   return (
-    `<table role="presentation"${tableClass} width="100%" cellpadding="0" cellspacing="0" border="0"${backgroundImageAttr(row)} ` +
-    `style="width:100%;${bg(row.backgroundColor, row)}${borderCss(row)}">` +
+    `<table role="presentation"${tableClass} width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;">` +
     `<tr${rowValign}${rowClass}>${columns}</tr></table>`
   );
 }
@@ -943,7 +942,12 @@ export function renderEmailHtml(design: Design, options: RenderEmailOptions = {}
   const rows = conditioned.rows
     .map((row, rowIndex) => {
       const classes = hiddenClasses(row);
-      return `<tr${classes ? ` class="${classes}"` : ''}><td style="padding:${pad(row.padding)};">${renderRow(row, conditioned, options, rowIndex, mobileCss)}</td></tr>`;
+      // Background and border share the padded cell, so padding stays inside the row.
+      return (
+        `<tr${classes ? ` class="${classes}"` : ''}><td${backgroundImageAttr(row)} ` +
+        `style="padding:${pad(row.padding)};${bg(row.backgroundColor, row)}${borderCss(row)}">` +
+        `${renderRow(row, conditioned, options, rowIndex, mobileCss)}</td></tr>`
+      );
     })
     .join('\n');
   const mobileBaseRules =
@@ -1012,7 +1016,7 @@ ${mobileBaseRules}${cardRules}${videoRules}${mobileRules}</style>
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${bodyBackgroundAttr} style="width:100%;${bodyBackground}">
 <tr>
 <td align="center" style="padding:24px 12px;">
-<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;${contentBackground}">
+<table role="presentation" width="${body.contentWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${body.contentWidth}px;${contentBackground}border-collapse:separate;border-spacing:0;">
 ${rows}
 </table>
 </td>
