@@ -5,6 +5,7 @@ import {
   createBlock,
   createEmptyDesign,
   createRow,
+  updateRow,
   renderEmailHtml,
   setMergeTags,
   updateBlock,
@@ -44,7 +45,7 @@ describe('email HTML renderer', () => {
   it('uses a fluid container capped at the configured content width', () => {
     const html = renderEmailHtml(buildDesign());
     expect(html).toContain('width="640"');
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:#f1f5f9;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:#f1f5f9;border-collapse:separate;border-spacing:0;"');
     expect(html).not.toContain('style="width:640px;max-width:100%;');
     expect(html).toContain('word-break:break-word;');
   });
@@ -119,5 +120,28 @@ describe('email HTML renderer', () => {
     expect(html).not.toContain('data-block-id');
     expect(html).not.toContain('contenteditable');
     expect(html).not.toContain('<script');
+  });
+
+  it('keeps row padding inside the row, so adjacent rows touch', () => {
+    let design = createEmptyDesign();
+    for (const [id, color] of [['r1', '#111111'], ['r2', '#222222']] as const) {
+      design = addRow(design, createRow(id, 1));
+      design = updateRow(design, id, {
+        backgroundColor: color,
+        borderWidth: 2,
+        borderColor: '#333333',
+        borderRadius: 8,
+        backgroundImage: { url: `https://example.com/${id}.png` },
+      });
+    }
+    const html = renderEmailHtml(design);
+    for (const [id, color] of [['r1', '#111111'], ['r2', '#222222']]) {
+      const cell = html.match(new RegExp(`<tr><td background="https://example.com/${id}.png" style="([^"]*)">`))?.[1];
+      expect(cell).toContain('padding:12px 12px 12px 12px;');
+      expect(cell).toContain(`background-color:${color};`);
+      expect(cell).toContain('border:2px solid #333333;border-radius:8px;');
+    }
+    expect(html).toContain('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr>');
+    expect(html).toContain('border-collapse:separate;border-spacing:0;">');
   });
 });

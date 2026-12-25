@@ -138,7 +138,7 @@ describe('component backgrounds', () => {
     );
     design = updateBlock(design, 't1', { content: '<p>Transparent row</p>' });
     const html = renderEmailHtml(design);
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;border-collapse:separate;border-spacing:0;"');
     expect(html).not.toContain('background-color:#ffffff');
     expect(html).not.toContain('background-color:transparent');
     expect(html).not.toMatch(/style="width:100%;"[^>]*background-color/);
@@ -304,8 +304,8 @@ describe('background layers', () => {
     expect(html).toContain('background-position:center, top right;');
     expect(html).toContain('background-color:#dbeafe;');
     expect(html).toContain('background="https://example.com/hero%20image.png"');
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;"');
-    expect(html).not.toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;border-collapse:separate;border-spacing:0;"');
+    expect(html).not.toContain('style="width:100%;max-width:640px;background-color:#dbeafe;border-collapse:separate;border-spacing:0;"');
   });
 
   it('renders layers for rows, columns and every built-in block including gradient-over-image ordering', () => {
@@ -349,7 +349,7 @@ describe('background layers', () => {
     expect(html).toContain('background-image:url(https://example.com/safe.png);');
     expect(html).not.toContain('javascript:');
     expect(html).not.toContain('bad;color');
-    expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;"');
+    expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;border-collapse:separate;border-spacing:0;"');
   });
 
   it('translates gradient colors for dark mode while preserving background URLs', () => {

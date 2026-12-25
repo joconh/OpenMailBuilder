@@ -737,7 +737,7 @@ test('applies component backgrounds and shows the email background through trans
 
   await page.getByTestId('export-html-btn').click();
   const html = await viewerText(page, 'export-html-code');
-  expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;"');
+  expect(html).toContain('style="width:100%;max-width:640px;background-color:#dbeafe;border-collapse:separate;border-spacing:0;"');
   expect(html).toContain('background-color:#fef3c7');
   expect(html).not.toContain('background-color:#ffffff;');
   await page.getByTestId('modal-close').click();
@@ -806,7 +806,7 @@ test('edits background images and gradients on the body, rows, columns and block
   expect(html).toContain('background-size:100% 100%, contain;');
   expect(html).toContain('background-repeat:no-repeat, repeat-x;');
   expect(html).toContain('background-position:center, bottom right;');
-  expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;"');
+  expect(html).toContain('style="width:100%;max-width:640px;background-color:transparent;border-collapse:separate;border-spacing:0;"');
   expect(html).toContain('url(https://example.com/row.png)');
   expect(html).toContain('url(https://example.com/col.png)');
   expect(html).toContain('url(https://example.com/text.png)');
@@ -1874,7 +1874,7 @@ test('edits brand styles, propagates defaults, preserves overrides and resets th
   await expect(page.getByTestId('brand-state-primaryColor')).toHaveText('Default');
   await expect(page.getByTestId('brand-reset-all')).toBeDisabled();
   await expect(button).toHaveCSS('background-color', 'rgb(37, 99, 235)');
-  await page.locator('.omb-el-button').click({ position: { x: 4, y: 4 } });
+  await page.locator('.omb-el-button').click({ position: { x: 40, y: 4 } });
   await expect(page.getByTestId('brand-state-button-bg')).toHaveText('Overridden');
   await page.getByTestId('brand-reset-button-bg').click();
   await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
